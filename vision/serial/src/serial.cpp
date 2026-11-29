@@ -24,6 +24,11 @@ namespace serial
     namespace
     {
         // 全部写完才返回；写失败抛错。
+        // UART::write() 头文件说失败返回负数，但 Linux 实现返回正的错误码
+        // （ERR_NOT_OPEN=6、ERR_IO=14）。它内部已循环写完，正常只会返回满长；
+        // 返回 6 / 14 一定是错误码，直接抛错。
+        // 注意：这个判断依赖帧长不是 6 / 14 字节（目前 10 / 12 / 21，都不是）；
+        // 以后加新消息时，别让帧长正好是 14 字节（即 data 别是 5 字节）。
         void write_all(maix::peripheral::uart::UART &uart, const uint8_t *data, std::size_t len)
         {
             std::size_t sent = 0;
@@ -32,10 +37,8 @@ namespace serial
                 if (!uart.is_open())
                     throw std::runtime_error("uart write failed: not open");
                 const int n = uart.write(data + sent, static_cast<int>(len - sent));
-                // UART::write() 头文件说失败返回负数，但 Linux 实现返回正的错误码
-                // （ERR_NOT_OPEN=6、ERR_IO=14），会与“已发送字节数”混淆。
-                // n 必须在 [0, 剩余长度] 内，否则就是错误码，直接抛错。
-                if (n < 0 || n > static_cast<int>(len - sent))
+                if (n < 0 || n == static_cast<int>(maix::err::ERR_NOT_OPEN) ||
+                    n == static_cast<int>(maix::err::ERR_IO) || n > static_cast<int>(len - sent))
                     throw std::runtime_error(
                         "uart write failed: " +
                         maix::err::to_str(static_cast<maix::err::Err>(n < 0 ? -n : n)));
