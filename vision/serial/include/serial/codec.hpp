@@ -17,7 +17,7 @@ namespace serial
     {
         uint16_t cmd_id; // 2字节
         uint8_t seq;  // 1字节
-        std::vector<uint8_t> payload;
+        std::vector<uint8_t> payload;  // 消息的实际内容
     };
 
     // 编码：消息 + seq → 完整帧字节（帧头 + cmd_id + data + CRC16）。
