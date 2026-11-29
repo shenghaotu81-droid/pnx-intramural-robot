@@ -25,8 +25,8 @@ namespace serial
     {
         // 全部写完才返回；写失败抛错。
         // UART::write() 头文件说失败返回负数，但 Linux 实现返回正的错误码
-        // （ERR_NOT_OPEN=6、ERR_IO=14）。它内部已循环写完，正常只会返回满长；
-        // 返回 6 / 14 一定是错误码，直接抛错。
+        // （ERR_NOT_OPEN=6、ERR_IO=14）。SDK 内部会循环写入，全部写完时返回满长。
+        // 底层返回 0 时 SDK 也可能返回短写长度，这里把 6 / 14 视为错误并抛出。
         // 注意：这个判断依赖帧长不是 6 / 14 字节（目前 10 / 12 / 21，都不是）；
         // 以后加新消息时，别让帧长正好是 14 字节（即 data 别是 5 字节）。
         void write_all(maix::peripheral::uart::UART &uart, const uint8_t *data, std::size_t len)
@@ -62,8 +62,8 @@ namespace serial
         SerialConfig config_; // update() 读超时和重发次数配置
         std::unique_ptr<maix::peripheral::uart::UART> uart_; // 收发
         Parser parser_; // 拼帧
-        // 消息按到达顺序排队，update()产生的 ActionFailed 等下次 poll() 交出去
-        std::queue<Message> message_queue_; // 收到的消息 + ActionAcked / ActionFailed，按到达顺序
+        // 消息按处理顺序排队，update() 产生的 ActionFailed 等下次 poll() 交出去
+        std::queue<Message> message_queue_; // 已解析的消息 + ActionAcked / ActionFailed，按入队顺序
         uint8_t next_seq_ = 0;              // 下一帧的 seq，每发一帧 +1，所有发出的帧共用一个计数器（接收方按 cmd_id 分别去重）
 
         // 0x0002 动作的“可靠发送”状态（发出去的动作有没有被对方确认（等 ACK、超时重发、失败上报））
@@ -148,7 +148,7 @@ namespace serial
             return msg;
         }
 
-        // 非阻塞读串口，有字节就喂给 Parser。
+        // 零超时读串口，SDK 在缓冲区读空时仍可短暂等待。有字节就喂给 Parser。
         uint8_t buf[256]; // 常用默认（一帧最多 73 字节 速率30Hz）
         const int n = impl_->uart_->read(buf, static_cast<int>(sizeof(buf)));
         if (n < 0)
@@ -224,8 +224,8 @@ namespace serial
             }
 
             // 统一交付口：一次 poll() 调用最多返回一条消息
-            // 一次只取一条：消息速率（约 30Hz）与主循环速率相当，队不会攒长；
-            // 晚一轮（约 33ms）对各消息都可忽略；G3 每轮只判一条，简单。
+            // 一次只取一条，便于 G3 每轮处理一条。反馈约 30Hz，事件突发可能导致积压。
+            // G3 需在联调时核对轮询频率和 ACK 处理延迟。
             if (!impl_->message_queue_.empty())
             {
                 Message out = std::move(impl_->message_queue_.front());

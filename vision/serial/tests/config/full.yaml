@@ -1,0 +1,6 @@
+%YAML:1.0
+---
+device: "/dev/ttyUSB7"
+baudrate: 57600
+ack_timeout_ms: 75
+max_retries: 5

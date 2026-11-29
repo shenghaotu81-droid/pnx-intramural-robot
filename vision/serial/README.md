@@ -95,7 +95,7 @@ public:
     // 发 0x0002 动作指令，启动可靠发送（等 ACK，重发由 update() 驱动）。
     void send_action(Action action);
 
-    // 非阻塞收一条消息。无消息返回 std::nullopt。
+    // 零超时轮询一条消息，SDK 仍可能短暂等待。无消息返回 std::nullopt。
     // 收到 0x0011 / 0x0013 时自动回 0x0003 ACK。
     std::optional<Message> poll();
 
@@ -112,26 +112,26 @@ private:
 
 ## 行为
 
-**构造。**先把 A18、A19 的引脚功能切到 UART1_RX、UART1_TX（pinmap，开机默认是 GPIO / UART1_RTS），再用配置的 device 和 baudrate 打开 UART（8N1，无流控），构造时自动打开；打开失败抛 std::runtime_error。MaixCDK 的 UART 只出现在 serial.cpp，头文件不 include MaixCDK。
+**构造。**先把 A18、A19 的引脚功能切到 UART1_RX、UART1_TX（SDK 默认记录为 GPIO / UART1_RTS），再用配置的 device 和 baudrate 打开 UART（8N1，无流控）。pinmap API 报错、打开失败和空 device 均抛 `std::runtime_error`。MaixCDK 的 UART 只出现在 serial.cpp，头文件不 include MaixCDK。
 
-**send_velocity。**把 `VelocityCommand` 按 §4.1 编成 0x0001 帧（vx、vy、ω 转 float32，小端），写 UART。无 ACK，不等回包。写失败抛 `std::runtime_error`。调用方保证发送频率不低于 20 Hz（协议约束；控制侧 100 ms 收不到速度帧就清零、进入 relax）。
+**send_velocity。**把 `VelocityCommand` 按 §4.1 编成 0x0001 帧（vx、vy、ω 转 float32，小端），写 UART。无 ACK，不等回包。写失败抛 `std::runtime_error`。当前 SDK 的 Linux 后端会返回正错误码，详见 [板端审核报告](docs/serial-review.md)。调用方保证发送频率不低于 20 Hz（协议约束；控制侧 100 ms 收不到速度帧就清零、进入 relax）。
 
 **send_action。**把 action 编成 0x0002 帧，记下 seq，发一帧，开始等 ACK。重发不由 `send_action` 做，由 `update()` 做。库内只跟踪一个待确认的动作；G3 一次只发一个动作，等 ACK/事件回来再发下一个。
 
 **update()。**每主循环调用一次，只做一件事：检查待确认的 0x0002 是否超时（`ack_timeout_ms`，未收到 ACK）。超时则重发同一 seq 的帧；初次发送后 50 ms 未收到 ACK 重发，最多重发 3 次（共最多发 4 次）；3 次重发后仍无 ACK，按失败处理，下次 `poll()` 返回 `ActionFailed`。`update()` 不读串口，不发速度。
 
-**poll()。**非阻塞。从 UART 读当前缓冲的字节，喂给解析器。每次调用最多返回一条消息；没有完整消息返回 `std::nullopt`。
+**poll()。**使用 SDK 的零超时读接口，从 UART 读取字节并喂给解析器。当前 Linux 后端在缓冲区读空时仍会短暂等待。每次调用最多返回一条消息，没有完整消息返回 `std::nullopt`。
 
 - 收到 0x0011 → 回 0x0003 ACK，返回 `ModeChanged`。
 - 收到 0x0013 → 回 0x0003 ACK，返回 `EventReported`。
 - 收到 0x0014 → 返回 `VelocityFeedback`（已换算成 m/s、rad/s）。
 - 收到 0x0012 → 若 cmd_id 是 0x0002 且 ack_seq 对上待确认的动作，返回 `ActionAcked`；对不上则丢弃。
-- 重复 （seq，值） 的帧不重复执行，但照常回 ACK（去重，协议 §5）。
+- 对 0x0011、0x0013 分别记住上次的 `(seq, data)`。两项都相同的重发只回 ACK，值不同的同序号帧照常上报。完全碰撞的限制见协议 §5。
 - 坏 CRC、`data_length > 64` 的帧丢弃，解析器回到等 SOF。
 - 未知 cmd_id 按 `data_length` 跳过（CRC16 通过后）。
-- 动作结果（`ActionAcked` / `ActionFailed`）与收到的消息走同一个队列，按到达顺序返回。
+- 动作结果（`ActionAcked` / `ActionFailed`）与收到的消息走同一个交付队列。已入队的 `ActionFailed` 优先于尚未处理的串口帧返回。
 
-**错误。**库内所有错误都转 `std::runtime_error`（camera 风格），由 app 接住处理：构造失败、读写失败、配置加载失败。坏帧不抛（协议层已定义丢弃行为）。
+**错误。**构造、UART 读写失败和配置文件无法打开时抛 `std::runtime_error`，由 app 接住处理。OpenCV 解析配置失败时可直接抛 `cv::Exception`。坏帧不抛（协议层已定义丢弃行为）。
 
 **调用方责任。**主循环每迭代调一次 `update()` 和 `poll()`；`send_velocity` 的频率不低于 20 Hz；动作一次只发一个；`VelocityCommand` 从 `controller::Command` 换算（G3 的胶水，见下）。
 
@@ -147,6 +147,8 @@ private:
 | max_retries | 3 | 协议 §5，0x0002 最多重发 3 次 |
 
 ```yaml
+%YAML:1.0
+---
 device: "/dev/ttyS1"
 baudrate: 115200
 ack_timeout_ms: 50
@@ -180,7 +182,7 @@ uint16_t crc16(const uint8_t* data, std::size_t len);
 
 ## 编解码
 
-`codec.hpp` / `codec.cpp` 是表驱动编解码 + 帧解析：消息表（cmd_id → payload 结构 + 编解码）驱动编码，按 §4 的表小端打包，加帧头（SOF、data_length、seq、CRC8）+ cmd_id + data + CRC16；解析器把字节流拼回完整帧，处理坏 CRC（丢帧回等 SOF）、`data_length > 64`（丢帧）、未知 cmd_id（按 data_length 跳过）、seq 回绕（255→0，按 `(uint8_t)(now - last)` 判定）。
+`codec.hpp` / `codec.cpp` 按 §4 的消息表编解码和解析帧。发送编码覆盖 0x0001–0x0003，按小端打包帧头（SOF、data_length、seq、CRC8）+ cmd_id + data + CRC16。解析器收齐 5 字节帧头后先检查长度上限和 CRC8，通过后才等待剩余字节，再检查 CRC16。CRC 错误和长度越界时重新搜索 SOF。通过 CRC 的未知 cmd_id 按 data_length 跳过。解析器原样交付 seq（包括 255→0），去重和入站 ACK 匹配在 `Serial::poll()` 处理。纯解码把 0x0011、0x0013、0x0014 转为应用消息。
 
 编解码是内部模块，app 不直接调；头文件在 include/，供笔记本测试直接调。
 
@@ -206,9 +208,9 @@ uint16_t crc16(const uint8_t* data, std::size_t len);
 
 笔记本测试：只测纯的部分（CRC、编解码、解析器、配置加载），不编 `serial.cpp`。[测试说明与运行命令](tests/README.md)
 
-板端联调：`tools/serial_link_test`。[联调说明](tools/README.md)
+板端联调计划使用 `serial_link_test`。[联调说明](tools/README.md)
 
 ## 状态
 
-- 接口已定（2026-11-29），代码待写。
-- 协议：v0.5（`protocol/Serial-Communication-Protocol-v0.5.md`）。
+- 接口已定（2026-11-29），库已实现。笔记本测试和板端源码审核已完成。[测试报告](docs/test-report.md) · [板端审核报告](docs/serial-review.md)
+- 协议 v0.5。[协议正文](../../protocol/Serial-Communication-Protocol-v0.5.md)

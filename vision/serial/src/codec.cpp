@@ -123,7 +123,7 @@ namespace serial
         }
         default:
             // 纯编解码（字节 ↔ 消息，不碰状态）和有状态的协议逻辑（匹配、去重、重发、超时）分开。
-            // 0x0012 ACK 由 poll() 按待确认动作匹配（ActionAcked / ActionFailed），不在这里翻译；其余（0x0001/0x0002/0x0003、未知）直接丢。
+            // 0x0012 由 poll() 匹配待确认动作并产生 ActionAcked。其余（0x0001/0x0002/0x0003、未知）在此不产生消息。
             return std::nullopt;
         }
     }

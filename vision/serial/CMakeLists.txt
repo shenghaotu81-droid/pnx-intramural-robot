@@ -3,7 +3,7 @@ project(serial LANGUAGES CXX)
 
 find_package(OpenCV REQUIRED COMPONENTS core)
 
-# 串口库：MaixCam 与控制板之间的串口通信（协议 v0.4）
+# 串口库：MaixCam 与控制板之间的串口通信（协议 v0.5）
 add_library(serial src/serial.cpp src/codec.cpp src/config_loader.cpp src/crc.cpp)
 target_include_directories(serial PUBLIC include)
 target_compile_features(serial PUBLIC cxx_std_17)

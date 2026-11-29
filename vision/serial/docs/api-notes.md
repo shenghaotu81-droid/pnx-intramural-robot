@@ -67,7 +67,7 @@ if (elapsed > std::chrono::milliseconds(50)) { /* 超时，重发 */ }
 
 ## std::runtime_error
 
-带错误信息的异常。库里所有错误都转它，app 接住处理。
+带错误信息的异常。串口构造、读写和配置文件无法打开时用它，app 接住处理。配置内容解析失败时，OpenCV 可直接抛出 `cv::Exception`。
 
 ```cpp
 throw std::runtime_error("SERIAL_CONFIG_OPEN_FAILED:" + path.string());
@@ -123,7 +123,7 @@ C++ 的显式转换，告诉编译器“我知道要转”。`double` 转 `float
 
 ## cv::FileStorage（读 yaml 配置）
 
-OpenCV 的配置文件读写器。打开 yaml 文件读字段，缺字段返回空节点（`empty()` 为真）。
+OpenCV 的配置文件读写器。仓库模板使用 `%YAML:1.0` 和 `---` 文件头。打开 YAML 文件读字段，缺字段返回空节点（`empty()` 为真）。
 
 ```cpp
 cv::FileStorage fs(path, cv::FileStorage::READ);  // 只读打开
@@ -144,7 +144,7 @@ if (!fs["device"].empty())
 
 ## std::queue<T>（先进先出队列）
 
-先进先出：先放进去的先出来。消息按到达顺序排队，`poll()` 一次取一个。
+先进先出，先放进去的先出来。消息按库内的处理顺序入队，`poll()` 一次取一个。
 
 ```cpp
 std::queue<Message> q;
@@ -186,8 +186,8 @@ MaixCDK 的串口类。构造时传设备名和波特率就自动打开，打开
 
 ```cpp
 maix::peripheral::uart::UART uart("/dev/ttyS1", 115200);  // 8N1 是默认值
-uart.write(data, len);  // 发，返回已发字节数；失败返回正的错误码（ERR_NOT_OPEN=6、ERR_IO=14），头文件说的“<0 是错”不对
-uart.read(buf, 256);    // 非阻塞收，返回收到字节数，<0 是错，0 是没数据
+uart.write(data, len);  // 发，返回已发字节数。当前 Linux 实现也可能返回正错误码 ERR_NOT_OPEN=6、ERR_IO=14
+uart.read(buf, 256);    // 零超时收，返回收到字节数，<0 是错，0 是没数据。Linux 后端可短暂等待尾字节
 uart.is_open();         // 端口是否已打开
 ```
 
