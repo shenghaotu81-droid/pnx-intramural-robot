@@ -162,16 +162,18 @@ namespace serial
                 continue;
             }
 
-            const std::size_t frame_len = 9 + data_length; // 帧头 5 + cmd_id 2 + CRC16 2 + data
-            if (buffer_.size() < frame_len)
-                return std::nullopt; // 整帧还没收全，等更多字节
-
+            // 帧头已收全（5 字节），先验 CRC8：错了马上丢 SOF 重找，不用等 body。
             if (crc8(buffer_.data(), 4) !=
                 buffer_[4]) // 算前 4 个字节（SOF + data_length + seq）的 CRC8
             {
                 buffer_.erase(buffer_.begin()); // CRC8 不对，丢掉 SOF，重新找
                 continue;
             }
+
+            const std::size_t frame_len = 9 + data_length; // 帧头 5 + cmd_id 2 + CRC16 2 + data
+            if (buffer_.size() < frame_len)
+                return std::nullopt; // 整帧还没收全，等更多字节
+            
             const uint16_t crc_recv = static_cast<uint16_t>(
                 buffer_[7 + data_length] | (buffer_[8 + data_length] << 8)); // 小端
             if (crc16(buffer_.data(), 7 + data_length) != crc_recv)

@@ -62,13 +62,15 @@ namespace serial
         bool has_pending_action_ = false; // 开关
         Action pending_action_ = Action::Deliver; // ActionAcked/ActionFailed 里填的动作
         std::vector<uint8_t> pending_frame_; // 已编码的 0x0002 帧，重发时原样发
-        uint8_t pending_seq_ = 0; // 跟 ACK 的 ack_seq 对
-        int retries_ = 0;          // 已重发次数
-        int64_t last_send_ms_ = 0; // 上次发送（首发或重发）的时间（算超时）
+        uint8_t pending_seq_ = 0;            // 跟 ACK 的 ack_seq 对
+        int retries_ = 0;                    // 已重发次数
+        int64_t last_send_ms_ = 0;           // 上次发送（首发或重发）的时间（算超时）
 
-        // 去重：上次收到的 0x0011 / 0x0013 的 seq。重复 seq 只回 ACK，不再上报。
+        // 去重：上次收到的 0x0011 / 0x0013 的 seq 和 data 值。seq 和值都相同才算重复，只回 ACK，不再上报。
         std::optional<uint8_t> last_mode_seq_;
+        std::optional<uint8_t> last_mode_value_;
         std::optional<uint8_t> last_event_seq_;
+        std::optional<uint8_t> last_event_value_;
     };
 
     // 构造时设置引脚复用（切 A18/A19 pinmux）、打开 UART，失败抛异常
@@ -178,15 +180,28 @@ namespace serial
 
                     if (frame->cmd_id == 0x0011)
                     {
-                        if (impl_->last_mode_seq_ && *impl_->last_mode_seq_ == frame->seq)
+                        if (frame->payload.size() == 1 && impl_->last_mode_seq_ &&
+                            *impl_->last_mode_seq_ == frame->seq && impl_->last_mode_value_ &&
+                            *impl_->last_mode_value_ == frame->payload[0])
                             continue; // 重复帧，已回 ACK，不上报
-                        impl_->last_mode_seq_ = frame->seq;
+                        if (frame->payload.size() ==
+                            1) // 守卫，0x0011/0x0013 的 data 只能是 1 字节，长度不对时不读 `payload[0]`、不更新去重状态，交给后面的 `decode_frame` 拒掉。
+                        {
+                            impl_->last_mode_seq_ = frame->seq;
+                            impl_->last_mode_value_ = frame->payload[0];
+                        }
                     }
                     else
                     {
-                        if (impl_->last_event_seq_ && *impl_->last_event_seq_ == frame->seq)
+                        if (frame->payload.size() == 1 && impl_->last_event_seq_ &&
+                            *impl_->last_event_seq_ == frame->seq && impl_->last_event_value_ &&
+                            *impl_->last_event_value_ == frame->payload[0])
                             continue; // 重复帧，已回 ACK，不上报
-                        impl_->last_event_seq_ = frame->seq;
+                        if (frame->payload.size() == 1)
+                        {
+                            impl_->last_event_seq_ = frame->seq;
+                            impl_->last_event_value_ = frame->payload[0];
+                        }
                     }
                 }
 

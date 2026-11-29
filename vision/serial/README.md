@@ -126,7 +126,7 @@ private:
 - 收到 0x0013 → 回 0x0003 ACK，返回 `EventReported`。
 - 收到 0x0014 → 返回 `VelocityFeedback`（已换算成 m/s、rad/s）。
 - 收到 0x0012 → 若 cmd_id 是 0x0002 且 ack_seq 对上待确认的动作，返回 `ActionAcked`；对不上则丢弃。
-- 重复 seq 的帧不重复执行，但照常回 ACK（去重，协议 §5）。
+- 重复 （seq，值） 的帧不重复执行，但照常回 ACK（去重，协议 §5）。
 - 坏 CRC、`data_length > 64` 的帧丢弃，解析器回到等 SOF。
 - 未知 cmd_id 按 `data_length` 跳过（CRC16 通过后）。
 - 动作结果（`ActionAcked` / `ActionFailed`）与收到的消息走同一个队列，按到达顺序返回。

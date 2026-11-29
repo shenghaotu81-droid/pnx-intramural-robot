@@ -8,4 +8,4 @@
 
 ## Serial Communication Protocol（串口通信协议）
 
-当前版本：[v0.4](Serial-Communication-Protocol-v0.4.md)
+当前版本：[v0.5](Serial-Communication-Protocol-v0.5.md)
