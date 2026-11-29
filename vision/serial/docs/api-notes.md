@@ -130,7 +130,7 @@ cv::FileStorage fs(path, cv::FileStorage::READ);  // 只读打开
 if (!fs.isOpened())
     throw std::runtime_error("SERIAL_CONFIG_OPEN_FAILED:" + path.string());
 if (!fs["device"].empty())
-    config.device = static_cast<std::string>(fs["device"]);
+    fs["device"] >> config.device;
 ```
 
 ## 位运算符
