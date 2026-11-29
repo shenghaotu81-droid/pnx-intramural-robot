@@ -2,7 +2,7 @@
 
 ## 定位
 
-serial 库是视觉侧（MaixCam）与控制板（STM32）之间的串口通信：按协议 v0.4（`protocol/Serial-Communication-Protocol-v0.4.md`）收发消息。只做传输 + 表驱动编解码，不做判断（状态机、ACK 失败后的决策在 G3）。
+serial 库是视觉侧（MaixCam）与控制板（STM32）之间的串口通信：按协议 v0.5（`protocol/Serial-Communication-Protocol-v0.5.md`）收发消息。只做传输 + 表驱动编解码，不做判断（状态机、ACK 失败后的决策在 G3）。
 
 链路：UART1，115200 8N1，无流控。帧格式 `9 + n` 字节：帧头（5 B：SOF 0xA5、data_length 2 B 小端 ≤64、seq 1 B、CRC8 1 B）+ cmd_id（2 B 小端）+ data（n B）+ CRC16（2 B 小端）。
 
@@ -114,7 +114,7 @@ private:
 
 **构造。**先把 A18、A19 的引脚功能切到 UART1_RX、UART1_TX（pinmap，开机默认是 GPIO / UART1_RTS），再用配置的 device 和 baudrate 打开 UART（8N1，无流控），构造时自动打开；打开失败抛 std::runtime_error。MaixCDK 的 UART 只出现在 serial.cpp，头文件不 include MaixCDK。
 
-**send_velocity。**把 `VelocityCommand` 按 §4.1 编成 0x0001 帧（vx、vy、ω 转 float32，小端），写 UART。无 ACK，不等回包。写失败（`write` 返回 <0）抛 `std::runtime_error`。调用方保证发送频率不低于 20 Hz（协议约束；控制侧 100 ms 收不到速度帧就清零、进入 relax）。
+**send_velocity。**把 `VelocityCommand` 按 §4.1 编成 0x0001 帧（vx、vy、ω 转 float32，小端），写 UART。无 ACK，不等回包。写失败抛 `std::runtime_error`。调用方保证发送频率不低于 20 Hz（协议约束；控制侧 100 ms 收不到速度帧就清零、进入 relax）。
 
 **send_action。**把 action 编成 0x0002 帧，记下 seq，发一帧，开始等 ACK。重发不由 `send_action` 做，由 `update()` 做。库内只跟踪一个待确认的动作；G3 一次只发一个动作，等 ACK/事件回来再发下一个。
 
@@ -211,4 +211,4 @@ uint16_t crc16(const uint8_t* data, std::size_t len);
 ## 状态
 
 - 接口已定（2026-11-29），代码待写。
-- 协议：v0.4（`protocol/Serial-Communication-Protocol-v0.4.md`）。
+- 协议：v0.5（`protocol/Serial-Communication-Protocol-v0.5.md`）。

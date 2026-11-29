@@ -182,12 +182,13 @@ int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_sinc
 
 ## maix::peripheral::uart::UART（MaixCDK 串口）
 
-MaixCDK 的串口类。构造时传设备名和波特率就自动打开，打开失败抛 `err::Exception`。
+MaixCDK 的串口类。构造时传设备名和波特率就自动打开，打开失败抛 `err::Exception`。device 为空字符串时构造不打开端口也不抛错，`is_open()` 是 false。
 
 ```cpp
 maix::peripheral::uart::UART uart("/dev/ttyS1", 115200);  // 8N1 是默认值
-uart.write(data, len);  // 发，返回已发字节数，<0 是错
+uart.write(data, len);  // 发，返回已发字节数；失败返回正的错误码（ERR_NOT_OPEN=6、ERR_IO=14），头文件说的“<0 是错”不对
 uart.read(buf, 256);    // 非阻塞收，返回收到字节数，<0 是错，0 是没数据
+uart.is_open();         // 端口是否已打开
 ```
 
 ## maix::peripheral::pinmap::set_pin_function（切引脚功能）

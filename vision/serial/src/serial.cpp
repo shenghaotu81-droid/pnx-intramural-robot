@@ -29,10 +29,16 @@ namespace serial
             std::size_t sent = 0;
             while (sent < len)
             {
+                if (!uart.is_open())
+                    throw std::runtime_error("uart write failed: not open");
                 const int n = uart.write(data + sent, static_cast<int>(len - sent));
-                if (n < 0)  
-                    throw std::runtime_error("uart write failed: " +
-                                             maix::err::to_str(static_cast<maix::err::Err>(-n)));
+                // UART::write() 头文件说失败返回负数，但 Linux 实现返回正的错误码
+                // （ERR_NOT_OPEN=6、ERR_IO=14），会与“已发送字节数”混淆。
+                // n 必须在 [0, 剩余长度] 内，否则就是错误码，直接抛错。
+                if (n < 0 || n > static_cast<int>(len - sent))
+                    throw std::runtime_error(
+                        "uart write failed: " +
+                        maix::err::to_str(static_cast<maix::err::Err>(n < 0 ? -n : n)));
                 if (n == 0)
                     throw std::runtime_error("uart write failed: no bytes sent");
                 sent += static_cast<std::size_t>(n);
@@ -94,6 +100,9 @@ namespace serial
             stage = "uart open failed: ";
             impl_->uart_ =
                 std::make_unique<maix::peripheral::uart::UART>(config.device, config.baudrate);
+            // device 为空时 UART 构造不打开端口也不抛错，这里直接拦住，不让一个打不开的 Serial 存在。
+            if (!impl_->uart_->is_open())
+                throw std::runtime_error("uart not open: " + config.device);
         }
         catch (const std::exception &e)
         {
