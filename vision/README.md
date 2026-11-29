@@ -10,6 +10,7 @@
 - `adapter/`：适配层库。把 pipeline 的相机系输出转成车体系，按 mode 拼出 G5 要的 CurrentState/DesiredState，只做几何 + 语义，不做判断。
 - `camera/`：相机库。MaixCDK 相机 → 管线帧，无缓冲读。
 - `display/`：显示库。纯渲染器，把算好的东西画出来再上屏。
+- `serial/`：串口库。MaixCam 与控制板之间的串口通信（协议 v0.4）。
 - `app/`：应用层，状态机 + 串口，用 pipeline、adapter 和 controller 做决策并发速度指令。
 
 ## G1–G5 是什么
