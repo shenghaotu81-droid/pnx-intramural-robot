@@ -1,0 +1,11 @@
+%YAML:1.0
+---
+preprocess:
+  work_width: 832
+  work_height: 624
+  threshold: 175
+geometry:
+  white_threshold: 232
+  approximation_epsilon: 4.5
+corner:
+  physical_to_screen: [0, 1, 2, 3]
