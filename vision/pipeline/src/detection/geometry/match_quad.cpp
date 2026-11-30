@@ -12,7 +12,7 @@ namespace mark::detector
 
         // 判断角片是否为六边一凹，且最近外角满足 outer == (notch + 3) % 6。
         bool corner_topology(const WhiteComponent &component, const GeometryConfig &config,
-                             cv::Point corner)
+                             const cv::Point *corner = nullptr)
         {
             for (double fraction : approximation_scales)
             {
@@ -37,14 +37,16 @@ namespace mark::detector
                     if (concave != 1 || flat)
                         continue;
 
+                    if (!corner)
+                        return true;
                     size_t outer = 0, notch = 0;
                     for (size_t i = 0; i < 6; ++i)
                     {
                         if (turns[i] < 0)
                             notch = i;
 
-                        if (cv::norm(p[i] - cv::Point2d(corner)) <
-                            cv::norm(p[outer] - cv::Point2d(corner)))
+                        if (cv::norm(p[i] - cv::Point2d(*corner)) <
+                            cv::norm(p[outer] - cv::Point2d(*corner)))
                             outer = i;
                     }
 
@@ -91,9 +93,9 @@ namespace mark::detector
             std::vector<cv::Point> pixels, hull, q;
 
             for (auto i : members)
-                pixels.insert(pixels.end(), components[i].contour_.begin(),
-                              components[i].contour_.end());
-            if (pixels.size() < 3)
+                if (!components[i].touches_border_ && corner_topology(components[i], config))
+                    pixels.insert(pixels.end(), components[i].contour_.begin(), components[i].contour_.end());
+            if (pixels.size() < 4)
                 continue;
 
             cv::convexHull(pixels, hull);
@@ -105,38 +107,25 @@ namespace mark::detector
                     break;
             }
 
-            if (q.size() != 4 || !cv::isContourConvex(q))
+            if (q.size() != 4)
                 continue;
 
-            if (cv::contourArea(q, true) < 0)
-                std::reverse(q.begin(), q.end());
-
-            std::array<size_t, 4> owner{};
             int short_count = 0;
             bool valid = true;
 
-            for (size_t i = 0; i < 4; ++i)
+            for (size_t i = 0; i < q.size(); ++i)
             {
-                double best = INFINITY;
-                for (auto j : members)
+                const auto owner = std::find_if(members.begin(), members.end(), [&](size_t member)
                 {
-                    const double distance =
-                        std::abs(cv::pointPolygonTest(components[j].contour_, q[i], true));
-
-                    if (distance < best)
-                        best = distance, owner[i] = j;
-                }
-
-                for (size_t j = 0; j < i; ++j)
-                    if (owner[j] == owner[i])
-                        valid = false;
-
-                const auto &component = components[owner[i]];
-                if (component.touches_border_ || !corner_topology(component, config, q[i]))
+                    const auto &contour = components[member].contour_;
+                    return std::find(contour.begin(), contour.end(), q[i]) != contour.end();
+                });
+                if (owner == members.end() || !corner_topology(components[*owner], config, &q[i]))
                 {
                     valid = false;
-                    continue;
+                    break;
                 }
+                const auto &component = components[*owner];
 
                 double span = 0;
                 for (size_t j : {(i + 3) % 4, (i + 1) % 4})

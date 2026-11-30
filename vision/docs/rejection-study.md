@@ -288,3 +288,17 @@ index 8bc1bc5..ed09484 100644
 ```
 
 </details>
+
+## 改动说明
+
+- `match_quad.cpp` 从 175 行减至 164 行。白片按现有邻接规则归组。组凸包只取未贴边且通过角片形状检查的轮廓，粗顶点按坐标查找来源轮廓。省去粗阶段的重复认领、第二次贴边检查、额外凸性检查和环方向翻转。保留外角方向与唯一短 M 检查，凸性由屏幕排序检查。[源码](../pipeline/src/detection/geometry/match_quad.cpp)
+- `decode_stage.cpp` 仍为 118 行，共替换两行。原图轮廓核验通过后，只有返回 `NO_LINE_SUPPORT` 的角使用当前帧粗位置，其它角继续精修。其它拟合错误仍丢弃该候选。[源码](../pipeline/src/detection/pipeline/decode_stage.cpp)
+
+Release 构建成功。CTest 的 `match_quad_test`、`detector_contract_test`、`screen_order_test`、`corner_edge_fit_test`、`offline_chain_test`、`pipeline_sequence` 和 `pipeline_tag_no_profile` 全部通过。
+
+| 配置 | 作业视频 | `calibration3` |
+| --- | ---: | ---: |
+| 旧配置 | 1088/1676 | 543/1356 |
+| 新配置 | 1017/1676 | 826/1356 |
+
+四组均使用原 2×2 对照的检测配置和相机标定，通过 `marker_app` 回放。位姿估计数和轨迹实测数均与检出数一致。旧配置作业视频的 `observations.yaml` 在统一换行后与归档逐字一致。

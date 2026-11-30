@@ -26,10 +26,10 @@ namespace mark::detector
             std::string reason_;
 
             auto corner = fit_observed_corner(*source.contour_, physical[i], {physical[(i + 3) % 4], physical[(i + 1) % 4]}, reason_);
-            if (!corner)
+            if (!corner && reason_ != "NO_LINE_SUPPORT")
                 return {{}, reason_};
 
-            measured[i] = *corner;
+            measured[i] = corner.value_or(physical[i]);
         }
 
         return {measured, {}};
