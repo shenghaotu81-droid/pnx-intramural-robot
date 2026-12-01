@@ -1,6 +1,6 @@
 # 从零构建和安装 MaixCAM App
 
-本指南从一台空环境的 x86_64 Ubuntu 24.04 或 WSL 电脑开始，构建 **MaixCAM / MaixCAM-Pro** 的第一个 App。完成首装后，日常改代码走 [MaixCAM App 版本更新](maixcam-app-update.md)。
+本指南从一台空环境的 x86_64 Ubuntu 24.04 或 WSL 电脑开始，构建并首装 **MaixCAM / MaixCAM-Pro** 的比赛视觉 App。完成首装后，日常改代码走 [MaixCAM App 版本更新](maixcam-app-update.md)。
 
 ## 1. 准备主机和仓库
 
@@ -12,12 +12,12 @@ sudo apt install git cmake build-essential autoconf automake libtool \
   python3 python3-venv p7zip-full curl openssh-client
 ```
 
-三个仓库并排放到 `~/projects`。首版比赛代码来自 `feat/app-test`，已用 MaixCDK `83f8b8d` 构建。已有仓库可直接使用。若要手工创建板端工程，用 `mkdir -p pnx-maixcam-app/main` 代替最后一条克隆命令，并在第 3 节填入工程文件。
+三个仓库并排放到 `~/projects`。比赛仓库切到本次要部署的分支或提交，MaixCDK 使用已验证的 `83f8b8d`。已有仓库可直接使用。若要手工创建板端工程，用 `mkdir -p pnx-maixcam-app/main` 代替最后一条克隆命令，并在第 3 节填入工程文件。
 
 ```bash
 mkdir -p ~/projects
 cd ~/projects
-git clone -b feat/app-test https://github.com/shenghaotu81-droid/pnx-intramural-robot.git
+git clone https://github.com/shenghaotu81-droid/pnx-intramural-robot.git
 git clone https://github.com/Sipeed/MaixCDK.git
 git -C MaixCDK switch --detach 83f8b8d
 git clone https://github.com/shenghaotu81-droid/pnx-maixcam-app.git
@@ -84,7 +84,7 @@ cmake --install deps/apriltag-build
 
 ## 3. 定义板端工程
 
-从仓库克隆时直接使用现成文件。手工创建时，把下面四份文件保存到板端工程。主组件通过 `PNX_VISION_DIR` 编译比赛仓库里的 `app-test/main.cpp` 和依赖模块。 [板端工程仓库](https://github.com/shenghaotu81-droid/pnx-maixcam-app)
+从仓库克隆时直接使用现成文件。手工创建时，把下面四份文件保存到板端工程。主组件通过 `PNX_VISION_DIR` 编译比赛仓库里的视觉 App 入口和依赖模块。 [板端工程仓库](https://github.com/shenghaotu81-droid/pnx-maixcam-app)
 
 ### `CMakeLists.txt`
 
@@ -134,13 +134,15 @@ target_compile_features(main PRIVATE cxx_std_17)
 
 ### `app.yaml`
 
+手工新建工程时可用以下应用信息。已有部署工程沿用其 `app.yaml`，后续命令按该文件的 `id` 和 `version` 替换示例值。
+
 ```yaml
-id: app_test
-name: MARK Follow Test
-name[zh]: MARK 跟随测试
+id: pnx_vision
+name: PNX Vision
+name[zh]: PNX 视觉
 version: '0.1.0'
 author: PNX Intramural Robot
-desc: Test MARK tracking, chassis commands and preview.
+desc: MARK detection, tracking, chassis commands and preview.
 files:
   app.yaml: app.yaml
   config: config
@@ -167,7 +169,7 @@ done
 cp "$PNX_VISION_DIR"/pipeline/config/{detector,pose,calibration,tracking,tracking_profile}.yaml config/
 ```
 
-配置准备好后打包。固定板端仓库的首次构建已生成 `dist/app_test_v0.1.0.zip`，包内有 RISC-V musl 程序、九份配置和三个 OpenCV 补充库。
+配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，包内有 RISC-V musl 程序、九份配置和三个 OpenCV 补充库。
 
 ```bash
 maixcdk release -p maixcam --toolchain-id default
@@ -175,20 +177,20 @@ maixcdk release -p maixcam --toolchain-id default
 
 ## 5. 安装和首测
 
-电脑与板子在同一局域网时，在板端应用商店扫描命令生成的二维码。也可以用 SCP 上传 ZIP 到板上的 `/root/`，再在板上执行 `app_store_cli install /root/app_test_v0.1.0.zip`。 [Sipeed 安装说明](https://wiki.sipeed.com/maixpy/doc/zh/basic/app.html)
+电脑与板子在同一局域网时，在板端应用商店扫描命令生成的二维码。也可以用 SCP 上传 ZIP 到板上的 `/root/`，再在板上执行 `app_store_cli install /root/pnx_vision_v0.1.0.zip`。 [Sipeed 安装说明](https://wiki.sipeed.com/maixpy/doc/zh/basic/app.html)
 
 ```bash
-maixtool deploy --pkg dist/app_test_v0.1.0.zip
+maixtool deploy --pkg dist/pnx_vision_v0.1.0.zip
 ```
 
-首版程序固定读取 `/root/config`。装好后，首次在**板上的 SSH 终端**执行下列命令。如该目录已有板端参数，先保留已有标定，再按需复制。退出正在占用相机的应用，然后从启动器打开 **MARK 跟随测试**。 [配置入口](../app/tools/app-test/main.cpp#L26)
+当前入口读取 `/root/config`。装好后，首次在**板上的 SSH 终端**执行下列命令。如该目录已有板端参数，先保留已有标定，再按需复制。退出正在占用相机的应用，然后按 `app.yaml` 中的显示名称从启动器打开视觉 App。 [配置入口](../app/tools/app-test/main.cpp#L26)
 
 ```bash
 mkdir -p /root/config
-cp /maixapp/apps/app_test/config/*.yaml /root/config/
+cp /maixapp/apps/pnx_vision/config/*.yaml /root/config/
 ```
 
 - **视觉冒烟。** C 板可先不接线，MaixCAM 的 `/dev/ttyS1` 仍需能打开。观察画面、MARK 四角、`MEASURED` 和目标位置。此时指令速度为零，实测速度留空。
 - **C 板联调。** UART1 的 A18 为 RX，A19 为 TX，交叉接收发并共地，默认 115200、8N1。首测先让轮子离地。C 板触发 Auto 后看 `0x0003` ACK、`0x0001` 指令与 `0x0014` 反馈，切回 Manual 或 Fault 后看零速。屏幕固定显示 `FOLLOW`，接管状态以串口为准。速度帧至少 20 Hz，控制侧超过 100 ms 未收包会清零。 [串口说明](../serial/README.md) · [协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md#5-规则)
 
-点屏幕启动也会写 `/root/app_test.log`，下次启动会覆盖。App 点开就退且日志没生成时，可通过 SSH 在板上运行 `/maixapp/apps/app_test/app_test` 查看加载器报错。首版从启动器运行时可用 `killall app_test` 结束。
+点屏幕启动也会把标准错误写入入口定义的日志文件，下次启动会覆盖。App 点开就退时，可在板上通过 SSH 运行应用目录里的同名可执行文件，例如 `/maixapp/apps/pnx_vision/pnx_vision`。需要结束进程时可用 `killall pnx_vision`，命令中的名称使用实际 App ID。 [运行日志定义](../app/tools/app-test/main.cpp#L27)

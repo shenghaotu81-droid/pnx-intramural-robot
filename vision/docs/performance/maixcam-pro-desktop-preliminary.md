@@ -8,7 +8,7 @@
 - **同时定位常驻开销。** 现场有 MARK 约 3 Hz、未检出时最高约 10 Hz，对应约 333 ms 和 100 ms 一轮。目标 20 Hz 以上，每轮平均要压到 50 ms 以内。即使省掉命中后多出来的全部处理，未检出时的现场速度也还有一倍差距。首轮板测应单独量相机阻塞读取、工作图缩放与分割、串口轮询、绘制和 SDK 推屏。
 - **优先保留 1440×1080 原图和现有标定。** 直接缩小工作图在桌面能省 CPU，但有实际漏检和位姿偏移。板端如果证实像素搬运昂贵，先试 RGB888 采集到 RGB888 推屏，或试原生灰度取帧。PnP、卡尔曼和控制律留在原位。桌面结果给出了优化顺序，MaixCAM-Pro 上各阶段的毫秒数、最终能否到 20 Hz 以上仍需实测。
 
-现场帧率来自首版 `app_test` 的屏幕观察。本次基于分支 `fix/vision-performance` 的 `9d052bf` 和 MaixCDK `83f8b8d456813932526601a40757bdafe452e718`，用固定部署仓库中当前打包的参数复现桌面算法路径。MaixCAM-Pro 的 Linux 主核为 1 GHz RISC-V C906，内存 256 MB，屏幕为 640×480。桌面 CPU 耗时与板端墙钟耗时的口径不同。 [首版主循环](../../app/tools/app-test/main.cpp#L47) · [Sipeed 硬件规格](https://wiki.sipeed.com/hardware/en/maixcam/maixcam_pro.html#51-maixcam-pro-hardware-specifications)
+现场帧率来自首版视觉 App 的屏幕观察。本次基于分支 `fix/vision-performance` 的 `9d052bf` 和 MaixCDK `83f8b8d456813932526601a40757bdafe452e718`，用固定部署仓库中当前打包的参数复现桌面算法路径。MaixCAM-Pro 的 Linux 主核为 1 GHz RISC-V C906，内存 256 MB，屏幕为 640×480。桌面 CPU 耗时与板端墙钟耗时的口径不同。 [首版主循环](../../app/tools/app-test/main.cpp#L47) · [Sipeed 硬件规格](https://wiki.sipeed.com/hardware/en/maixcam/maixcam_pro.html#51-maixcam-pro-hardware-specifications)
 
 ## 1. 现有路径为何会随 MARK 入画变慢
 

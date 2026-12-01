@@ -10,7 +10,7 @@
 - **新增或修改 YAML**，把对应文件放到部署仓库的 `config/`，打包时会带上整个目录。例如 `cp ../pnx-intramural-robot/vision/pipeline/config/detector.yaml config/`。只改代码时直接沿用现有配置，保留实机标定和已调好的参数。
 - **更新到双灰度 Pipeline 时**，可在已调好的 `detector.yaml` 里删掉 `preprocess.work_width/work_height`，在 `corner` 下写入 `roi_margin_px: 48`。保留板端使用的两级白阈、epsilon 和安装映射。具体配置迁移见 [离线验证报告](performance/pipeline-grayscale-roi.md)。
 - **启用 VPSS 双灰度的版本**，将新版 `camera.yaml` 合入部署仓库及板上的 `/root/config`。新增 `work_width: 832`、`work_height: 624`，删掉旧的 `format: "BGR888"`。保留实机标定和已有检测参数作为首轮对照，板测后单独记录 NV21 的白阈。 [板测验收项](performance/maixcam-pro-vpss-vo.md)
-- **准备升级**，保留 `app.yaml` 的 `id: app_test`，把 `version` 增到新版本，例如 `'0.1.1'`。需要让试验版和正式状态机版共存时，给它们不同的 App ID 和板端配置目录。
+- **准备升级**，沿用 `app.yaml` 的 `id`，把 `version` 增到新版本，例如 `'0.1.1'`。需要让试验版和正式状态机版共存时，给它们不同的 App ID 和板端配置目录。
 
 ## 2. 打包并安装
 
@@ -22,17 +22,17 @@ export PNX_VISION_DIR="$HOME/projects/pnx-intramural-robot/vision"
 maixcdk release -p maixcam --toolchain-id default
 ```
 
-在 `dist/` 取本次版本的 ZIP。先结束板上正在运行的旧版，再在应用商店扫新包的二维码。以下以 `0.1.1` 为例，换成 `app.yaml` 中的实际版本。
+在 `dist/` 取本次版本的 ZIP。先结束板上正在运行的旧版，再在应用商店扫新包的二维码。以下以 App ID `pnx_vision`、版本 `0.1.1` 为例，执行时使用 `app.yaml` 中的实际值。
 
 ```bash
-maixtool deploy --pkg dist/app_test_v0.1.1.zip
+maixtool deploy --pkg dist/pnx_vision_v0.1.1.zip
 ```
 
 也可以用 SSH 安装，把下面的地址换成板子 IP。
 
 ```bash
-scp dist/app_test_v0.1.1.zip root@192.168.1.50:/root/
-ssh root@192.168.1.50 'app_store_cli install /root/app_test_v0.1.1.zip'
+scp dist/pnx_vision_v0.1.1.zip root@192.168.1.50:/root/
+ssh root@192.168.1.50 'app_store_cli install /root/pnx_vision_v0.1.1.zip'
 ```
 
 ## 3. 同步改过的配置并启动
@@ -40,7 +40,7 @@ ssh root@192.168.1.50 'app_store_cli install /root/app_test_v0.1.1.zip'
 当前入口读的是 **`/root/config`**。如果本版更新了 YAML，安装后在**板上的 SSH 终端**复制变更文件。下面以 `detector.yaml` 为例。只改代码时沿用板上现有的配置，换入口后以新程序读取的目录为准。
 
 ```bash
-cp /maixapp/apps/app_test/config/detector.yaml /root/config/
+cp /maixapp/apps/pnx_vision/config/detector.yaml /root/config/
 ```
 
-从板上启动器打开 **MARK 跟随测试**，复测这次改动。新增状态机流程时，测一次 Auto 进入、对应的状态转换和 Manual/Fault 退出。若加入投放，联调事件、动作 ACK 和超时重发。启动报错可看板上的 `/root/app_test.log`，复现后先保存再重启。 [串口协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md)
+按 `app.yaml` 中的显示名称从板上启动器打开视觉 App，复测这次改动。新增状态机流程时，测一次 Auto 进入、对应的状态转换和 Manual/Fault 退出。若加入投放，联调事件、动作 ACK 和超时重发。启动报错时查看入口定义的板端日志，复现后先保存再重启。 [运行日志定义](../app/tools/app-test/main.cpp#L27) · [串口协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md)

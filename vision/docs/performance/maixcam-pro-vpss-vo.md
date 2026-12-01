@@ -1,6 +1,6 @@
 # MaixCAM-Pro VPSS 双灰度与 VO 硬件显示
 
-板端工作图和预览的两次软件缩放已移出应用，`app-test` 直接消费相机的双灰度视图。本版通过 MaixCAM RISC-V 交叉编译和链接。开显示超过 20 Hz、双通道实际取帧的同步和 NV21 白阈需在 MaixCAM-Pro 上验收。 [原板测数据](maixcam-pro-board-profile.md)
+板端工作图和预览的两次软件缩放已移出应用，视觉 App 直接消费相机的双灰度视图。本版通过 MaixCAM RISC-V 交叉编译和链接。开显示超过 20 Hz、双通道实际取帧的同步和 NV21 白阈需在 MaixCAM-Pro 上验收。 [原板测数据](maixcam-pro-board-profile.md)
 
 ## 采集和显示
 

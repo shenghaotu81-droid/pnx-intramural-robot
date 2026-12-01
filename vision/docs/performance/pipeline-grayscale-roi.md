@@ -7,7 +7,7 @@
 - `Pipeline::process(work_gray, original_gray, stamp)` 直接接收同一帧、同一视野的两张 `CV_8UC1` Mat。工作图供 MARK 粗检，灰度原图供精修和可选 AprilTag。按两张图的实际宽高和原有半像素公式换算粗角，发布角点及 PnP 标定继续使用原图坐标。 [管线接口](../../pipeline/include/vision/pipeline.hpp) · [坐标映射](../../pipeline/include/vision/types/prepared_frame_types.hpp)
 - 每个粗四角候选各取一个 ROI。外接框四边各加 `corner.roi_margin_px`（默认 48 个原图像素），再与原图范围求交。只在 ROI 内阈值化、提取外轮廓和拟合，轮廓通过 `findContours` 的偏移直接回到原图坐标。轮廓缺失、触及 ROI 边缘、角片复用或其他拟合错误时丢弃该候选。完整角片仅遇 `NO_LINE_SUPPORT` 时，原有规则继续采用该角的粗位置。 [ROI 分割](../../pipeline/src/detection/corners/corner_observation.cpp) · [角点发布](../../pipeline/src/detection/pipeline/decode_stage.cpp)
 - `detector.yaml` 移除 `preprocess.work_width/work_height` 并加入 `corner.roi_margin_px`。离线工作尺寸由 `offline.yaml` 的 `work_width/work_height` 提供，推荐 832×624。读入的 BGR 原帧直接转成原图灰度，另一路先缩放 BGR 再转工作图灰度，BGR 原帧保留给叠加。 [离线配置](../../pipeline/config/offline.yaml) · [离线输入转换](../../pipeline/src/app/offline/grayscale_input.hpp)
-- `app-test` 暂用相同的软件转换，工作图在应用入口取 832×624。等到 VPSS 双输出接入，再将工作尺寸移到 `camera.yaml` 并由相机库读取。此次保留现有相机配置、相机库和显示路径。 [应用入口](../../app/tools/app-test/main.cpp) · [App 更新说明](../maixcam-app-update.md)
+- 当时的板端视觉 App 暂用相同的软件转换，工作图在应用入口取 832×624。等到 VPSS 双输出接入，再将工作尺寸移到 `camera.yaml` 并由相机库读取。此次保留现有相机配置、相机库和显示路径。 [应用入口](../../app/tools/app-test/main.cpp) · [App 更新说明](../maixcam-app-update.md)
 
 ## 回放对照
 
@@ -22,7 +22,7 @@
 
 临时对照中，把工作图改成先灰度再缩放会降至 1087 / 834，且共有检出帧也有角点变化。保持原缩放顺序但去掉单角规则会降至 1086 / 793。这两项结果决定了本次保留的像素转换顺序和拟合行为。
 
-Pipeline 的 13 项 CTest 全部通过，包括双灰度输入、非等比工作图、ROI 截断丢检、AprilTag 行步长、离线叠加和跟踪。`app-test/main.cpp` 通过电脑端 C++17 语法检查。
+Pipeline 的 13 项 CTest 全部通过，包括双灰度输入、非等比工作图、ROI 截断丢检、AprilTag 行步长、离线叠加和跟踪。板端视觉 App 入口通过电脑端 C++17 语法检查。
 
 ## 板端下一步
 
