@@ -1,0 +1,44 @@
+# MaixCAM App 版本更新
+
+适用于已完成首装的环境。以下电脑命令默认在 **`~/projects/pnx-maixcam-app`** 执行，直接使用现有 SDK、Python 环境、`deps/` 和已调好的 `config/`。
+
+## 1. 保存源码和准备本版配置
+
+在比赛仓库保存要部署的代码。板端工程通过 `PNX_VISION_DIR` 读取当前工作区，已保存的本地修改也会编进包里。
+
+- **改已有 `.cpp` 或 `.hpp`**，直接打包。新增 `.cpp` 落在 `main/CMakeLists.txt` 已扫描的目录时会自动纳入。换入口、新增其他目录或接入新的库时，更新该 CMake 文件里的源码、头文件路径或链接依赖。
+- **新增或修改 YAML**，把对应文件放到部署仓库的 `config/`，打包时会带上整个目录。例如 `cp ../pnx-intramural-robot/vision/pipeline/config/detector.yaml config/`。只改代码时直接沿用现有配置，保留实机标定和已调好的参数。
+- **准备升级**，保留 `app.yaml` 的 `id: app_test`，把 `version` 增到新版本，例如 `'0.1.1'`。需要让试验版和正式状态机版共存时，给它们不同的 App ID 和板端配置目录。
+
+## 2. 打包并安装
+
+新终端若还没有路径变量，执行前两行。用虚拟环境的终端先激活现有环境。
+
+```bash
+export MAIXCDK_PATH="$HOME/projects/MaixCDK"
+export PNX_VISION_DIR="$HOME/projects/pnx-intramural-robot/vision"
+maixcdk release -p maixcam --toolchain-id default
+```
+
+在 `dist/` 取本次版本的 ZIP。先结束板上正在运行的旧版，再在应用商店扫新包的二维码。以下以 `0.1.1` 为例，换成 `app.yaml` 中的实际版本。
+
+```bash
+maixtool deploy --pkg dist/app_test_v0.1.1.zip
+```
+
+也可以用 SSH 安装，把下面的地址换成板子 IP。
+
+```bash
+scp dist/app_test_v0.1.1.zip root@192.168.1.50:/root/
+ssh root@192.168.1.50 'app_store_cli install /root/app_test_v0.1.1.zip'
+```
+
+## 3. 同步改过的配置并启动
+
+当前入口读的是 **`/root/config`**。如果本版更新了 YAML，安装后在**板上的 SSH 终端**复制变更文件。下面以 `detector.yaml` 为例。只改代码时沿用板上现有的配置，换入口后以新程序读取的目录为准。
+
+```bash
+cp /maixapp/apps/app_test/config/detector.yaml /root/config/
+```
+
+从板上启动器打开 **MARK 跟随测试**，复测这次改动。新增状态机流程时，测一次 Auto 进入、对应的状态转换和 Manual/Fault 退出。若加入投放，联调事件、动作 ACK 和超时重发。启动报错可看板上的 `/root/app_test.log`，复现后先保存再重启。 [串口协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md)
