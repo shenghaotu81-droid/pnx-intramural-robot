@@ -1,4 +1,6 @@
-# MaixCAM-Pro 的 MARK 跟随性能调查
+# MaixCAM-Pro MARK 跟随性能的桌面初步调查
+
+这份报告写于分段板测之前，记录电脑端录像回放、临时原型和当时对板端瓶颈的初步判断。以下实机帧率来自现场观察或既有采集项目。逐帧板端实测及更新后的改动顺序见 [MaixCAM-Pro 实机性能分析](maixcam-pro-board-profile.md)。
 
 ## 结论
 
