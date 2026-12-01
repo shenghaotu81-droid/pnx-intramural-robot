@@ -18,7 +18,7 @@ namespace display
         // FIT_FILL 让视频铺满逻辑屏，与原来的全画面坐标比例一致。
         maix::display::Display video{-1, -1, maix::image::FMT_YVU420SP};
         std::unique_ptr<maix::display::Display> osd{video.add_channel()};
-        cv::Mat overlay{osd->height(), osd->width(), CV_8UC4};
+        cv::Mat overlay = cv::Mat(osd->height(), osd->width(), CV_8UC4);
     };
 
     Display::Display()
