@@ -1,0 +1,16 @@
+frame_id,attempt,phase,osd_mode,elapsed_us,reason,mark_detections,coarse_candidates,work_contours,coarse_match_us,loop_us,snapshot_copy_us,original_time_ref,work_time_ref,original_pts,work_pts,original_width,original_height,original_stride,work_width,work_height,work_stride,first_roi_x,first_roi_y,first_roi_w,first_roi_h,original_file,work_file
+33,34,out,full,3749902,1,0,0,545,277434,366674,2172,150,150,28730350,28730350,1440,1080,1472,832,624,832,0,0,0,0,images/frame_33_original_y.pgm,images/frame_33_work_y.pgm
+920,921,osd_fixed,full,93797770,1,0,0,511,294070,383380,2160,2851,2851,118763725,118763725,1440,1080,1472,832,624,832,0,0,0,0,images/frame_920_original_y.pgm,images/frame_920_work_y.pgm
+829,830,move,full,83902203,1,0,0,841,668005,779668,6203,2540,2540,108397013,108397013,1440,1080,1472,832,624,832,0,0,0,0,images/frame_829_original_y.pgm,images/frame_829_work_y.pgm
+921,922,osd_fixed,full,94183337,1,0,0,482,270795,357096,8241,2860,2860,119063702,119063702,1440,1080,1472,832,624,832,0,0,0,0,images/frame_921_original_y.pgm,images/frame_921_work_y.pgm
+828,829,move,full,83132422,1,0,0,828,667425,768191,1564,2524,2524,107863711,107863711,1440,1080,1472,832,624,832,0,0,0,0,images/frame_828_original_y.pgm,images/frame_828_work_y.pgm
+827,828,move,full,82599586,1,0,0,642,423735,518843,13943,2519,2519,107697016,107697016,1440,1080,1472,832,624,832,0,0,0,0,images/frame_827_original_y.pgm,images/frame_827_work_y.pgm
+585,586,fixed,full,59916218,2,0,0,421,225899,325930,6226,1837,1837,84963731,84963731,1440,1080,1472,832,624,832,0,0,0,0,images/frame_585_original_y.pgm,images/frame_585_work_y.pgm
+922,923,osd_fixed,full,94548727,2,0,0,437,226237,316483,2041,2871,2871,119430352,119430352,1440,1080,1472,832,624,832,0,0,0,0,images/frame_922_original_y.pgm,images/frame_922_work_y.pgm
+59,60,out,full,9206058,2,0,0,525,217819,307786,2237,316,316,34263694,34263694,1440,1080,1472,832,624,832,0,0,0,0,images/frame_59_original_y.pgm,images/frame_59_work_y.pgm
+46,47,out,full,6717625,4,0,0,27,16777,89478,6217,239,239,31697019,31697019,1440,1080,1472,832,624,832,0,0,0,0,images/frame_46_original_y.pgm,images/frame_46_work_y.pgm
+316,317,out,full,29867587,4,1,1,50,8873,138950,6182,939,939,55030342,55030342,1440,1080,1472,832,624,832,658,295,272,263,images/frame_316_original_y.pgm,images/frame_316_work_y.pgm
+440,441,fixed,full,43378893,4,0,0,15,8573,71786,13205,1344,1344,68530332,68530332,1440,1080,1472,832,624,832,0,0,0,0,images/frame_440_original_y.pgm,images/frame_440_work_y.pgm
+345,346,fixed,full,33067335,4,1,1,59,17270,126364,1880,1034,1034,58196991,58196991,1440,1080,1472,832,624,832,525,282,282,284,images/frame_345_original_y.pgm,images/frame_345_work_y.pgm
+609,610,move,full,63061962,4,0,0,231,75820,160442,10260,1934,1934,88196996,88196996,1440,1080,1472,832,624,832,0,0,0,0,images/frame_609_original_y.pgm,images/frame_609_work_y.pgm
+611,612,move,full,63373468,4,1,1,61,18432,102286,2173,1943,1943,88497022,88497022,1440,1080,1472,832,624,832,298,350,300,310,images/frame_611_original_y.pgm,images/frame_611_work_y.pgm
