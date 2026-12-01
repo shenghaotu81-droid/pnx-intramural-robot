@@ -2,7 +2,8 @@
 ---
 width: 1280
 height: 720
-format: "BGR888"
+work_width: 640
+work_height: 360
 fps: 25
 buff_num: 3
 skip_frames: 5

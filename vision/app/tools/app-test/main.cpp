@@ -9,7 +9,6 @@
 #include <cstdio>
 
 #include <opencv2/core.hpp>
-#include <opencv2/imgproc.hpp>
 
 #include "adapter/adapter.hpp"
 #include "adapter/config_loader.hpp"
@@ -45,10 +44,6 @@ int main()
     double loop_hz = 0.0;                             // 算主循环频率
     auto last_tick = std::chrono::steady_clock::now();
 
-    // VPSS 双输出接入前，在 app 层从已有的 BGR 帧生成两张灰度图。
-    const cv::Size work_size{832, 624};
-    cv::Mat work_bgr, work_gray, original_gray;
-
     while (true)
     {
         // 读帧
@@ -74,11 +69,7 @@ int main()
             loop_hz = loop_hz == 0.0 ? 1.0 / dt : 0.9 * loop_hz + 0.1 / dt; // 滑动平均（EMA）；alpha = 0.1 平滑
 
         // pipeline 处理：输入同帧双灰度图、帧号和时间戳，输出跟踪结果和位姿观测。
-        // 先缩 BGR 再转工作图灰度，保持与原粗检相同的像素舍入。
-        cv::resize(frame.image, work_bgr, work_size);
-        cv::cvtColor(work_bgr, work_gray, cv::COLOR_BGR2GRAY);
-        cv::cvtColor(frame.image, original_gray, cv::COLOR_BGR2GRAY);
-        const mark::PipelineOutput out = pipeline.process(work_gray, original_gray,
+        const mark::PipelineOutput out = pipeline.process(frame.work_gray, frame.original_gray,
                                                           {frame.frame_id, frame.timestamp_us});
         has_feedback = false; // 本帧先清零，收到反馈再置 true
         
@@ -132,9 +123,9 @@ int main()
         last_sent = sent; // 记下这次发出去的值（回退）
 
         // 组显示输入
-        // view 填帧图、帧号、模式 "FOLLOW"、命令速度、loop_hz
+        // 原图尺寸用于把检测坐标映射到屏幕叠加层。
         display::DisplayInput view;
-        view.frame = frame.image;
+        view.frame_size = frame.original_gray.size();
         view.frame_id = frame.frame_id;
         view.mode = "FOLLOW";
         view.command = display::Velocity{cv::Vec2d(sent.vx, sent.vy), sent.omega};
@@ -157,6 +148,6 @@ int main()
         if (has_feedback)
             view.actual = display::Velocity{cv::Vec2d(feedback.vx, feedback.vy), feedback.omega};
         // 推屏
-        screen.show(view);
+        screen.show(*frame.preview, view);
     }
 }

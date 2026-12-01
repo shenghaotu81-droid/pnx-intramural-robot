@@ -3,7 +3,7 @@ project(camera LANGUAGES CXX)
 
 find_package(OpenCV REQUIRED COMPONENTS core)
 
-# 相机库：MaixCDK 相机转管线帧（BGR Mat + frame_id + timestamp_us）
+# 相机库：MaixCDK VPSS 双路 NV21 与 Y 平面视图。
 add_library(camera src/camera.cpp src/config_loader.cpp)
 target_include_directories(camera PUBLIC include)
 target_compile_features(camera PUBLIC cxx_std_17)

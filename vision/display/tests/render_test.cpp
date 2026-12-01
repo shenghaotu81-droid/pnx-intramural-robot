@@ -10,7 +10,8 @@
 namespace
 {
     const cv::Size pro_screen{640, 480};
-    const cv::Vec3b black{0, 0, 0}, green{0, 255, 0}, orange{0, 180, 255}, white{255, 255, 255};
+    const cv::Vec4b transparent{0, 0, 0, 0}, green{0, 255, 0, 255},
+                    orange{0, 180, 255, 255}, white{255, 255, 255, 255};
 
     void check(bool ok, const std::string &message)
     {
@@ -21,7 +22,7 @@ namespace
     display::DisplayInput make_input(cv::Size size)
     {
         display::DisplayInput input{};
-        input.frame = cv::Mat::zeros(size, CV_8UC3);
+        input.frame_size = size;
         input.frame_id = 42;
         input.mode = "FOLLOW";
         input.command = {{0.5, -0.2}, 0.1};
@@ -31,53 +32,39 @@ namespace
 
     cv::Mat render_at_size(const display::DisplayInput &input, cv::Size size)
     {
-        cv::Mat result = display::render(input, size);
-        if (result.size() != size || result.type() != CV_8UC3)
-        {
-            std::ostringstream message;
-            message << "期望 " << size << " CV_8UC3，实际尺寸 " << result.size()
-                    << "，类型编号 " << result.type();
-            throw std::runtime_error(message.str());
-        }
+        cv::Mat result(size, CV_8UC4);
+        display::render(input, result);
+        check(result.size() == size && result.type() == CV_8UC4, "BGRA 叠加画布形状改变");
         return result;
     }
 
-    void check_pixel(const cv::Mat &image, cv::Point point, const cv::Vec3b &color, const char *label)
+    void check_pixel(const cv::Mat &image, cv::Point point, const cv::Vec4b &color, const char *label)
     {
-        const auto actual = image.at<cv::Vec3b>(point);
+        const auto actual = image.at<cv::Vec4b>(point);
         if (actual != color)
         {
             std::ostringstream message;
-            message << label << " " << point << " 期望 BGR " << color << "，实际 " << actual;
+            message << label << " " << point << " 期望 BGRA " << color << "，实际 " << actual;
             throw std::runtime_error(message.str());
         }
     }
 
-    cv::Mat color_mask(const cv::Mat &image, const cv::Vec3b &color)
+    cv::Mat color_mask(const cv::Mat &image, const cv::Vec4b &color)
     {
         cv::Mat mask;
         cv::inRange(image, color, color, mask);
         return mask;
     }
 
-    void test_resized_frame()
+    void test_transparent_background()
     {
         auto input = make_input({1440, 1080});
-        const cv::Vec3b left{20, 70, 130}, right{40, 110, 10}, bottom{90, 30, 180};
-        input.frame.setTo(right);
-        input.frame.colRange(0, 360).setTo(left);
-        input.frame.rowRange(540, 1080).setTo(bottom);
-
         for (const auto size : {pro_screen, cv::Size{720, 360}})
         {
-            const auto screen = render_at_size(input, size);
-            // 离开文字和插值边界，检查两条分界线的两侧及对角边缘。
-            check_pixel(screen, {0, 0}, left, "左上边缘");
-            check_pixel(screen, {size.width / 4 - 2, size.height / 3}, left, "左侧色块");
-            check_pixel(screen, {size.width / 4 + 2, size.height / 3}, right, "右侧色块");
-            check_pixel(screen, {size.width / 2, size.height / 2 - 2}, right, "上半帧");
-            check_pixel(screen, {size.width / 2, size.height / 2 + 2}, bottom, "下半帧");
-            check_pixel(screen, {size.width - 1, size.height - 1}, bottom, "右下边缘");
+            const auto overlay = render_at_size(input, size);
+            check_pixel(overlay, {0, 0}, transparent, "左上空白");
+            check_pixel(overlay, {size.width / 2, size.height / 2}, transparent, "画面中央");
+            check_pixel(overlay, {size.width - 1, size.height - 1}, transparent, "右下空白");
         }
     }
 
@@ -94,7 +81,7 @@ namespace
             check_pixel(screen, corner, green, "四边形顶点");
         for (cv::Point midpoint : {cv::Point{105, 174}, {147, 216}, {99, 246}, {57, 204}})
             check_pixel(screen, midpoint, green, "四边形边中点");
-        check_pixel(screen, {102, 210}, black, "四边形内部");
+        check_pixel(screen, {102, 210}, transparent, "四边形内部");
         check_pixel(screen, {245, 240}, orange, "跟踪圆左侧");
         check_pixel(screen, {250, 245}, orange, "跟踪圆下侧");
         check_pixel(screen, {250, 240}, orange, "箭头起点");
@@ -126,7 +113,7 @@ namespace
         input.track_pixel = cv::Point2f{320, 240};
         const auto dot_only = render_at_size(input, pro_screen);
         check_pixel(dot_only, {320, 235}, orange, "只有跟踪点时的圆周");
-        check_pixel(dot_only, {320, 240}, black, "空心跟踪点");
+        check_pixel(dot_only, {320, 240}, transparent, "空心跟踪点");
         check(cv::countNonZero(color_mask(dot_only, green)) == 0, "只有跟踪点时出现绿框");
         auto ink = color_mask(dot_only, orange);
         ink(cv::Rect{313, 233, 15, 15}).setTo(0);
@@ -194,27 +181,20 @@ namespace
         check_layout(input, "仅实际速度");
     }
 
-    void test_input_frame()
+    void test_reused_overlay()
     {
-        auto input = make_input({680, 500});
-        cv::Mat parent = input.frame;
-        cv::RNG rng(42);
-        rng.fill(parent, cv::RNG::UNIFORM, 0, 256);
-        input.frame = parent(cv::Rect{13, 7, pro_screen.width, pro_screen.height});
-        input.track_pixel = cv::Point2f{320, 240};
-        const auto before = parent.clone();
-        auto contiguous = input;
-        contiguous.frame = input.frame.clone();
+        auto input = make_input({1440, 1080});
+        input.track_pixel = cv::Point2f{720, 540};
+        auto overlay = render_at_size(input, pro_screen);
+        check_pixel(overlay, {320, 235}, orange, "首帧跟踪点");
+        auto *const buffer = overlay.data;
 
-        for (const auto size : {pro_screen, cv::Size{480, 360}})
-        {
-            auto result = render_at_size(input, size);
-            check(cv::norm(parent, before, cv::NORM_INF) == 0, "绘制修改了输入子图或父图");
-            const auto expected = render_at_size(contiguous, size);
-            check(cv::norm(result, expected, cv::NORM_INF) == 0, "带行间距的子图与连续副本渲染结果不同");
-            result.setTo(cv::Scalar::all(0));
-            check(cv::norm(parent, before, cv::NORM_INF) == 0, "改写返回图影响了输入帧");
-        }
+        input.track_pixel.reset();
+        display::render(input, overlay);
+        check(overlay.data == buffer, "逐帧绘制更换了画布");
+        check_pixel(overlay, {320, 235}, transparent, "下一帧清除跟踪点");
+        check(cv::norm(overlay, render_at_size(input, pro_screen), cv::NORM_INF) == 0,
+              "复用画布残留上一帧图形");
     }
 }
 
@@ -227,11 +207,11 @@ int main()
     };
     const TestGroup groups[] =
     {
-        {"输出尺寸与底图", test_resized_frame},
+        {"输出尺寸和透明底色", test_transparent_background},
         {"非等比图形缩放", test_scaled_geometry},
         {"可选图形", test_optional_geometry},
         {"固定文字行", test_text_rows},
-        {"输入帧完整性", test_input_frame},
+        {"复用叠加缓冲", test_reused_overlay},
     };
 
     int failures = 0;

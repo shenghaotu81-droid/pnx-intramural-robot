@@ -1,5 +1,7 @@
 # display 实现审查与 render 测试结果
 
+本文记录 BGR888 阶段的实现与验证。 [现行硬件显示与叠加接口](../README.md)
+
 **主机上的五组 `render()` 检查全部通过。** `Display::show()` 的异常约定已按 SDK 可观察的返回值收窄。MaixCAM 后端推帧失败时，SDK 可能返回 `ERR_NONE`，因此封装正常返回并不能确认上屏成功。本次决定通过 README 和头文件说明这一限制，沿用现有 SDK 和封装实现。
 
 生产实现的审查基线为本项目 `ef856e2` 和本地 MaixCDK `30f4b8b7e3f6`。以下 SDK 结论来自 MaixCAM-Pro 默认屏的 `PLATFORM_MAIXCAM` 源码路径，未做板端推屏实测。

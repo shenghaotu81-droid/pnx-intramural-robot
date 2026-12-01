@@ -2,7 +2,7 @@
 
 ## 定位
 
-display 库是一个纯画画的渲染器：把 app 给的数据画到帧上，推到屏幕。不做任何计算（不检测、不跟踪、不控制），不做任何判断（不决定画什么、不决定什么时候画）。调了就画，不调就不画。
+display 库是一个纯画画的渲染器：把 app 给的数据画到屏幕像素大小的透明叠加层，同时提交 NV21 视频底图。不做任何计算（不检测、不跟踪、不控制），不做任何判断（不决定画什么、不决定什么时候画）。调了就画，不调就不画。
 
 - app 停止调用 `show()` 后就停止刷新。黑屏或关闭背光需要单独处理。
 - 节流不是 display 的事：app 每 N 帧调一次 display，就是节流。
@@ -25,7 +25,7 @@ namespace display
     struct DisplayInput
     {
         // 必填
-        cv::Mat frame;                  // BGR, CV_8UC3，1440x1080，来自相机库
+        cv::Size frame_size;             // 原图有效尺寸，框和点使用此坐标系
         uint64_t frame_id;              // 帧号
         std::string mode;               // G3 状态名，如 "FOLLOW"
         Velocity command;               // 发给 C 板的速度（vx, vy, ω）
@@ -44,41 +44,33 @@ namespace display
     class Display
     {
       public:
-        // 以 SDK 默认格式 RGB888 打开默认屏。打开失败抛 std::runtime_error。
+        // 打开默认屏的 NV21 视频层与同尺寸 BGRA 叠加层。
         Display();
         ~Display();
         Display(const Display &) = delete;
         Display &operator=(const Display &) = delete;
 
-        // 画一帧并推屏。SDK show() 返回非 ERR_NONE 时抛 std::runtime_error。
-        void show(const DisplayInput &input);
+        // 在相机帧借用期内提交 NV21 视频与 BGRA 叠加层。
+        void show(maix::pipeline::Frame &frame, const DisplayInput &input);
 
       private:
         struct Impl;
         std::unique_ptr<Impl> impl_;
     };
 
-    // 纯 OpenCV 绘制，返回 screen_size 大小的 BGR 图像。
-    // 不碰 MaixCDK，可在笔记本上编和测。Display::show() 内部调它。
-    cv::Mat render(const DisplayInput &input, const cv::Size &screen_size);
+    // 纯 OpenCV 按屏幕像素绘制，复用同一个 BGRA 画布。
+    void render(const DisplayInput &input, cv::Mat &overlay);
 
 }  // namespace display
 ```
 
 ## 行为
 
-`show()` = `render()` + 转 Image + 推屏。
+`show()` 用 MaixCDK 的 `Display::push(..., FIT_FILL)` 提交原生 NV21 帧，SDK 的 VPSS→VO 硬件链路将画面铺满。文字和图形画在独立的 BGRA 屏幕画布上，再提交到叠加层。
 
-`render()` 的步骤：
+`render()` 清除上一帧叠加像素，按屏幕宽高与原图可见宽高之比分别缩放点和框。1440×1080 到 640×480 两轴均为 4/9，宽高比不同时画面仍铺满。画布上的文字、线宽、边距和颜色按原来的屏幕像素值绘制。
 
-1. 将整帧缩放到 `screen_size`。横向比例为 `sx = screen_size.width / frame.cols`，纵向比例为 `sy = screen_size.height / frame.rows`，两者都按浮点数计算。1440×1080 到 640×480 时两者都为 4/9。宽高比不同时，画面会拉伸铺满。
-2. 把 `target_quad` 的四个角点、`track_pixel` 和 `velocity_pixel` 从帧坐标映射到屏幕坐标，横坐标乘 `sx`，纵坐标乘 `sy`，再分别取整。
-3. 在缩放得到的新图上画绿框、橙点、橙箭头和四角文字。
-4. 返回带叠加层的 BGR Mat，保留输入帧的原始像素。
-
-`show()` 从已打开的显示设备读取宽高，交给 `render()`。随后用 `FMT_BGR888` 和 `copy=false` 将结果包装成借用 Mat 像素的 `maix::image::Image`。MaixCDK 在 MaixCAM 上把 BGR888 转成临时 RGB888 图像，再交给显示后端。
-
-封装将 SDK `show()` 返回的非 `ERR_NONE` 错误码转成 `std::runtime_error`。在核对的 SDK 版本中，即使底层推帧失败，SDK 也可能返回 `ERR_NONE`。图像分配或转换直接抛出的异常会传给调用方。[版本与源码核对](docs/display-review.md)
+视频推帧错误通过 SDK `push()` 返回。当前 SDK 的叠加层 `show()` 调用由后端记录提交错误，其公开返回值可能仍是 `ERR_NONE`。[版本与源码核对](docs/display-review.md)
 
 四边形和跟踪点各自独立绘制。箭头需要跟踪点和端点同时存在。缺跟踪状态、目标位置或目标速度时，文字的对应行留空，其余行保持原位。缺实际速度时，右下整块留空。
 
@@ -128,10 +120,10 @@ namespace display
 | --- | --- |
 | 字体 | `cv::FONT_HERSHEY_SIMPLEX` |
 | 字号 | fontScale 1.2，thickness 2 |
-| 文字颜色 | 白 `{255,255,255}`（BGR） |
-| 目标四边形 | 绿 `{0,255,0}`，thickness 2 |
-| 跟踪点 | 橙 `{0,180,255}`，圆半径 5，thickness 2 |
-| 速度箭头 | 橙 `{0,180,255}`，thickness 2 |
+| 文字颜色 | 白 `{255,255,255,255}`（BGRA） |
+| 目标四边形 | 绿 `{0,255,0,255}`，thickness 2 |
+| 跟踪点 | 橙 `{0,180,255,255}`，圆半径 5，thickness 2 |
+| 速度箭头 | 橙 `{0,180,255,255}`，thickness 2 |
 
 字号 1.2 下，示例行 `frame 123 30Hz` 约 250px，右上 4 行块约占 480px 屏高的 29%，字高约 30px。实际行宽取决于内容，上板后实测可读性再确认。
 

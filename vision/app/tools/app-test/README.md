@@ -8,7 +8,7 @@
 
 ## 链路
 
-每帧：相机读帧 → app 从同一 BGR 帧准备两张灰度图 → pipeline 处理 → adapter 转车体系、拼 CurrentState/DesiredState → controller 算速度 → 串口 0x0001 发给控制板；同时 display 把叠加画面推上屏。
+每帧：相机读 VPSS 双灰度 → pipeline 处理 → adapter 转车体系、拼 CurrentState/DesiredState → controller 算速度 → 串口 0x0001 发给控制板；同时 display 通过硬件缩放显示原生 NV21，并叠加屏幕像素坐标下的文字和框。
 
 串口走通 4 条消息：0x0001 速度指令、0x0014 速度反馈、0x0011 模式、0x0003 ACK。投放相关的 0x0002、0x0012、0x0013 不在这里测，等做到投放那步再测。
 

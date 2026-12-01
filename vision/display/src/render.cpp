@@ -1,4 +1,4 @@
-// render() 实现：缩图、画叠加层、写字（纯 OpenCV）
+// render() 实现：画透明叠加层和文字（纯 OpenCV）
 #include "display/render.hpp"
 
 #include <cmath>
@@ -17,9 +17,9 @@ namespace display
         constexpr int kFontFace = cv::FONT_HERSHEY_SIMPLEX;
         constexpr double kFontScale = 1.2;
         constexpr int kFontThickness = 2;
-        const cv::Scalar kTextColor(255, 255, 255); // 白
-        const cv::Scalar kQuadColor(0, 255, 0);     // 绿
-        const cv::Scalar kOrange(0, 180, 255);      // 橙
+        const cv::Scalar kTextColor(255, 255, 255, 255); // 白
+        const cv::Scalar kQuadColor(0, 255, 0, 255);     // 绿
+        const cv::Scalar kOrange(0, 180, 255, 255);      // 橙
         constexpr int kQuadThickness = 2;
         constexpr int kDotRadius = 5;
         constexpr int kDotThickness = 2;
@@ -52,13 +52,13 @@ namespace display
 
     } // namespace
 
-    cv::Mat render(const DisplayInput &input, const cv::Size &screen_size)
+    void render(const DisplayInput &input, cv::Mat &overlay)
     {
-        // 1. 缩图到屏幕尺寸
-        cv::Mat screen;
-        cv::resize(input.frame, screen, screen_size);
-        const double sx = static_cast<double>(screen_size.width) / input.frame.cols;
-        const double sy = static_cast<double>(screen_size.height) / input.frame.rows;
+        // 1. 清掉上一帧图形。全零 BGRA 在视频层上透明。
+        overlay.setTo(cv::Scalar::all(0));
+        const auto screen_size = overlay.size();
+        const double sx = static_cast<double>(screen_size.width) / input.frame_size.width;
+        const double sy = static_cast<double>(screen_size.height) / input.frame_size.height;
 
         // 2. 画图形
         if (input.target_quad)
@@ -69,16 +69,16 @@ namespace display
             {
                 corners.push_back(scale_point(p, sx, sy));
             }
-            cv::polylines(screen, corners, true, kQuadColor, kQuadThickness);
+            cv::polylines(overlay, corners, true, kQuadColor, kQuadThickness);
         }
         if (input.track_pixel)
         {
             const cv::Point center = scale_point(*input.track_pixel, sx, sy);
-            cv::circle(screen, center, kDotRadius, kOrange, kDotThickness);
+            cv::circle(overlay, center, kDotRadius, kOrange, kDotThickness);
             if (input.velocity_pixel)
             {
                 const cv::Point end = scale_point(*input.velocity_pixel, sx, sy);
-                cv::arrowedLine(screen, center, end, kOrange, kArrowThickness);
+                cv::arrowedLine(overlay, center, end, kOrange, kArrowThickness);
             }
         }
 
@@ -90,16 +90,16 @@ namespace display
         const std::string hz = std::to_string(static_cast<int>(std::lround(input.loop_hz)));
         const std::string frame_line = "frame " + std::to_string(input.frame_id) + " " + hz + "Hz";
         int y = kMargin + height;
-        cv::putText(screen, frame_line, cv::Point(kMargin, y), kFontFace, kFontScale, kTextColor,
+        cv::putText(overlay, frame_line, cv::Point(kMargin, y), kFontFace, kFontScale, kTextColor,
                     kFontThickness);
         y += line_height;
         if (input.track_state)
         {
-            cv::putText(screen, *input.track_state, cv::Point(kMargin, y), kFontFace, kFontScale,
+            cv::putText(overlay, *input.track_state, cv::Point(kMargin, y), kFontFace, kFontScale,
                         kTextColor, kFontThickness);
         }
         y += line_height;
-        cv::putText(screen, input.mode, cv::Point(kMargin, y), kFontFace, kFontScale, kTextColor,
+        cv::putText(overlay, input.mode, cv::Point(kMargin, y), kFontFace, kFontScale, kTextColor,
                     kFontThickness);
 
         // 右上：4 行，右对齐
@@ -108,7 +108,7 @@ namespace display
             int baseline = 0;
             const cv::Size size =
                 cv::getTextSize(text, kFontFace, kFontScale, kFontThickness, &baseline);
-            cv::putText(screen, text,
+            cv::putText(overlay, text,
                         cv::Point(screen_size.width - kMargin - size.width, baseline_y), kFontFace,
                         kFontScale, kTextColor, kFontThickness);
         };
@@ -127,7 +127,7 @@ namespace display
         {
             const std::string p_line = "p " + format2((*input.target_position)[0]) + " " +
                                        format2((*input.target_position)[1]);
-            cv::putText(screen, p_line, cv::Point(kMargin, y), kFontFace, kFontScale, kTextColor,
+            cv::putText(overlay, p_line, cv::Point(kMargin, y), kFontFace, kFontScale, kTextColor,
                         kFontThickness);
         }
         y += line_height;
@@ -135,7 +135,7 @@ namespace display
         {
             const std::string v_line = "v " + format2((*input.target_velocity)[0]) + " " +
                                        format2((*input.target_velocity)[1]);
-            cv::putText(screen, v_line, cv::Point(kMargin, y), kFontFace, kFontScale, kTextColor,
+            cv::putText(overlay, v_line, cv::Point(kMargin, y), kFontFace, kFontScale, kTextColor,
                         kFontThickness);
         }
 
@@ -151,8 +151,6 @@ namespace display
             y += line_height;
             draw_right(format2(input.actual->angular), y);
         }
-
-        return screen;
     }
 
 } // namespace display

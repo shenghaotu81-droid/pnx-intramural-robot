@@ -2,17 +2,19 @@
 
 ## 定位
 
-camera 库是一个转换器：把 MaixCDK 相机（`maix::camera::Camera` + `maix::image::Image`）封装成应用使用的帧（BGR Mat + frame_id + timestamp_us）。只做转换和生命周期管理，不做判断。
+camera 库通过 MaixCDK 打开相机，在同一 VPSS 组配置两路 NV21 输出，管理帧借用和归还。
 
 ## 输出
 
-当前 `app-test` 用 `Frame.image` 在应用层生成同帧灰度工作图和灰度原图。两张图连同 `Frame` 的帧号和时间戳传给 `Pipeline::process`。显示仍使用 BGR 帧。
+应用把 `work_gray`、`original_gray` 和帧戳传给 `Pipeline::process`，把原图的 `preview` 交给显示库保留彩色预览。两个 Mat 直接借用各通道的 Y 平面。
 
 ```cpp
 namespace camera {
 
 struct Frame {
-    cv::Mat image;          // 借用当前 Image 的 BGR 像素，CV_8UC3，尺寸同配置
+    cv::Mat work_gray;     // CV_8UC1，工作图 Y 平面
+    cv::Mat original_gray; // CV_8UC1，原图 Y 平面
+    maix::pipeline::Frame *preview; // 借用原图的 NV21 描述符
     uint64_t frame_id;      // 每个相机实例从 0 开始，每次成功读帧加 1
     int64_t timestamp_us;   // 单调时钟，微秒
 };
@@ -20,7 +22,7 @@ struct Frame {
 class Camera {
 public:
     explicit Camera(const CameraConfig& config);
-    Frame read();  // 阻塞读取一次，失败抛 std::runtime_error
+    Frame read();  // 每路各阻塞取一次，失败抛 std::runtime_error
 };
 
 }  // namespace camera
@@ -28,15 +30,15 @@ public:
 
 ## 行为
 
-构造时依次创建 SDK Camera、显式 `open()`、调用 `skip_frames()` 预热。任一阶段失败均抛 `std::runtime_error`，消息包含阶段（`construct`、`open` 或 `skip_frames`）及 SDK 原因。预热帧不计入 `frame_id`。
+构造时打开 SDK 原图通道，再在同组添加工作通道，继承原图的帧率和方向。工作图按原图可见视野配置硬件裁剪。清掉原图单路启动时的队列，两路从同一个组启动，预热帧同时取用并归还。打开、配置和预热失败以 `std::runtime_error` 报告阶段及原因，预热帧不计入 `frame_id`。
 
-每次 `read()` 调用一次 SDK 的无参阻塞读取。SDK 分配 Image，将驱动的 RGB 像素换序写入紧密排列的 BGR888 数据。封装持有该 Image，用 `cv::Mat` 直接引用其像素并交给 app。`timestamp_us` 取自读取完成时的单调时钟。
+每次 `read()` 在两个通道各执行一次 `CVI_VPSS_GetChnFrame`。Mat 用配置的可见宽高和驱动的 Y 行步长构造，1440 的有效宽与 1472 的缓冲宽可并存。原图灰度和硬件预览使用相同的可见区域。`timestamp_us` 是读取完成时的单调时钟。
 
-**借用期限。** `Frame.image` 及其所有 Mat 浅拷贝在下次 `read()` **开始时**或所属 Camera 析构时失效，以先发生者为准，即便这次读取随后抛出异常。顺序主循环应先处理完当前帧再读。跨帧保存、异步处理或在销毁 Camera 后继续使用像素，须在借用期内执行 `frame.image.clone()`。
+**借用期限。** `Frame` 的两个 Mat、浅拷贝和原生预览描述符在下次 `read()` **开始时**或所属 Camera 析构时失效，以先发生者为准，即便这次读取随后抛出异常。顺序主循环应先处理完当前帧再读。跨帧保存灰度像素时须在借用期内调用对应 Mat 的 `clone()`。原生预览在借用期内提交。
 
-**读取失败由 app 处理。** SDK 抛出异常、返回空图像、像素地址为空，或图像格式及尺寸与配置不符时，`read()` 抛出带原因的 `std::runtime_error`。失败不消耗帧号。库内每次只读一次，app 可决定再次读取，或连续失败超 N 次后结束采集。新实例首个成功帧的帧号为 0。
+**读取失败由 app 处理。** 驱动取帧或映射失败时，`read()` 归还已经取到的帧并抛出 `std::runtime_error`。失败不消耗帧号。app 可继续读取或按连续失败次数退出。新实例首个成功帧的帧号为 0。
 
-当前 MaixCAM SDK 在取出驱动帧后才分配 Image 像素。若分配失败，驱动帧可能未归还，单缓冲下后续读取可能继续超时。源码确认 `vpss_destroy_grp` 不回收未归还的 VB 块，重建大概率不能恢复采集，故 app 不做重建，连续失败超 N 次即退出。[实施报告](docs/read-refactor-report.md)
+两路在 VPSS 中由同一输入派生。驱动分通道出队，单路缺缓冲时存在独立丢帧的可能。现行路径靠同组配置同时启动，板测记录两路 TimeRef 检查实际同步。 [VPSS 与显示实现报告](../docs/performance/maixcam-pro-vpss-vo.md)
 
 ## 配置 camera.yaml
 
@@ -46,11 +48,12 @@ public:
 | --- | --- | --- |
 | width | 1440 | |
 | height | 1080 | |
-| format | "BGR888" | 字符串，库里映射到 MaixCDK 格式枚举 |
-| fps | 30 | 1440x1080 下实际就是 30fps |
+| work_width | 832 | VPSS 粗检工作图宽 |
+| work_height | 624 | VPSS 粗检工作图高 |
+| fps | 30 | 两路请求值，实测帧率取决于采集和处理 |
 | buff_num | 1 | 延时最低，读最新帧 |
 | skip_frames | 10 | 启动时丢 10 帧（约 1/3 秒），等自动曝光收敛 |
 
 ## 构建
 
-只编给板子用：笔记本上交叉编译（`maixcdk build`），出板子用的 RISC-V 可执行文件，检查就是交叉编译能不能通过。不编 x86 给笔记本跑的那份。MaixCDK 的调用只出现在实现文件里，app 和其他库不 include MaixCDK 头文件。
+只编给板子用：笔记本上交叉编译（`maixcdk build`），出板子用的 RISC-V 可执行文件，检查就是交叉编译能不能通过。不编 x86 给笔记本跑的那份。MaixCDK 调用位于实现文件。板端工程已有的 `vision` 和 `sophgo-middleware` 依赖提供 VPSS 和缓存映射接口。

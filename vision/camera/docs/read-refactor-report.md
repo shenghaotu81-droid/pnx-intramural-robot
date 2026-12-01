@@ -1,5 +1,7 @@
 # camera 无缓冲读帧重构报告
 
+本文记录 BGR888 阶段的实现与验证。 [现行双路 VPSS 接口](../README.md)
+
 **本仓库已实施无缓冲读帧。** 调用 MaixCDK 的无参 `read()` 会转发为 `read(nullptr, 0, true, -1)`。MMF 直接按请求尺寸分配 Image，绕过旧实现中按驱动宽度（可能为 1472）检查外部缓冲区容量的分支。此次采用审核建议的第 2、3 步。按本次确认的取舍，沿用 MaixCDK `30f4b8b7`，接受像素分配失败时该 SDK 可能遗留驱动帧的风险。[SDK 重载](https://github.com/Sipeed/MaixCDK/blob/30f4b8b7e3f66ded9cfa64fb081b46e30bc27248/components/vision/include/maix_camera.hpp#L145) · [SDK 缓冲区分支](https://github.com/Sipeed/MaixCDK/blob/30f4b8b7e3f66ded9cfa64fb081b46e30bc27248/components/vision/port/maixcam/maix_camera_mmf.cpp#L1020)
 
 ## 实施结果

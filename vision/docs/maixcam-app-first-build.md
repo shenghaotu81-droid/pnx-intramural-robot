@@ -157,7 +157,7 @@ dist/
 
 ## 4. 准备配置并打包
 
-首次从比赛仓库复制九份配置，再放入这台相机的标定和调试参数。 `pose.yaml` 引用同目录的 `calibration.yaml`，`tracking.yaml` 引用 `tracking_profile.yaml`。首版相机用 1440×1080、BGR888、单缓冲。 [相机配置](../camera/config/camera.yaml) · [标定说明](resolution-change-impact.md#比赛标定的适用条件)
+首次从比赛仓库复制九份配置，再放入这台相机的标定和调试参数。 `pose.yaml` 引用同目录的 `calibration.yaml`，`tracking.yaml` 引用 `tracking_profile.yaml`。当前相机用 1440×1080 原图与 832×624 工作图，VPSS 双路 NV21，默认单缓冲。 [相机配置](../camera/config/camera.yaml) · [标定说明](resolution-change-impact.md#比赛标定的适用条件)
 
 ```bash
 mkdir -p config

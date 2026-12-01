@@ -1,5 +1,7 @@
 # Camera 配置加载器单元测试报告
 
+本文记录 BGR888 阶段的实现与验证。 [现行配置测试](../tests/README.md)
+
 相机库独立 Release 构建通过。CTest 注册的 `camera_config_load_test` 通过 1/1 项，测试程序的 6 组共 9 个用例全部通过。验证环境为 GNU C++ 13.3.0、CMake 3.28.3 和 OpenCV 4.6.0。
 
 ## 基础用例与结果

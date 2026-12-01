@@ -1,5 +1,7 @@
 # MaixCAM 比赛相机分辨率与开通道故障报告
 
+本文保留 BGR888 首版的开通道调查。现行板端已采用 VPSS 双路 NV21，原图逻辑尺寸仍为 1440×1080。 [当前采集与显示路径](performance/maixcam-pro-vpss-vo.md)
+
 **比赛继续用 1440×1080、BGR888、请求 30 fps、单缓冲。** 本次板测以这组参数运行 `camera_display`，1440×1080 能打开并正常出图，1280×960 在同样格式、帧率和缓冲配置下也通过。现有比赛 `camera.yaml` 与验证成功的采集配置一致。前一版以宽对齐为由更换分辨率的建议撤回，1280×960 和 1408×1056 的迁移方案作废。[比赛相机配置](../camera/config/camera.yaml)
 
 板测结论来自现场反馈。比赛仓库以 `b95244b` 为更新基线。本地 MaixCDK 当前为 `83f8b8d4`，用 Git 直接读取 1440×1080 预设提交 `a761e44eab14` 和 1280×960 预设提交 `cb09f688881`。三个版本的 MaixCAM 相机后端、随附预编译库和 `camera_display` 示例内容相同。SDK 相对链接按两个仓库并排存放解析。板端程序实际构建所用的提交及 `.so` 版本未随实测反馈提供。[1440×1080 预设提交](https://github.com/shenghaotu81-droid/MaixCDK/commit/a761e44eab14ab79ad78d0ec44c76b41b3d763eb) · [1280×960 预设提交](https://github.com/shenghaotu81-droid/MaixCDK/commit/cb09f688881e9e33f9929d13bcc050ee7c992ee4)

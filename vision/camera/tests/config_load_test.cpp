@@ -10,7 +10,7 @@
 namespace
 {
     // 显式列出约定的默认值，以便检测结构体默认值的变化。
-    const camera::CameraConfig defaults{1440, 1080, "BGR888", 30, 1, 10};
+    const camera::CameraConfig defaults{1440, 1080, 832, 624, 30, 1, 10};
 
     template <typename T>
     void check_field(const char *file, const char *field, const T &actual, const T &expected)
@@ -28,7 +28,8 @@ namespace
         const auto actual = camera::load_camera_config(file);
         check_field(file, "width", actual.width, expected.width);
         check_field(file, "height", actual.height, expected.height);
-        check_field(file, "format", actual.format, expected.format);
+        check_field(file, "work_width", actual.work_width, expected.work_width);
+        check_field(file, "work_height", actual.work_height, expected.work_height);
         check_field(file, "fps", actual.fps, expected.fps);
         check_field(file, "buff_num", actual.buff_num, expected.buff_num);
         check_field(file, "skip_frames", actual.skip_frames, expected.skip_frames);
@@ -64,13 +65,14 @@ namespace
 
     void test_full_config()
     {
-        check_config("config/full.yaml", {1280, 720, "BGR888", 25, 3, 5});
+        check_config("config/full.yaml", {1280, 720, 640, 360, 25, 3, 5});
     }
 
     void test_partial_config()
     {
         auto expected = defaults;
         expected.width = 960;
+        expected.work_width = 640;
         expected.fps = 12.5;
         check_config("config/partial.yaml", expected);
 
@@ -82,12 +84,6 @@ namespace
     void test_missing_file()
     {
         check_config_error("config/missing.yaml", "CAMERA_CONFIG_OPEN_FAILED:config/missing.yaml");
-    }
-
-    void test_unknown_format()
-    {
-        check_config_error("config/unknown_format.yaml", "CAMERA_CONFIG_UNKNOWN_FORMAT:FOO");
-        check_config_error("config/lowercase_format.yaml", "CAMERA_CONFIG_UNKNOWN_FORMAT:bgr888");
     }
 
     void test_no_fields()
@@ -114,7 +110,6 @@ int main()
         {"完整配置", test_full_config},
         {"缺字段留默认及显式零值", test_partial_config},
         {"缺文件抛错", test_missing_file},
-        {"未知格式抛错", test_unknown_format},
         {"合法 YAML 无配置字段", test_no_fields},
         {"空文件和纯注释文件", test_invalid_yaml},
     };

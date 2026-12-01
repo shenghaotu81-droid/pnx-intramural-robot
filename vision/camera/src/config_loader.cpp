@@ -17,12 +17,10 @@ namespace camera
             fs["width"] >> config.width;
         if (!fs["height"].empty())
             fs["height"] >> config.height;
-        if (!fs["format"].empty())
-        {
-            fs["format"] >> config.format;
-            if (config.format != "BGR888")
-                throw std::runtime_error("CAMERA_CONFIG_UNKNOWN_FORMAT:" + config.format);
-        }
+        if (!fs["work_width"].empty())
+            fs["work_width"] >> config.work_width;
+        if (!fs["work_height"].empty())
+            fs["work_height"] >> config.work_height;
         if (!fs["fps"].empty())
             fs["fps"] >> config.fps;
         if (!fs["buff_num"].empty())

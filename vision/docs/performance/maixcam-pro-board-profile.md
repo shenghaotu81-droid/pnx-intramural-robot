@@ -2,7 +2,7 @@
 
 本轮采样已经足够确定改动优先级。**每帧两次 CPU 缩图是常驻瓶颈，检出 MARK 后的全原图精修是第二个瓶颈。** 未有粗匹配时整轮中位数 **281.0 ms**，其中工作图缩放 **110.2 ms**、预览缩放 **73.0 ms**。检出后整轮中位数 **417.7 ms**，原图精修占 **129.3 ms**。相机取帧中的像素拷贝换序另占 **33.5 ms** 左右，真正等 VPSS 的时间和提交到 VO 的时间都很短。优先把缩图移出 CPU 热路径，并缩小精修的处理面积。 [原始逐帧 CSV](pnx_mark_profile.csv) · [桌面初步调查](maixcam-pro-desktop-preliminary.md)
 
-下文采样来自双灰度改动前。当前 Pipeline 已接入双灰度和 48 px ROI，精修失败直接丢弃该候选。离线验收与待测的 VPSS 开销见 [双灰度与 ROI 改动报告](pipeline-grayscale-roi.md)。
+下文采样来自双灰度改动前。当前 Pipeline 已接入双灰度和 48 px ROI，精修失败直接丢弃该候选。后续实现与验收见 [双灰度与 ROI 改动报告](pipeline-grayscale-roi.md) 和 [VPSS 双通道与硬件显示报告](maixcam-pro-vpss-vo.md)。
 
 ## 1. 采样条件与有效性
 

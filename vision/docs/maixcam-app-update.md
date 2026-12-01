@@ -9,6 +9,7 @@
 - **改已有 `.cpp` 或 `.hpp`**，直接打包。新增 `.cpp` 落在 `main/CMakeLists.txt` 已扫描的目录时会自动纳入。换入口、新增其他目录或接入新的库时，更新该 CMake 文件里的源码、头文件路径或链接依赖。
 - **新增或修改 YAML**，把对应文件放到部署仓库的 `config/`，打包时会带上整个目录。例如 `cp ../pnx-intramural-robot/vision/pipeline/config/detector.yaml config/`。只改代码时直接沿用现有配置，保留实机标定和已调好的参数。
 - **更新到双灰度 Pipeline 时**，可在已调好的 `detector.yaml` 里删掉 `preprocess.work_width/work_height`，在 `corner` 下写入 `roi_margin_px: 48`。保留板端使用的两级白阈、epsilon 和安装映射。具体配置迁移见 [离线验证报告](performance/pipeline-grayscale-roi.md)。
+- **启用 VPSS 双灰度的版本**，将新版 `camera.yaml` 合入部署仓库及板上的 `/root/config`。新增 `work_width: 832`、`work_height: 624`，删掉旧的 `format: "BGR888"`。保留实机标定和已有检测参数作为首轮对照，板测后单独记录 NV21 的白阈。 [板测验收项](performance/maixcam-pro-vpss-vo.md)
 - **准备升级**，保留 `app.yaml` 的 `id: app_test`，把 `version` 增到新版本，例如 `'0.1.1'`。需要让试验版和正式状态机版共存时，给它们不同的 App ID 和板端配置目录。
 
 ## 2. 打包并安装

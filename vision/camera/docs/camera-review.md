@@ -1,5 +1,7 @@
 # MaixCAM 相机封装审阅报告
 
+本文记录 BGR888 阶段的实现与验证。 [现行相机接口](../README.md)
+
 本文记录 `19dd5ac` 的外部缓冲区实现。当时的代码行号可在历史快照中核对。当前分支已切换为无参读取。[历史审阅快照](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/fe4ba66bba2e3620e736d727d57f2d6056b8ddb5/vision/camera/docs/camera-review.md) · [当前接口与验证结果](read-refactor-report.md)
 
 `camera.cpp` 对 `Camera` 构造、`open`、`read`、`skip_frames` 的参数和重载选择正确。MaixCAM 正常取帧时，返回的 `Image` 借用 OpenCV 的像素内存，两处 `delete img` 均符合 SDK 的所有权约定。**默认 1440×1080 配置可能在成功丢弃 10 帧后，仍读不到第一帧。** 预热由 SDK 分配像素内存，正式读取使用封装提供的缓冲区，只有后者会触发驱动尺寸与缓冲区容量的检查。

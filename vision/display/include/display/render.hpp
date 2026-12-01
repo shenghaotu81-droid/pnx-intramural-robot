@@ -10,8 +10,8 @@
 namespace display
 {
 
-    // 纯 OpenCV 绘制：输入一帧数据，输出画好的屏幕图（screen_size 尺寸）。
-    // 不碰 MaixCDK，可在笔记本上编和测。Display::show() 内部调它。
-    cv::Mat render(const DisplayInput &input, const cv::Size &screen_size);
+    // 按屏幕像素绘制文字和线框。overlay 是复用的屏幕尺寸 BGRA 画布。
+    // 纯 OpenCV，可在电脑上验证布局。Display::show() 内部调用。
+    void render(const DisplayInput &input, cv::Mat &overlay);
 
 } // namespace display
