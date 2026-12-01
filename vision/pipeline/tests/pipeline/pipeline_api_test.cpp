@@ -1,6 +1,7 @@
 #include "vision/pipeline.hpp"
 #include "assertions.hpp"
 #include <iostream>
+#include <opencv2/imgproc.hpp>
 #include <opencv2/videoio.hpp>
 
 namespace
@@ -22,16 +23,21 @@ namespace
 
     mark::PipelineOutput process(mark::Pipeline &pipeline, const cv::Mat &image, uint64_t id)
     {
-        const auto original = image.clone();
+        cv::Mat gray, work;
+        cv::cvtColor(image, gray, cv::COLOR_BGR2GRAY);
+        cv::resize(gray, work, {832, 624});
+        const auto original_before = gray.clone();
+        const auto work_before = work.clone();
         const auto us = static_cast<int64_t>(id) * 10000;
-        auto out = pipeline.process({image, id, us});
+        auto out = pipeline.process(work, gray, {id, us});
         const auto &raw = pipeline.last_detection();
         check(raw.frame_id_ == id && raw.timestamp_us_ == us, "stale detection");
         check(out.tracking.input_accepted_ && out.tracking.input_stamp_.frame_id_ == id &&
               out.tracking.input_stamp_.received_us_ == us, "tracking lost frame stamp");
         for (const auto &p : out.poses)
             check(p.stamp_.frame_id_ == id && p.stamp_.received_us_ == us, "pose lost frame stamp");
-        check(cv::norm(image, original, cv::NORM_INF) == 0, "input image changed");
+        check(cv::norm(gray, original_before, cv::NORM_INF) == 0 &&
+              cv::norm(work, work_before, cv::NORM_INF) == 0, "input image changed");
         return out;
     }
 

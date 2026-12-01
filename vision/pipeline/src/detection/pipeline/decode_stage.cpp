@@ -9,7 +9,7 @@
 namespace mark::detector
 {
     // 按物理顺序逐角精修，四角必须来自不同的原图轮廓。
-    CornerResolution resolve_observed_corners(const CornerPoints &physical, OriginalContourIndex &index)
+    CornerResolution resolve_observed_corners(const CornerPoints &physical, const OriginalContourIndex &index)
     {
         CornerPoints measured;
         std::set<size_t> used;
@@ -29,6 +29,7 @@ namespace mark::detector
             if (!corner && reason_ != "NO_LINE_SUPPORT")
                 return {{}, reason_};
 
+            // 已找到完整角片但直线支持不足时，沿用原有的单角规则。
             measured[i] = corner.value_or(physical[i]);
         }
 
@@ -72,9 +73,6 @@ namespace mark::detector
         FrameResult result;
         result.status_ = Status::NOT_DETECTED;
 
-        // 同一帧的所有匹配共用原图轮廓索引。
-        OriginalContourIndex index(frame);
-
         // 逐个匹配尝试。失败时记录原因，再继续下一个匹配。
         for (const auto &match:matches)
         {
@@ -90,6 +88,7 @@ namespace mark::detector
             for (size_t p = 0; p < 4; ++p)
                 physical[p] = (*screen)[config.physical_to_screen_[p]];
 
+            const OriginalContourIndex index(frame, physical, config.roi_margin_px_);
             auto measured = resolve_observed_corners(physical, index);
             if (!measured.corners_)
             {

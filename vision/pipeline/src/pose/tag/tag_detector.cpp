@@ -1,7 +1,6 @@
 // 使用 AprilTag 36h11 检测出口标记，按已知尺寸估计平面位姿。
 #include "vision/pose/tag_detector.hpp"
 #include "validation/pose_geometry.hpp"
-#include <opencv2/imgproc.hpp>
 #include <apriltag/apriltag.h>
 #include <apriltag/tag36h11.h>
 #include <map>
@@ -46,15 +45,12 @@ namespace mark::pose
     TagDetector::~TagDetector() = default;
 
     // 只返回白名单内、角点合法且该 ID 在帧内唯一的观测。
-    std::vector<TagObservation> TagDetector::detect(const cv::Mat &bgr, const CaptureStamp &stamp)
+    std::vector<TagObservation> TagDetector::detect(const cv::Mat &gray, const CaptureStamp &stamp)
     {
-        if (bgr.empty() || bgr.type() != CV_8UC3 || bgr.dims != 2)
+        if (gray.empty() || gray.type() != CV_8UC1 || gray.dims != 2)
             throw std::invalid_argument("TAG_INPUT_INVALID");
 
-        cv::Mat gray;
-        cv::cvtColor(bgr, gray, cv::COLOR_BGR2GRAY);
-
-        // 借用灰度像素，灰度图在检测完成前保持有效。
+        // 借用灰度像素，按 Mat 的实际行步长读取，支持来自带行填充缓冲的灰度图。
         image_u8_t view{gray.cols, gray.rows, int(gray.step), gray.data};
 
         std::unique_ptr<zarray_t, decltype(&apriltag_detections_destroy)> ds(
@@ -86,7 +82,7 @@ namespace mark::pose
             for (size_t p = 0; p < 4; ++p)
                 t.corners_[p] = {d->p[p][0], d->p[p][1]};
 
-            if (!detail::valid_quad(t.corners_, bgr.size()))
+            if (!detail::valid_quad(t.corners_, gray.size()))
                 continue;
 
             ++counts[t.id_];

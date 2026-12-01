@@ -21,8 +21,7 @@ namespace mark::detector
     // 结构匹配和原图拟合通过该结构共享坐标上下文。
     struct PreparedFrame
     {
-        // preprocess 后的工作图。
-        // 输出 resize 后的 BGR8 工作图，几何观察按阈值执行分割。
+        // 调用期工作灰度图浅视图，几何观察按阈值执行分割。
         cv::Mat image_;
 
         // 调用期原图浅视图，只供读取，不能原地修改或缓存跨帧。

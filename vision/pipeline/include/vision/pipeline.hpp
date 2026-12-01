@@ -6,7 +6,6 @@
 #include "vision/tracking/target_tracker.hpp"
 #include "vision/types/pose_types.hpp"
 #include "vision/types/tracking_types.hpp"
-#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <opencv2/core.hpp>
@@ -14,17 +13,6 @@
 
 namespace mark
 {
-
-    // 输入：app 每帧给 pipeline 的东西。
-    struct PipelineInput
-    {
-        // CV_8UC3，BGR 通道序（和 VideoCapture 一致；MaixCam 的 RGB888 要先转 BGR）。
-        cv::Mat frame;
-        // 帧号。
-        uint64_t frame_id{};
-        // 接收时间戳，微秒（板上用捕获时间，离线用帧号/FPS 推算）。
-        int64_t timestamp_us{};
-    };
 
     // 输出：pipeline 每帧还给 app 的东西。
     struct PipelineOutput
@@ -47,7 +35,10 @@ namespace mark
         Pipeline &operator=(const Pipeline &) = delete;
 
         // 同一帧流复用一个实例，按序串行调用。
-        PipelineOutput process(const PipelineInput &input);
+        // 调用方提供同帧、同视野的 CV_8UC1 灰度图，尺寸由调用方决定。
+        // 工作图供 MARK 粗检，原图供 MARK 精修与 AprilTag。帧戳包含帧号与接收时间（微秒）。
+        PipelineOutput process(const cv::Mat &work_gray, const cv::Mat &original_gray,
+                               const pose::CaptureStamp &stamp);
 
         // 两个引用都借自本实例。配置中的 Mat 及其共享数据只供读取。
         const pose::PoseConfig &pose_config() const { return pose_config_; }

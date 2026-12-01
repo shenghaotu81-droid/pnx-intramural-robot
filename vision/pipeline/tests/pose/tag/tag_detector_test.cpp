@@ -21,9 +21,7 @@ cv::Mat fixture()
     // Debian/Ubuntu 的图像辅助函数由独立 utils 链接；fixture 先复制像素再释放。
     image_u8_destroy(raw);
     cv::copyMakeBorder(tile, tile, 80, 80, 80, 80, cv::BORDER_CONSTANT, cv::Scalar(255));
-    cv::Mat bgr;
-    cv::cvtColor(tile, bgr, cv::COLOR_GRAY2BGR);
-    return bgr;
+    return tile;
 }
 
 int main()
@@ -50,9 +48,9 @@ int main()
         cv::Mat two;
         cv::hconcat(image_, image_, two);
         pose_test::require(detector.detect(two, s).empty(), "duplicate identity selected");
-        cv::Mat blank(image_.size(), CV_8UC3, cv::Scalar::all(255));
+        cv::Mat blank(image_.size(), CV_8UC1, cv::Scalar::all(255));
         pose_test::require(detector.detect(blank, s).empty(), "blank tag");
-        cv::Mat padded(image_.rows + 20, image_.cols + 20, CV_8UC3, cv::Scalar::all(255));
+        cv::Mat padded(image_.rows + 20, image_.cols + 20, CV_8UC1, cv::Scalar::all(255));
         auto roi = padded(cv::Rect(10, 10, image_.cols, image_.rows));
         image_.copyTo(roi);
         pose_test::require(detector.detect(roi, s).size() == 1, "non-contiguous stride broken");

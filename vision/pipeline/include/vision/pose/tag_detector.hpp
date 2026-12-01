@@ -16,9 +16,9 @@ namespace mark::pose
         // 禁止拷贝构造和拷贝赋值。TagDetector 独占一个 Impl，不能复制，也顺带禁了移动（不会自动生成）（“一处拥有、不可复制”的对象）
         TagDetector(const TagDetector &) = delete;
         TagDetector &operator=(const TagDetector &) = delete;
-        // 主入口：输入一张图（const cv::Mat &，要求 BGR 彩色图）和一个 CaptureStamp，返回这一帧里检到的所有 tag（没检到就返回空 vector）
+        // 主入口：输入一张图（const cv::Mat &，要求 CV_8UC1 灰度原图）和一个 CaptureStamp，返回这一帧里检到的所有 tag（没检到就返回空 vector）
         // 注意：此处没有 const（不像 PoseEstimator 的方法）——因为 detect 会改内部状态（AprilTag C 库的 detector 有内部缓冲/状态，每次 detect 都会复用和修改它）
-        // 实现：先校验图（非空、CV_8UC3、2D），转灰度，调 apriltag_detector_detect，再按 allowed_ids 白名单过滤（不在白名单里的 tag 跳过），最后包成 TagObservation
+        // 实现：先校验图（非空、CV_8UC1、2D），借用灰度像素，调 apriltag_detector_detect，再按 allowed_ids 白名单过滤（不在白名单里的 tag 跳过），最后包成 TagObservation
         std::vector<TagObservation> detect(const cv::Mat &, const CaptureStamp &);
 
       private:

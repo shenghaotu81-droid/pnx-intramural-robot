@@ -16,7 +16,7 @@ namespace mark::detector
         Detector(const Detector &) = delete;
         Detector &operator=(const Detector &) = delete;
         // 主入口，每帧调一次
-        // 输入 FrameInput（图像 + 帧号 + 时间戳），返回 FrameResult（帧号 + 时间戳 + 状态 + 检到的角点列表 + 诊断信息）
+        // 输入 FrameInput（两张灰度图 + 帧号 + 时间戳），返回 FrameResult（帧号 + 时间戳 + 状态 + 检到的角点列表 + 诊断信息）
         // 状态有三种：INVALID_INPUT（输入非法）、NOT_DETECTED（没找到）、DETECTED（找到了）
         FrameResult process(const FrameInput &);
         // 重置内部状态（noexcept保证不抛错）

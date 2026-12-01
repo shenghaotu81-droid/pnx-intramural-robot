@@ -7,15 +7,25 @@ int main()
 {
     try{
         using test_support::check;
+        const auto config = fixture::corner_config();
         for (double angle:{-8., 0., 8.})
         {
             auto s = fixture::scene(960, 720, angle);
-            mark::detector::OriginalContourIndex index(s.frame);
+            const mark::detector::OriginalContourIndex index(s.frame, s.quad, config.roi_margin_px_);
             auto result = mark::detector::resolve_observed_corners(s.quad, index);
             check(bool(result.corners_), "single L2 failed");
             for (size_t i = 0; i < 4; ++i)
                 check(cv::norm((*result.corners_)[i] - s.quad[i]) < 2., "truth corner precision dropped");
         }
+        // 零外扩使角片碰到 ROI 边缘，当前候选应直接丢弃。
+        const auto scene = fixture::scene();
+        auto tight = config;
+        tight.roi_margin_px_ = 0;
+        const auto cropped = mark::detector::decode_stage(scene.frame, {scene.quad}, tight);
+        check(cropped.detections_.empty() &&
+              cropped.diagnostics_ == std::vector<std::string>{"TRUNCATED_ORIGINAL_SUPPORT"},
+              "truncated ROI was recovered using full-image support");
+
         // 固定实拍轮廓验证圆角、断续支持下的单次 L2 拟合。
         std::ifstream input(std::filesystem::path(VISION_SOURCE_ROOT) / "tests/fixtures/frame784_corner.txt");
         size_t frame, match, physical, n;

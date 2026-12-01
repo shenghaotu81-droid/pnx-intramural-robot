@@ -6,7 +6,7 @@
 
 namespace mark
 {
-    // 读取输出目录、视频文件名和叠加开关，缺省项使用 OfflineRunConfig 默认值。
+    // 读取工作图尺寸、输出目录、视频文件名和叠加开关，缺省项使用 OfflineRunConfig 默认值。
     OfflineRunConfig load_offline_config(const std::filesystem::path &path)
     {
         cv::FileStorage fs(path.string(), cv::FileStorage::READ);
@@ -20,6 +20,10 @@ namespace mark
             c.video_filename_ = config_value::text(fs["video_filename"]);
         if (!fs["overlay"].empty())
             c.overlay_ = config_value::text(fs["overlay"]) == "true";  // OpenCV 的 FileNode 没有布尔类型，类型只有 NONE/INT/REAL/STR/SEQ/MAP。此处YAML的 true 读进来按字符串 "true" 存的
+        if (!fs["work_width"].empty())
+            c.work_size_.width = config_value::integer(fs["work_width"]);
+        if (!fs["work_height"].empty())
+            c.work_size_.height = config_value::integer(fs["work_height"]);
         return c;
     }
 }

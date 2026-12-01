@@ -1,6 +1,6 @@
 # MARK 视觉链：构建与运行
 
-三 L＋短 M 结构匹配 → 屏幕排序与固定安装映射 → 原图两条 L2 边求角（缺少直线支持时保留该角的粗位置） → 平面 IPPE 名义位姿 → 相机系 CV 跟踪。构建之外的运行细节见[流程导读](docs/flow-guide.md)。
+三 L＋短 M 结构匹配 → 屏幕排序与固定安装映射 → 原图 ROI 内沿两条 L2 边求角（缺少直线支持时保留该角的粗位置） → 平面 IPPE 名义位姿 → 相机系 CV 跟踪。构建之外的运行细节见[流程导读](docs/flow-guide.md)。
 
 ## 构建
 
@@ -8,7 +8,7 @@
 
 ```bash
 sudo apt-get install --no-install-recommends build-essential cmake libopencv-dev libapriltag-dev
-cmake -S vision -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S vision/pipeline -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j4
 ctest --test-dir build --output-on-failure
 ```
@@ -21,7 +21,9 @@ ctest --test-dir build --output-on-failure
 build/marker_app --video vision/pipeline/docs/homework-setup/data/raw/marker_video.avi
 ```
 
-命令行只接受 `--video VIDEO`。`marker_app` 从源树 `config/` 读取 `offline.yaml` 的输出目录、AVI 文件名和 overlay 开关。`run_offline` 把同一目录传给 Pipeline 构造函数，由它加载 `detector.yaml`、`pose.yaml`（含标定引用、四点模型和 Tag 配置）和 `tracking.yaml`（含 profile 引用）。
+命令行只接受 `--video VIDEO`。`marker_app` 从源树 `config/` 读取 `offline.yaml` 的工作图尺寸、输出目录、AVI 文件名和 overlay 开关。`run_offline` 把同一目录传给 Pipeline 构造函数，由它加载 `detector.yaml`、`pose.yaml`（含标定引用、四点模型和 Tag 配置）和 `tracking.yaml`（含 profile 引用）。
+
+要复跑 1088 / 835 的板用检测基线，离线工作图用 832×624，检测参数用 [推荐配置](../docs/suggestion/detector.suggested.yaml)，并为每段录像配对标定。[逐帧验证报告](../docs/performance/pipeline-grayscale-roi.md)
 
 默认输出 `outputs/marker/{observations.yaml,tracks.yaml,summary.yaml,overlay.avi}`。已有目录可复用，同名文件覆盖；更改 `video_filename` 可保留不同叠加视频，文件名使用 `.avi`。`overlay: false` 关闭视频编码与渲染，位姿/跟踪/汇总仍写出。视频固定 MJPG，关闭编码器后从临时 AVI 发布。
 
@@ -29,20 +31,23 @@ build/marker_app --video vision/pipeline/docs/homework-setup/data/raw/marker_vid
 
 ## 按帧调用（库接口）
 
-调用方链接 `vision_pipeline`，包含 `<vision/pipeline.hpp>`。每条帧流构造一次 Pipeline，再按帧号顺序串行调用。下面的 `capture` 是已打开的视频，`fps` 是已校验的正帧率。
+调用方链接 `vision_pipeline`，包含 `<vision/pipeline.hpp>`。每条帧流构造一次 Pipeline，再按帧号顺序串行调用。下面的 `capture` 是已打开的视频，`fps` 是已校验的正帧率，`work_size` 由离线配置 `work_width` 和 `work_height` 给出，推荐 832×624。
 
 ```cpp
 mark::Pipeline pipeline(config_dir);
-cv::Mat image;
+cv::Mat image, work_bgr, work_gray, original_gray;
 for (uint64_t id = 0; capture.read(image); ++id)
 {
     const auto us = std::llround(static_cast<long double>(id) * 1e6L / fps);
-    const auto out = pipeline.process({image, id, us});
+    cv::resize(image, work_bgr, work_size);
+    cv::cvtColor(work_bgr, work_gray, cv::COLOR_BGR2GRAY);
+    cv::cvtColor(image, original_gray, cv::COLOR_BGR2GRAY);
+    const auto out = pipeline.process(work_gray, original_gray, {id, us});
     // out.tracking 含轨迹、事件、NIS 和输入帧戳。out.poses 含 MARK 和 APRILTAG 观测。
 }
 ```
 
-输入图像为 CV_8UC3、BGR 顺序，时间戳单位为微秒。离线调用方 `src/app/offline/` 读视频并负责导出、叠加和汇报。板上 `vision/app/` 计划将相机 RGB888 转为 BGR，使用捕获时刻调用同一接口。每帧先返回 MARK 观测（缺检也有一条空观测），再追加检测到的 APRILTAG。跟踪器按配置筛选观测来源，当前 `tracking.yaml` 选择 MARK。
+两张输入均为同帧、同视野的 CV_8UC1 灰度 Mat。工作图用于粗检，原图尺寸保留用于精修、标定和可选 AprilTag，帧戳的时间单位为微秒。离线调用方保留解码的 BGR 原帧作叠加和导出，并按上例准备灰度图。板上 `app-test` 暂时在应用层从相机 BGR 帧生成双灰度图，使用捕获时刻调用同一接口。每帧先返回 MARK 观测（缺检也有一条空观测），再追加检测到的 APRILTAG。跟踪器按配置筛选观测来源，当前 `tracking.yaml` 选择 MARK。
 
 离线渲染和汇总在 `process()` 正常返回后读取 `last_detection()`。它借用本帧缓存，下次调用会覆盖内容，跨帧保存请复制。`pose_config()` 借用构造时加载的只读配置，复制其中的 `cv::Mat` 头仍共享矩阵数据，请保持只读。两个引用随 Pipeline 销毁而失效，读取与处理帧应串行。
 

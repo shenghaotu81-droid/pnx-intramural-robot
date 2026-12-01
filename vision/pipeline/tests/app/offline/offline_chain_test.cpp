@@ -91,7 +91,8 @@ int main()
     try {
         const auto source = std::filesystem::path(VISION_SOURCE_ROOT);
         const auto video = root / "input.avi";
-        const auto image_ = fixture::scene().frame.original_image_;
+        cv::Mat image_;
+        cv::cvtColor(fixture::scene().frame.original_image_, image_, cv::COLOR_GRAY2BGR);
         cv::VideoWriter writer(video.string(), cv::VideoWriter::fourcc('M', 'J', 'P', 'G'), 30, image_.size());
         test_support::check(writer.isOpened(), "fixture video open failed");
         for (int i = 0; i < 4; ++i)

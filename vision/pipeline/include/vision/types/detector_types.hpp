@@ -7,10 +7,11 @@
 
 namespace mark::detector
 {
-    // FrameInput 结构体：表示一帧输入，包含图像、帧号和时间戳
+    // FrameInput 结构体：包含同帧的工作灰度图、原始灰度图、帧号和时间戳。
     struct FrameInput
     {
-        cv::Mat image_;
+        cv::Mat work_gray_;
+        cv::Mat original_gray_;
         uint64_t frame_id_{};
         int64_t timestamp_us_{};
     };

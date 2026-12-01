@@ -1,5 +1,7 @@
 #include "vision/detection/detector.hpp"
 #include "vision/config/detector_config.hpp"
+#include "vision/config/app_config.hpp"
+#include "offline/grayscale_input.hpp"
 #include <opencv2/videoio.hpp>
 #include <fstream>
 #include <iomanip>
@@ -7,7 +9,7 @@
 int main(int argc, char **argv)
 {
     try{
-        if (argc != 4)
+        if (argc != 4 && argc != 5)
             return 1;
         mark::detector::Detector detector(mark::detector::load_detector_config(argv[1]));
         cv::VideoCapture video(argv[2]);
@@ -17,12 +19,16 @@ int main(int argc, char **argv)
         if (!out)
             return 1;
         out << std::setprecision(17);
+        const auto work_size = argc == 5 ? mark::load_offline_config(argv[4]).work_size_
+                                         : mark::OfflineRunConfig{}.work_size_;
         cv::Mat image_;
+        mark::offline::GrayscaleInput gray;
         uint64_t id = 0, detected = 0, corners_ = 0;
         double fps = video.get(cv::CAP_PROP_FPS);
         while (video.read(image_))
         {
-            auto r = detector.process({image_, id, std::llround(id * 1e6 / fps)});
+            gray.prepare(image_, work_size);
+            auto r = detector.process({gray.work, gray.original, id, std::llround(id * 1e6 / fps)});
             out << id << ' ' << r.detections_.size();
             for (const auto &d:r.detections_)
             {

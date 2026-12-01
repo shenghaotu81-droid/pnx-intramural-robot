@@ -14,7 +14,7 @@ detector、pose、tracking 采用 offline 已有的读取规则。先默认构�
 
 pipeline 独立 Release 构建成功，CTest **13/13 通过**。扩展的 `config_load_test` 覆盖以下情形。
 
-- detector 只配置阈值零时，工作尺寸为 960 × 720，几何参数和角点映射保留默认值。
+- detector 只配置阈值零时，几何参数和角点映射保留默认值。该次验证时的 detector 默认工作尺寸为 960×720。现行版本由调用方决定工作尺寸，离线回放从 `offline.yaml` 读。
 - pose 缺标定和模型点时，相机矩阵为空、图像尺寸为零，四角构成 80 mm 方形。另一份配置只给标定宽度，读出尺寸 640 × 0。显式给定的 40 × 60 mm 模型按米读出，以便发现加载器误用默认方形。
 - tracking 缺来源时读出 `MARK`，缺 profile 时返回空 profile。两份部分 profile 交叉核对三个回退值、非对角矩阵的复制、显式为零的 q 和自定义初速方差。
 

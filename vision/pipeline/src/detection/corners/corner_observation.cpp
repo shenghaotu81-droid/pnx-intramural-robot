@@ -1,35 +1,31 @@
 // 读取粗角附近的原图外轮廓，用于精修。
 #include "corners/corner_observation.hpp"
+#include <algorithm>
 #include <cmath>
 #include <opencv2/imgproc.hpp>
 
 namespace mark::detector
 {
-    OriginalContourIndex::OriginalContourIndex(const PreparedFrame &frame) : frame_(frame)
+    OriginalContourIndex::OriginalContourIndex(const PreparedFrame &frame,
+                                               const CornerPoints &rough, int margin_px)
     {
+        std::array<cv::Point2f, 4> points;
+        std::copy(rough.begin(), rough.end(), points.begin());
+        // 粗角已换算到原图坐标，外扩后与原图求交，允许候选靠近画边。
+        const auto bounds = cv::boundingRect(points);
+        roi_ = (bounds + cv::Size(2 * margin_px, 2 * margin_px) - cv::Point(margin_px, margin_px))
+               & cv::Rect(cv::Point(), frame.original_image_.size());
+
+        // 同一候选的四角共用一次 ROI 分割。
+        cv::Mat mask;
+        cv::threshold(frame.original_image_(roi_), mask, frame.original_white_threshold_, 255, cv::THRESH_BINARY);
+
+        // 保留逐点轮廓供连续边支持和固定索引切线窗使用；offset 直接还原原图坐标。
+        cv::findContours(mask, contours_, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_NONE, roi_.tl());
     }
 
-    void OriginalContourIndex::prepare()
+    OriginalContourResult OriginalContourIndex::at_corner(cv::Point2d corner) const
     {
-        // 同一帧的四角共用一次原图分割。
-        if (prepared_)
-            return;
-
-        cv::Mat gray, mask;
-
-        cv::cvtColor(frame_.original_image_, gray, cv::COLOR_BGR2GRAY);
-
-        cv::threshold(gray, mask, frame_.original_white_threshold_, 255, cv::THRESH_BINARY);
-
-        // 保留逐点轮廓，供连续边支持和固定索引切线窗使用。
-        cv::findContours(mask, contours_, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_NONE);
-
-        prepared_ = true;
-    }
-
-    OriginalContourResult OriginalContourIndex::at_corner(cv::Point2d corner)
-    {
-        prepare();
         OriginalContourResult result;
         double best = INFINITY;
 
@@ -53,15 +49,17 @@ namespace mark::detector
             result.reason_ = "MISSING_ORIGINAL_SUPPORT";
 
         if (result.contour_)
-            // 触边的角片可能被截断，不能用作完整支持。
+        {
+            // 触及 ROI 边缘的角片可能被截断，不能用作完整支持。
+            const auto last = roi_.br() - cv::Point(1, 1);
             for (auto p : *result.contour_)
-                if (p.x == 0 || p.y == 0 || p.x == frame_.original_image_.cols - 1 ||
-                    p.y == frame_.original_image_.rows - 1)
+                if (p.x == roi_.x || p.y == roi_.y || p.x == last.x || p.y == last.y)
                 {
                     result.contour_ = nullptr;
                     result.reason_ = "TRUNCATED_ORIGINAL_SUPPORT";
                     break;
                 }
+        }
 
         return result;
     }

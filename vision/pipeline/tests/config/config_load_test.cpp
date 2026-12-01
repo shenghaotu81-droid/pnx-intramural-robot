@@ -14,8 +14,7 @@ namespace
     {
         using test_support::check;
         const auto detector = mark::detector::load_detector_config(directory / "detector.yaml");
-        check(detector.preprocess_.work_width_ == 960 && detector.preprocess_.work_height_ == 720,
-              "missing work size lost its defaults");
+        check(detector.corner_.roi_margin_px_ == 48, "missing ROI margin lost its default");
         check(detector.preprocess_.threshold_ == 0, "explicit zero threshold ignored");
         check(detector.geometry_.white_threshold_ == 200 && detector.geometry_.approximation_epsilon_ == 2.0,
               "missing geometry lost its defaults");
@@ -64,6 +63,7 @@ int main()
               "profile path not loaded");
         const auto offline = mark::load_offline_config(directory / "offline.yaml");
         check(offline.overlay_ && offline.video_filename_ == "overlay.avi", "offline options lost");
+        check(offline.work_size_ == cv::Size(832, 624), "offline work size lost");
         check_partial_configs(std::filesystem::path(VISION_SOURCE_ROOT) / "tests/config/partial");
         // 终端误输仍须给出明确错误，不把选项名当作视频路径。
         for (const auto &tokens : std::vector<std::vector<std::string>>{

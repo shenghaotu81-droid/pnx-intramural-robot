@@ -7,7 +7,7 @@
 namespace mark::detector
 {
 
-    // 输入原帧，输出只读原图视图、resize 后 BGR8 与像素中心映射；二值化属于后续观察。
+    // 为两张只读灰度图记录像素中心映射；二值化属于后续观察。
     PreparedFrame preprocess(const FrameInput &frame, const PreprocessConfig &config);
 
 } // namespace mark::detector

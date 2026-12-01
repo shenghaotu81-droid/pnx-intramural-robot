@@ -4,7 +4,7 @@
 
 | 参数 | 推荐值 |
 | --- | --- |
-| 工作图 | **832×624** |
+| 工作图（现行离线入口在 `offline.yaml` 设置） | **832×624** |
 | 原图白阈 `preprocess.threshold` | **175** |
 | 工作图白阈 `geometry.white_threshold` | **232** |
 | `geometry.approximation_epsilon` | **4.5 工作图像素** |
@@ -256,7 +256,7 @@ vv 对应 0.5 m/s 的初速先验标准差。获得第二次量测后，速度�
 
 ## 文件用法与复跑
 
-在该提交的隔离源码副本中，把 `detector.suggested.yaml` 作为 `config/detector.yaml`，把 `tracking.suggested.yaml` 作为 `config/tracking.yaml`，并将 `tracking_profile.suggested.yaml` 以原名放在同一目录。两个视频各配原有对应内参。
+在隔离源码副本中，把 `detector.suggested.yaml` 作为 `config/detector.yaml`，把 `tracking.suggested.yaml` 作为 `config/tracking.yaml`，并将 `tracking_profile.suggested.yaml` 以原名放在同一目录。两个视频各配原有对应内参。现行版本在 `offline.yaml` 设 `work_width: 832` 和 `work_height: 624`。若用上述历史提交复跑原始搜索，则把这两个字段放回它的 `detector.yaml` 的 `preprocess` 中。
 用该隔离副本构建的 Release `marker_app --video` 逐段运行，程序从构建时绑定的源码目录读取配置。隔离目录的 `offline.yaml` 可设 `overlay: false`，从 `summary.yaml` 和 `tracks.yaml` 核查结果。
 交付的三份 YAML 已按此方式重新运行，首表和推荐跟踪表来自验收结果。实验在仓库外进行。
 

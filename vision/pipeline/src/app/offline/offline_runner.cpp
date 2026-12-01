@@ -1,5 +1,6 @@
 // 逐帧写观测和轨迹，运行结束后写汇总。叠加视频可选。
 #include "offline/offline_runner.hpp"
+#include "offline/grayscale_input.hpp"
 #include "vision/pose/pose_io.hpp"
 #include "vision/pipeline.hpp"
 #include "rendering/debug_renderer.hpp"
@@ -46,14 +47,16 @@ namespace mark
         const auto start = Clock::now();
 
         cv::Mat image_;
+        offline::GrayscaleInput gray;
 
         for (uint64_t id = 0; capture.read(image_); ++id)
         {
             // 用帧号和 FPS 推算离线名义时间，四舍五入到整数微秒。
             const long double timestamp = static_cast<long double>(id) * 1e6L / fps;
 
-            const PipelineInput input{image_, id, std::llround(timestamp)};
-            const auto output = pipeline.process(input);
+            const pose::CaptureStamp stamp{id, std::llround(timestamp)};
+            gray.prepare(image_, app.offline_.work_size_);
+            const auto output = pipeline.process(gray.work, gray.original, stamp);
             const auto &raw = pipeline.last_detection();
             const auto &result = output.tracking;
 
@@ -68,7 +71,7 @@ namespace mark
             tracking::write_tracking_result(tracks_file, result);
 
             observations << "{" << "stamp";
-            pose::write_capture_stamp(observations, {input.frame_id, input.timestamp_us});
+            pose::write_capture_stamp(observations, stamp);
             observations << "observations" << "[";
             for (const auto &p : output.poses)
                 pose::write_pose_observation(observations, p);

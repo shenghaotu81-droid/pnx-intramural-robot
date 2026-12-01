@@ -7,11 +7,8 @@ namespace mark::detector
     std::vector<WhiteComponent> extract_white_components(const PreparedFrame &frame,
                                                          const GeometryConfig &config)
     {
-        cv::Mat gray, binary;
-
-        cv::cvtColor(frame.image_, gray, cv::COLOR_BGR2GRAY);
-
-        cv::threshold(gray, binary, config.white_threshold_, 255, cv::THRESH_BINARY);
+        cv::Mat binary;
+        cv::threshold(frame.image_, binary, config.white_threshold_, 255, cv::THRESH_BINARY);
 
         std::vector<std::vector<cv::Point>> contours;
 

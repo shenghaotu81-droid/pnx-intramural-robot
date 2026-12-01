@@ -26,11 +26,12 @@ namespace mark
     {
     }
 
-    PipelineOutput Pipeline::process(const PipelineInput &input)
+    PipelineOutput Pipeline::process(const cv::Mat &work_gray, const cv::Mat &original_gray,
+                                     const pose::CaptureStamp &stamp)
     {
-        last_detection_ = detector_.process({input.frame, input.frame_id, input.timestamp_us});
-        const pose::CaptureStamp stamp{input.frame_id, input.timestamp_us};
-        const auto size = input.frame.size();
+        last_detection_ = detector_.process({work_gray, original_gray, stamp.frame_id_, stamp.received_us_});
+        // 发布的四角用原图坐标，MARK 和 Tag 都按原图尺寸匹配标定。
+        const auto size = original_gray.size();
 
         PipelineOutput output;
         // 即使没有 MARK，也保留一条空观测并继续推进跟踪。
@@ -39,7 +40,7 @@ namespace mark
             output.poses.push_back(solver_.estimate_mark(last_detection_, i, size, stamp));
 
         if (tag_detector_)
-            for (const auto &tag : tag_detector_->detect(input.frame, stamp))
+            for (const auto &tag : tag_detector_->detect(original_gray, stamp))
                 output.poses.push_back(pose::estimate_exit(tag, size, solver_));
 
         output.tracking = tracker_.step({stamp, output.poses});

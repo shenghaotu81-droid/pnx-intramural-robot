@@ -6,7 +6,7 @@ namespace mark::detector
 {
     struct PreprocessConfig
     {
-        int work_width_ = 960, work_height_ = 720, threshold_ = 200; // 默认工作尺寸和原图角片白阈。
+        int threshold_ = 200; // 原图角片白阈。
     };
 
     struct GeometryConfig
@@ -19,6 +19,7 @@ namespace mark::detector
     struct CornerConfig
     {
         std::array<int, 4> physical_to_screen_{{0, 1, 2, 3}};
+        int roi_margin_px_ = 48; // 粗四角外接框在原图像素坐标中的外扩量。
     };
 
     // 检测参数由分割、几何匹配和角点解码共同使用。

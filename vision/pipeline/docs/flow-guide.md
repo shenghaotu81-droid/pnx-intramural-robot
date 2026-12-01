@@ -4,19 +4,21 @@
 
 ```mermaid
 flowchart TD
-    A[离线读视频并计算帧戳]
+    A[离线解码 BGR 并计算帧戳]
+    A --> G[调用方准备双灰度图]
     subgraph PL[Pipeline.process]
         B[工作图白片分割] --> C[三 L 一短 M 匹配]
         C --> D[屏幕排序与安装映射]
-        D --> E[在原图求四个角点]
+        D --> E[在灰度原图 ROI 求四个角点]
         E --> P[按物理顺序求 MARK 位姿]
-        BGR[BGR 原图与输入帧戳] --> B
-        BGR --> T[可选 Tag 检测与位姿]
+        T[可选 Tag 检测与位姿]
         P --> I[按 MARK 再 TAG 排列观测]
         T --> I
         I --> K[跟踪器按来源筛选并更新或 coast]
     end
-    A --> BGR
+    G -->|工作灰度图| B
+    G -->|灰度原图| E
+    G -->|灰度原图| T
     subgraph OFF[离线输出]
         O[写观测与轨迹并汇总]
         V[可选渲染与 MJPG 编码]
@@ -34,7 +36,7 @@ flowchart TD
 从仓库根目录执行：
 
 ```bash
-cmake -S vision -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S vision/pipeline -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j4
 ctest --test-dir build --output-on-failure
 build/marker_app --video vision/pipeline/docs/homework-setup/data/raw/marker_video.avi
@@ -46,8 +48,8 @@ build/marker_app --video vision/pipeline/docs/homework-setup/data/raw/marker_vid
 
 | 配置 | 内容与消费者 |
 |---|---|
-| detector.yaml | preprocess 工作尺寸 960×720、原图白阈 200；geometry 工作白阈 200、轮廓 epsilon=2；corner 固定安装排列 |
-| offline.yaml | `run_directory: "outputs/marker"`、`video_filename: "overlay.avi"`、`overlay: true`，三者也是 C++ 默认值 |
+| detector.yaml | preprocess 原图白阈 200，geometry 工作图白阈 200 和轮廓 epsilon=2，corner 配置固定安装排列和原图 ROI 外扩 48 px |
+| offline.yaml | 工作图宽高 832×624，输出目录 `outputs/marker`、视频名 `overlay.avi` 和 `overlay: true`，也是 C++ 默认值 |
 | pose.yaml | 相机标定路径；四点平面模型和 source_unit；Tag 白名单与实际边长 |
 | calibration.yaml | K、畸变、1440×1080 分辨率与标定重投影误差 |
 | tracking.yaml | source、profile 文件路径 |
@@ -63,7 +65,7 @@ P0、P2、P3 分别取模型左上、右下、左下 L 片的外侧边交点。P
 
 安装核验：拍清晰图，对照实物/图纸标 P0…P3，检查叠加屏幕槽位与配置一致；让轨道走一遍并覆盖预期晃动，确认上下两带和带内次序不交换。换装/换相机后重做。固定映射不支持跨 90° 翻转或使上下带交换的严重透视。
 
-`run_offline` 打开视频，保留 `INPUT_OPEN_FAILED` 与 `INPUT_FPS_INVALID`：FPS 必须有限且为正，才能生成时间戳及跟踪 dt。录像名义时间为 `llround(frame_id × 1e6 / fps)`，写入 `CaptureStamp.received_us_`。runner 将图像、帧号和微秒时刻交给 `Pipeline::process`。Pipeline 用输入帧戳串联检测、MARK 位姿、可选 Tag 位姿与跟踪，缺检帧继续推进跟踪。runner 用同一输入帧戳写观测文件，从返回值写位姿、完整跟踪结果并汇总。它在下一帧前读取 `last_detection()` 的检测状态和角点，叠加投影使用 `pose_config()`。
+`run_offline` 打开视频，保留 `INPUT_OPEN_FAILED` 与 `INPUT_FPS_INVALID`：FPS 必须有限且为正，才能生成时间戳及跟踪 dt。录像名义时间为 `llround(frame_id × 1e6 / fps)`，写入 `CaptureStamp.received_us_`。runner 将 BGR 原图转灰度，同时先缩放 BGR 再转出工作灰度图，把两图和帧戳交给 `Pipeline::process`。Pipeline 用输入帧戳串联检测、MARK 位姿、可选 Tag 位姿与跟踪，缺检帧继续推进跟踪。runner 用同一输入帧戳写观测文件，从返回值写位姿、完整跟踪结果并汇总。它在下一帧前读取 `last_detection()` 的检测状态和角点，叠加投影使用 `pose_config()`。
 
 ## 2. Detection：从当前帧得到真实四角
 
@@ -76,19 +78,19 @@ P0、P2、P3 分别取模型左上、右下、左下 L 片的外侧边交点。P
 | geometry/geometry_observation.cpp/hpp | 工作图白片轮廓、边框和截断事实 |
 | geometry/match_quad.cpp/hpp、geometry/contour_topology.hpp | 白片归组、拓扑检查、粗四边形 |
 | corners/screen_order.cpp | 屏幕 LT/RT/RB/LB 排序 |
-| corners/corner_observation.cpp/hpp | 按需建立原图轮廓索引、粗角查真实角片 |
+| corners/corner_observation.cpp/hpp | 按候选在原图 ROI 内建立轮廓索引、粗角查真实角片 |
 | corners/corner_edge_fit.cpp/hpp | 连续支持提取、两条 L2 直线与交点 |
 | pipeline/decode_stage.cpp/hpp | 安装映射、逐角解析、float 发布和检测编排 |
 
 类型在 `include/vision/types/`：`detector_types.hpp` 存帧输入、检测与 `FrameResult`；`corner_types.hpp` 存共享四角类型和排序声明；`prepared_frame_types.hpp` 存工作图、坐标映射与 `WhiteComponent`。解码和公开入口共用 `FrameResult`，没有重复结果容器。上述算法类型的成员使用下划线后缀，普通函数使用 snake_case。
 
-**输入边界。** `Detector::process` 检查非空 2D BGR8、非负时间及递增帧号/不倒退时间，防止非法图像进入 OpenCV。相同时间戳可检测，跟踪另要求不同时间才能测速度。原图只读。preprocess 不重复检查格式或手填配置。
+**输入边界。** `Detector::process` 检查两张非空 2D CV_8UC1 灰度图、非负时间及递增帧号/不倒退时间，防止非法图像进入 OpenCV。相同时间戳可检测，跟踪另要求不同时间才能测速度。两图只读。preprocess 不重复检查格式或手填配置。
 
-**分割和匹配。** `preprocess` resize 并记录真实宽高比例，使用像素中心映射引导原图搜索。`extract_white_components` 按工作白阈提取白片。`match_quads` 按实测跨度归组，S 片可作空间桥。未贴边且通过角片形状检查的白片轮廓参与组凸包。四个粗顶点分别按坐标查找来源轮廓，检查外角与凹口相对位置，并按投影跨度确认三 L 加一短 M。22/80 是 14 mm 与 30 mm 外臂的结构分界近似。
+**分割和匹配。** `preprocess` 记录输入工作图与原图的实际宽高比例，使用像素中心映射引导原图搜索。`extract_white_components` 按工作白阈提取白片。`match_quads` 按实测跨度归组，S 片可作空间桥。未贴边且通过角片形状检查的白片轮廓参与组凸包。四个粗顶点分别按坐标查找来源轮廓，检查外角与凹口相对位置，并按投影跨度确认三 L 加一短 M。22/80 是 14 mm 与 30 mm 外臂的结构分界近似。
 
 凸包和角片轮廓简化共用六个尺度 `{1,.5,.75,1.25,1.5,2}`。凸包须简化为四个顶点，凸性由屏幕排序检查。角片拓扑接受六点一凹轮廓，也可从七点省去一个顶点，合并边须覆盖原弧。
 
-**排序和角片。** `order_screen_corners` 按 y 分上下带、按 x 分带内左右，检查有限、非零叉积和严格凸。`decode_stage` 查固定排列得到物理角顺序；相邻粗角给出两条指导边。`OriginalContourIndex` 在需要时对整张原图提取完整轮廓，每帧最多一次；各角选择最近真实角片，截断失败，四角不复用原图组件。
+**排序和角片。** `order_screen_corners` 按 y 分上下带、按 x 分带内左右，检查有限、非零叉积和严格凸。`decode_stage` 查固定排列得到物理角顺序；相邻粗角给出两条指导边。`OriginalContourIndex` 对候选粗四角的外接框外扩 `corner.roi_margin_px`，裁到原图范围，再做阈值和外轮廓提取。四角共用该 ROI 的轮廓，选最近角片，拒绝触及 ROI 边缘的角片和四角间的轮廓复用。精修失败丢弃该候选。
 
 **每角一次拟合。** `fit_observed_corner` 以粗角最近轮廓点为锚，两方向各走不足半圈。bbox 尺度的四分之一探针区分两条边；前后各 3 个轮廓索引的切向窗口按指导方向分组，只用首段连续支持。沿弧跳过初始 5 像素（2 像素转折修剪，避开圆角像素；3 像素切向半窗），尾端修剪 2 像素。每组至少两点且首尾不重合，各调用一次 `cv::fitLine(DIST_L2)` 并求两线交点。原图轮廓核验通过后，`decode_stage` 遇到 `NO_LINE_SUPPORT` 只为该角保留粗位置，继续处理其它角。其它拟合失败丢弃该候选。切向窗和弧长修剪常量定义支持构造，板端像素尺度、模糊与圆角仍需重验。
 
@@ -108,7 +110,7 @@ P0、P2、P3 分别取模型左上、右下、左下 L 片的外侧边交点。P
 
 一个合法解时 S=0，两支平移相同时也可为零；它不是唯一性证明、完整 SE3 协方差或标定后验概率。候选和选支只在求解器内部。状态由 estimate 是否有值生成 `ESTIMATED / UNAVAILABLE`，故障可附 reason。
 
-退出 Tag 用真实 AprilTag 后端独立解码，检查白名单、重复身份、图像/轮廓和 C 句柄；没有实际边长时仍可返回像素角，米制估计为空。Tag 出现不代表控制权或兑换完成。
+退出 Tag 直接使用灰度原图，通过 AprilTag 后端独立解码，检查白名单、重复身份、图像/轮廓和 C 句柄；没有实际边长时仍可返回像素角，米制估计为空。Tag 出现不代表控制权或兑换完成。
 
 ## 4. Tracking：R＋位置分歧与 CV 滤波
 
@@ -137,4 +139,4 @@ CV 使用连续白加速度模型，按实际 dt 积分位置/速度/过程噪�
 
 64 位帧号、微秒时刻与计数用十进制字符串写 YAML，避免 OpenCV 4.6 的 int 接口窄化或 double 丢精度。流头分别为 `PoseObservations` 和 `TrackingResult`。位姿流和跟踪流中的时间戳仅写 `frame_id` 和 `received_us`。
 
-`run_report.*` 和 `run_console.*` 属于 app/reporting，叠加绘制在 app/rendering；它们只消费结果，不影响算法。验证工具和夹具在 tests，不进入生产库。
+`run_report.*` 和 `run_console.*` 属于 app/reporting，叠加绘制在 app/rendering；它们只消费结果，不影响算法。验证工具和夹具在 tests，不进入生产库。`detection_replay` 和 `ippe_solution_count` 用法为 `工具 DETECTOR.yaml VIDEO OUTPUT [OFFLINE.yaml]`。省略最后一项使用 832×624，指定时使用该 YAML 的工作图宽高。

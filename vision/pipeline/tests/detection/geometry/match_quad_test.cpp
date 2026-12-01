@@ -49,9 +49,9 @@ namespace
     {
         auto s = fixture::scene();
         s.frame.image_ = s.frame.image_.clone();
-        cv::rectangle(s.frame.image_, {1048, 668, 35, 34}, cv::Scalar(0, 0, 0), cv::FILLED);
+        cv::rectangle(s.frame.image_, {1048, 668, 35, 34}, cv::Scalar(0), cv::FILLED);
         check(match(s).empty(), "missing M generated predicted corner");
-        cv::rectangle(s.frame.image_, {1052, 670, 29, 29}, cv::Scalar(255, 255, 255), cv::FILLED);
+        cv::rectangle(s.frame.image_, {1052, 670, 29, 29}, cv::Scalar(255), cv::FILLED);
         check(match(s).empty(), "rectangle replaced M");
     }
 
@@ -59,10 +59,10 @@ namespace
     {
         auto s = fixture::scene();
         s.frame.image_ = s.frame.image_.clone();
-        cv::rectangle(s.frame.image_, {100, 100, 100, 100}, cv::Scalar(255, 255, 255), cv::FILLED);
+        cv::rectangle(s.frame.image_, {100, 100, 100, 100}, cv::Scalar(255), cv::FILLED);
         check(match(s).size() == 1, "independent bright rectangle corrupted match");
-        s.frame.image_ = cv::Mat::zeros(s.frame.image_.size(), CV_8UC3);
-        cv::rectangle(s.frame.image_, {100, 100, 100, 100}, cv::Scalar(255, 255, 255), cv::FILLED);
+        s.frame.image_ = cv::Mat::zeros(s.frame.image_.size(), CV_8UC1);
+        cv::rectangle(s.frame.image_, {100, 100, 100, 100}, cv::Scalar(255), cv::FILLED);
         check(match(s).empty(), "plain rectangle was MARK");
     }
 
@@ -70,9 +70,9 @@ namespace
     {
         auto s = fixture::scene();
         s.frame.image_ = s.frame.image_.clone();
-        cv::rectangle(s.frame.image_, {919, 669, 63, 63}, cv::Scalar(0, 0, 0), cv::FILLED);
+        cv::rectangle(s.frame.image_, {919, 669, 63, 63}, cv::Scalar(0), cv::FILLED);
         std::vector<cv::Point> wrong{{980, 670}, {980, 730}, {964, 730}, {964, 686}, {920, 686}, {920, 670}};
-        cv::fillPoly(s.frame.image_, std::vector<std::vector<cv::Point> >{wrong}, cv::Scalar(255, 255, 255));
+        cv::fillPoly(s.frame.image_, std::vector<std::vector<cv::Point> >{wrong}, cv::Scalar(255));
         check(match(s).empty(), "wrong-facing L matched as complete MARK");
     }
 
@@ -80,7 +80,7 @@ namespace
     {
         auto s = fixture::scene();
         s.frame.image_ = s.frame.image_.clone();
-        cv::rectangle(s.frame.image_, {1018, 668, 21, 21}, cv::Scalar(0, 0, 0), cv::FILLED);
+        cv::rectangle(s.frame.image_, {1018, 668, 21, 21}, cv::Scalar(0), cv::FILLED);
         check(match(s).size() == 1, "single missing S incorrectly became six-part completeness gate");
     }
 

@@ -8,6 +8,11 @@ namespace mark::detector
 {
     namespace
     {
+        bool is_gray_image(const cv::Mat &image)
+        {
+            return !image.empty() && image.dims == 2 && image.type() == CV_8UC1;
+        }
+
         struct FrameStamp
         {
             uint64_t frame_id_{};
@@ -35,7 +40,7 @@ namespace mark::detector
         const FrameStamp stamp{frame.frame_id_, frame.timestamp_us_};
         const auto &previous = impl_->last_input_;
         const char *reason = nullptr;
-        if (frame.image_.empty() || frame.image_.dims != 2 || frame.image_.type() != CV_8UC3)
+        if (!is_gray_image(frame.work_gray_) || !is_gray_image(frame.original_gray_))
             reason = "INPUT_FORMAT";
         else if (stamp.timestamp_us_ < 0)
             reason = "INVALID_STAMP";

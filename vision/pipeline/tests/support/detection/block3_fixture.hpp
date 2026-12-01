@@ -1,4 +1,4 @@
-// 仅测试用：固定已核对模型渲染成真实BGR画面，再经真实preprocess/工作图分割。
+// 仅测试用：固定已核对模型渲染成灰度原图，再生成灰度工作图供真实 preprocess/工作图分割。
 // 隔离拟合时用渲染真值四边形；端到端匹配另测，不传模型变换。
 #pragma once
 #include "preprocess/preprocess.hpp"
@@ -52,7 +52,7 @@ namespace fixture
         s.geometry = model();
         mark::detector::FrameInput input{};
         input.frame_id_ = 7;
-        input.image_ = cv::Mat(1080, 1440, CV_8UC3, cv::Scalar(0, 0, 0));
+        input.original_gray_ = cv::Mat::zeros(1080, 1440, CV_8UC1);
         const double rad = angle * CV_PI / 180, cs = std::cos(rad), sn = std::sin(rad);
         auto transform = [&](cv::Point2d p)
                          {
@@ -67,12 +67,9 @@ namespace fixture
                 polygon.emplace_back(transform(p));
             polygons.push_back(polygon);
         }
-        cv::fillPoly(input.image_, polygons, cv::Scalar(255, 255, 255));
-        mark::detector::PreprocessConfig pre{};
-        pre.work_width_ = work_width_;
-        pre.work_height_ = work_height_;
-        pre.threshold_ = 200;
-        s.frame = mark::detector::preprocess(input, pre);
+        cv::fillPoly(input.original_gray_, polygons, cv::Scalar(255));
+        cv::resize(input.original_gray_, input.work_gray_, {work_width_, work_height_});
+        s.frame = mark::detector::preprocess(input, {});
         const std::array<cv::Point2d, 4> model_corners{{{0, 0}, {80, 0}, {80, 80}, {0, 80}}};
         for (size_t i = 0; i < 4; ++i)
             s.quad[i] = transform(model_corners[i]);

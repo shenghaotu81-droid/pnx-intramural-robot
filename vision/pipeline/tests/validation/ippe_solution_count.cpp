@@ -2,6 +2,8 @@
 #include "vision/detection/detector.hpp"
 #include "vision/config/pose_config.hpp"
 #include "vision/config/detector_config.hpp"
+#include "vision/config/app_config.hpp"
+#include "offline/grayscale_input.hpp"
 #include "validation/pose_geometry.hpp"
 #include <opencv2/calib3d.hpp>
 #include <opencv2/videoio.hpp>
@@ -14,7 +16,7 @@ int main(int argc, char **argv)
 {
     try
     {
-        if (argc != 4) return 1;
+        if (argc != 4 && argc != 5) return 1;
         const std::filesystem::path config(argv[1]);
         mark::detector::Detector detector(mark::detector::load_detector_config(config));
         const auto pose = mark::pose::load_pose_config(config.parent_path() / "pose.yaml");
@@ -22,12 +24,16 @@ int main(int argc, char **argv)
         std::ofstream out(argv[3]);
         if (!video.isOpened() || !out) return 1;
         const double fps = video.get(cv::CAP_PROP_FPS);
+        const auto work_size = argc == 5 ? mark::load_offline_config(argv[4]).work_size_
+                                         : mark::OfflineRunConfig{}.work_size_;
         cv::Mat image_;
+        mark::offline::GrayscaleInput gray;
         uint64_t frame = 0, detections_ = 0;
         std::map<size_t, size_t> raw_counts, legal_counts;
         while (video.read(image_))
         {
-            auto observed = detector.process({image_, frame, std::llround(frame * 1e6 / fps)});
+            gray.prepare(image_, work_size);
+            auto observed = detector.process({gray.work, gray.original, frame, std::llround(frame * 1e6 / fps)});
             for (const auto &d : observed.detections_)
             {
                 std::array<cv::Point2d, 4> pixels;

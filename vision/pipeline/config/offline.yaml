@@ -1,5 +1,8 @@
 %YAML:1.0
 ---
+# 离线调用方的粗检工作图尺寸，原图保留录像解码尺寸。
+work_width: 832
+work_height: 624
 # 默认 outputs/marker；重复运行可复用目录，按需修改 AVI 文件名。
 run_directory: "outputs/marker"
 video_filename: "overlay.avi"
