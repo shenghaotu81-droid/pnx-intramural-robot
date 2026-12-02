@@ -52,7 +52,7 @@
 
 ## 当时的改动计划
 
-空间索引、空串口读和两级轮廓扫描目前搁置，现阶段先完成 FOLLOW。 [实地数据与执行顺序](../../field/maixcam-pro-field-data-analysis.md#5-follow-下一步按这个顺序做)
+空间索引、空串口读和两级轮廓扫描目前搁置，现阶段先验证检测鲁棒性。 [实地数据与粗检方案](../../field/maixcam-pro-field-data-analysis.md#先改粗匹配的小尺度轮廓)
 
 ### 1. 先削掉粗匹配的秒级长尾
 
