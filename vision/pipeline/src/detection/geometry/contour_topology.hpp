@@ -30,6 +30,7 @@ namespace mark::detector
         return (a.x * b.y - a.y * b.x) * area;
     }
 
+    // 调用方在简化前排除原始轮廓不足六点的情况。
     // 直接接收六点轮廓。七点轮廓只允许删掉一个点，且每条合并边必须覆盖对应原弧。
     inline std::vector<std::vector<cv::Point2d>> corner_topology_polygons(const std::vector<cv::Point> &contour_,
                              const std::vector<cv::Point> &simple, double epsilon)

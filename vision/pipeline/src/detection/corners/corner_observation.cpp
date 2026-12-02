@@ -7,7 +7,7 @@
 namespace mark::detector
 {
     OriginalContourIndex::OriginalContourIndex(const PreparedFrame &frame,
-                                               const CornerPoints &rough, int margin_px)
+                                               const CornerPoints &rough, int margin_px, cv::Mat &roi_buffer)
     {
         std::array<cv::Point2f, 4> points;
         std::copy(rough.begin(), rough.end(), points.begin());
@@ -17,7 +17,9 @@ namespace mark::detector
                & cv::Rect(cv::Point(), frame.original_image_.size());
 
         // 同一候选的四角共用一次 ROI 分割。
-        cv::Mat mask;
+        // 底层按原图尺寸复用，当前候选只使用连续存放的 ROI 大小。
+        roi_buffer.create(frame.original_image_.size(), CV_8UC1);
+        cv::Mat mask(roi_.size(), CV_8UC1, roi_buffer.data);
         cv::threshold(frame.original_image_(roi_), mask, frame.original_white_threshold_, 255, cv::THRESH_BINARY);
 
         // 保留逐点轮廓供连续边支持和固定索引切线窗使用；offset 直接还原原图坐标。

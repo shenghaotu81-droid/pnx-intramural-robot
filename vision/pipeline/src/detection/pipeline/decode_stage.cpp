@@ -68,7 +68,8 @@ namespace mark::detector
         return d;
     }
 
-    FrameResult decode_stage(const PreparedFrame &frame, const std::vector<MatchQuad> &matches, const CornerConfig &config)
+    FrameResult decode_stage(const PreparedFrame &frame, const std::vector<MatchQuad> &matches,
+                             const CornerConfig &config, cv::Mat &roi_buffer)
     {
         FrameResult result;
         result.status_ = Status::NOT_DETECTED;
@@ -88,7 +89,7 @@ namespace mark::detector
             for (size_t p = 0; p < 4; ++p)
                 physical[p] = (*screen)[config.physical_to_screen_[p]];
 
-            const OriginalContourIndex index(frame, physical, config.roi_margin_px_);
+            const OriginalContourIndex index(frame, physical, config.roi_margin_px_, roi_buffer);
             auto measured = resolve_observed_corners(physical, index);
             if (!measured.corners_)
             {
@@ -108,10 +109,11 @@ namespace mark::detector
         return result;
     }
 
-    FrameResult run_decode_pipeline(const FrameInput &input, const DetectorConfig &config)
+    FrameResult run_decode_pipeline(const FrameInput &input, const DetectorConfig &config,
+                                    cv::Mat &work_binary, cv::Mat &roi_buffer)
     {
         auto frame = preprocess(input, config.preprocess_);
-        auto components = extract_white_components(frame, config.geometry_);
-        return decode_stage(frame, match_quads(frame, components, config.geometry_), config.corner_);
+        auto components = extract_white_components(frame, config.geometry_, work_binary);
+        return decode_stage(frame, match_quads(frame, components, config.geometry_), config.corner_, roi_buffer);
     }
 }

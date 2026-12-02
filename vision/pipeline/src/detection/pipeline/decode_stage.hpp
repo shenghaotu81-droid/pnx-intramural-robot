@@ -13,6 +13,7 @@ namespace mark::detector
     std::optional<Detection> publish_float_detection(const CornerPoints &, cv::Size,
                                                      const CornerConfig &, std::string &);
     FrameResult decode_stage(const PreparedFrame &, const std::vector<MatchQuad> &,
-                             const CornerConfig &);
-    FrameResult run_decode_pipeline(const FrameInput &, const DetectorConfig &);
+                             const CornerConfig &, cv::Mat &roi_buffer);
+    FrameResult run_decode_pipeline(const FrameInput &, const DetectorConfig &,
+                                    cv::Mat &work_binary, cv::Mat &roi_buffer);
 }

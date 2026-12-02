@@ -5,5 +5,5 @@
 namespace mark::detector
 {
     std::vector<WhiteComponent> extract_white_components(const PreparedFrame &,
-                                                         const GeometryConfig &);
+                                                         const GeometryConfig &, cv::Mat &binary);
 }

@@ -25,7 +25,7 @@ namespace mark::detector
     {
       public:
         // 构造时在粗四角外扩的 ROI 内分割灰度原图。
-        OriginalContourIndex(const PreparedFrame &, const CornerPoints &, int margin_px);
+        OriginalContourIndex(const PreparedFrame &, const CornerPoints &, int margin_px, cv::Mat &roi_buffer);
         // 核心查询：给一个角点（原图坐标），返回离它最近的原图轮廓
         OriginalContourResult at_corner(cv::Point2d) const;
 

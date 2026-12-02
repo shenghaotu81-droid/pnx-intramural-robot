@@ -2,6 +2,8 @@
 #include "geometry/match_quad.hpp"
 #include "geometry/contour_topology.hpp"
 #include <algorithm>
+#include <cmath>
+#include <numeric>
 
 namespace mark::detector
 {
@@ -14,6 +16,10 @@ namespace mark::detector
         bool corner_topology(const WhiteComponent &component, const GeometryConfig &config,
                              const cv::Point *corner = nullptr)
         {
+            // 多边形简化只会删点，少于六点的轮廓无法通过角片拓扑检查。
+            if (component.contour_.size() < 6)
+                return false;
+
             for (double fraction : approximation_scales)
             {
                 const double epsilon = config.approximation_epsilon_ * fraction;
@@ -59,11 +65,14 @@ namespace mark::detector
 
         bool adjacent(const cv::Rect &a, const cv::Rect &b)
         {
-            const double dx = std::max({0, a.x - b.br().x, b.x - a.br().x});
-            const double dy = std::max({0, a.y - b.br().y, b.y - a.br().y});
-            const double span = std::max({a.width, a.height, b.width, b.height});
+            // 任一轴间距超界时，欧氏距离也超界。
+            const auto span = std::max({a.width, a.height, b.width, b.height});
+            const auto dx = std::max({0, a.x - b.br().x, b.x - a.br().x});
+            if (dx > span)
+                return false;
 
-            return std::hypot(dx, dy) <= span;
+            const auto dy = std::max({0, a.y - b.br().y, b.y - a.br().y});
+            return dy <= span && std::hypot(static_cast<double>(dx), static_cast<double>(dy)) <= span;
         }
     }
 
@@ -71,24 +80,33 @@ namespace mark::detector
                                        const std::vector<WhiteComponent> &components,
                                        const GeometryConfig &config)
     {
-        std::vector<bool> visited(components.size(), false);
+        // 未访问组件按原下标串成链，末槽是哨兵，存放链头。
+        const auto end = components.size();
+        std::vector<size_t> next(end + 1);
+        std::iota(next.begin(), next.end(), size_t{1});
+        next[end] = 0;
+
         std::vector<MatchQuad> result;
-        for (size_t seed = 0; seed < components.size(); ++seed)
+        while (next[end] != end)
         {
-            if (visited[seed])
-                continue;
+            const auto seed = next[end];
+            next[end] = next[seed];
             std::vector<size_t> members{seed};
-            visited[seed] = true;
 
-            for (size_t k = 0; k < members.size(); ++k)
-                for (size_t j = 0; j < components.size(); ++j)
-
-                    if (!visited[j] &&
-                        adjacent(components[members[k]].bounding_box_, components[j].bounding_box_))
+            for (size_t k = 0; k < members.size() && next[end] != end; ++k)
+            {
+                auto previous = end;
+                for (auto j = next[end]; j != end; j = next[j])
+                {
+                    if (adjacent(components[members[k]].bounding_box_, components[j].bounding_box_))
                     {
-                        visited[j] = true;
+                        next[previous] = next[j];
                         members.push_back(j);
                     }
+                    else
+                        previous = j;
+                }
+            }
 
             std::vector<cv::Point> pixels, hull, q;
 

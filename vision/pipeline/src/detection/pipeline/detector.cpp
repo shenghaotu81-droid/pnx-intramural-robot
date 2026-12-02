@@ -24,6 +24,9 @@ namespace mark::detector
     {
         DetectorConfig config_;
 
+        // 持有工作图二值输出和原图 ROI 分割缓冲，随输入尺寸复用。
+        cv::Mat work_binary_, roi_buffer_;
+
         std::optional<FrameStamp> last_input_;
     };
 
@@ -56,7 +59,7 @@ namespace mark::detector
         }
 
         // 公开入口为解码结果补上当前帧号和时间戳。
-        auto result = run_decode_pipeline(frame, impl_->config_);
+        auto result = run_decode_pipeline(frame, impl_->config_, impl_->work_binary_, impl_->roi_buffer_);
         result.frame_id_ = frame.frame_id_;
         result.timestamp_us_ = frame.timestamp_us_;
 

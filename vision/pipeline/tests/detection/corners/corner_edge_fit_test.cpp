@@ -8,10 +8,11 @@ int main()
     try{
         using test_support::check;
         const auto config = fixture::corner_config();
+        cv::Mat roi_buffer;
         for (double angle:{-8., 0., 8.})
         {
             auto s = fixture::scene(960, 720, angle);
-            const mark::detector::OriginalContourIndex index(s.frame, s.quad, config.roi_margin_px_);
+            const mark::detector::OriginalContourIndex index(s.frame, s.quad, config.roi_margin_px_, roi_buffer);
             auto result = mark::detector::resolve_observed_corners(s.quad, index);
             check(bool(result.corners_), "single L2 failed");
             for (size_t i = 0; i < 4; ++i)
@@ -21,7 +22,7 @@ int main()
         const auto scene = fixture::scene();
         auto tight = config;
         tight.roi_margin_px_ = 0;
-        const auto cropped = mark::detector::decode_stage(scene.frame, {scene.quad}, tight);
+        const auto cropped = mark::detector::decode_stage(scene.frame, {scene.quad}, tight, roi_buffer);
         check(cropped.detections_.empty() &&
               cropped.diagnostics_ == std::vector<std::string>{"TRUNCATED_ORIGINAL_SUPPORT"},
               "truncated ROI was recovered using full-image support");
