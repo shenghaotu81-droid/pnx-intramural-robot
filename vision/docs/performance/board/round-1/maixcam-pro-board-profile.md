@@ -1,8 +1,8 @@
 # MaixCAM-Pro 实机性能分析与改动建议
 
-本轮采样已经足够确定改动优先级。**每帧两次 CPU 缩图是常驻瓶颈，检出 MARK 后的全原图精修是第二个瓶颈。** 未有粗匹配时整轮中位数 **281.0 ms**，其中工作图缩放 **110.2 ms**、预览缩放 **73.0 ms**。检出后整轮中位数 **417.7 ms**，原图精修占 **129.3 ms**。相机取帧中的像素拷贝换序另占 **33.5 ms** 左右，真正等 VPSS 的时间和提交到 VO 的时间都很短。优先把缩图移出 CPU 热路径，并缩小精修的处理面积。 [原始逐帧 CSV](pnx_mark_profile.csv) · [桌面初步调查](maixcam-pro-desktop-preliminary.md)
+本轮采样已经足够确定改动优先级。**每帧两次 CPU 缩图是常驻瓶颈，检出 MARK 后的全原图精修是第二个瓶颈。** 未有粗匹配时整轮中位数 **281.0 ms**，其中工作图缩放 **110.2 ms**、预览缩放 **73.0 ms**。检出后整轮中位数 **417.7 ms**，原图精修占 **129.3 ms**。相机取帧中的像素拷贝换序另占 **33.5 ms** 左右，真正等 VPSS 的时间和提交到 VO 的时间都很短。优先把缩图移出 CPU 热路径，并缩小精修的处理面积。 [原始逐帧 CSV](pnx_mark_profile.csv) · [桌面初步调查](../../desktop/maixcam-pro-desktop-preliminary.md)
 
-下文采样来自双灰度改动前。当前 Pipeline 已接入双灰度和 48 px ROI，精修失败直接丢弃该候选。后续实现与验收见 [双灰度与 ROI 改动报告](pipeline-grayscale-roi.md) 和 [VPSS 双通道与硬件显示报告](maixcam-pro-vpss-vo.md)。
+下文采样来自双灰度改动前。当前 Pipeline 已接入双灰度和 48 px ROI，精修失败直接丢弃该候选。后续实现与验收见 [双灰度与 ROI 改动报告](../../implementation/pipeline-grayscale-roi.md) 和 [VPSS 双通道与硬件显示报告](../../implementation/maixcam-pro-vpss-vo.md)。
 
 ## 1. 采样条件与有效性
 
@@ -42,15 +42,15 @@
 
 ### 2.2 显示的主要代价发生在提交之前
 
-按逐帧耗时求和再取占比，两次 CPU 缩图合计占无粗匹配组墙钟时间的 **65.4%**，有检出组也占 **44.5%**。预览缩图占显示全程约八成，VO 提交只用约 2 ms，图传时间为零。工作图与显示分别从同一张三通道原图调用 `cv::resize`。两个缩放调用都超过 20 Hz 的整轮预算。显示问题应从像素如何到屏幕尺寸查起。 [工作图缩放](../../pipeline/src/detection/preprocess/preprocess.cpp#L7) · [预览缩放](../../display/src/render.cpp#L55)
+按逐帧耗时求和再取占比，两次 CPU 缩图合计占无粗匹配组墙钟时间的 **65.4%**，有检出组也占 **44.5%**。预览缩图占显示全程约八成，VO 提交只用约 2 ms，图传时间为零。工作图与显示分别从同一张三通道原图调用 `cv::resize`。两个缩放调用都超过 20 Hz 的整轮预算。显示问题应从像素如何到屏幕尺寸查起。 [工作图缩放](../../../../pipeline/src/detection/preprocess/preprocess.cpp#L7) · [预览缩放](../../../../display/src/render.cpp#L55)
 
 ### 2.3 检到目标后主要多扫了一张原图
 
-有检出组比无粗匹配组平均慢 **137.3 ms**，其中 **131.1 ms** 对应原图精修。检出组精修的分段中位数为 **50.2 ms 灰度化、14.6 ms 阈值、47.7 ms 整图找轮廓、12.9 ms 最近轮廓查询、1.2 ms 拟合**。每帧四角查询遍历的轮廓顶点数中位数为 62,456，P95 为 86,292。桌面实验已经验证外接矩形剪枝有益，板测进一步指出，更大的收益来自减少整张原图的灰度化、阈值和轮廓扫描。使用 ROI 还能保留最终角点的原图坐标和现有标定。 [原图轮廓查询](../../pipeline/src/detection/corners/corner_observation.cpp#L12) · [桌面 ROI 对照](maixcam-pro-desktop-preliminary.md#原型-ab-结果)
+有检出组比无粗匹配组平均慢 **137.3 ms**，其中 **131.1 ms** 对应原图精修。检出组精修的分段中位数为 **50.2 ms 灰度化、14.6 ms 阈值、47.7 ms 整图找轮廓、12.9 ms 最近轮廓查询、1.2 ms 拟合**。每帧四角查询遍历的轮廓顶点数中位数为 62,456，P95 为 86,292。桌面实验已经验证外接矩形剪枝有益，板测进一步指出，更大的收益来自减少整张原图的灰度化、阈值和轮廓扫描。使用 ROI 还能保留最终角点的原图坐标和现有标定。 [原图轮廓查询](../../../../pipeline/src/detection/corners/corner_observation.cpp#L12) · [桌面 ROI 对照](../../desktop/maixcam-pro-desktop-preliminary.md#原型-ab-结果)
 
 ### 2.4 发包间隔超过协议超时门槛
 
-301 个相邻速度发送间隔全部超过 **100 ms**，最短 **273.4 ms**，中位数 **281.8 ms**，P95 **417.9 ms**。检出帧从读帧返回到速度写完的中位数为 **285.4 ms**，到显示返回为 **379.2 ms**。这些分别是应用调用时间和读帧后的延迟。串口接收约 3 ms，其中绝大部分是 SDK 在读空后的等待。本轮没有反馈包，连接 C 板后的排空开销仍需在最后联调中测。当前速度帧跟着应用循环发，整轮节拍已低于协议要求的至少 20 Hz，控制侧 100 ms 超时行为应在联调中确认。 [速度帧发送位置](../../app/tools/app-test/main.cpp#L116) · [协议 v0.5 超时规则](../../../protocol/Serial-Communication-Protocol-v0.5.md#5-规则)
+301 个相邻速度发送间隔全部超过 **100 ms**，最短 **273.4 ms**，中位数 **281.8 ms**，P95 **417.9 ms**。检出帧从读帧返回到速度写完的中位数为 **285.4 ms**，到显示返回为 **379.2 ms**。这些分别是应用调用时间和读帧后的延迟。串口接收约 3 ms，其中绝大部分是 SDK 在读空后的等待。本轮没有反馈包，连接 C 板后的排空开销仍需在最后联调中测。当前速度帧跟着应用循环发，整轮节拍已低于协议要求的至少 20 Hz，控制侧 100 ms 超时行为应在联调中确认。 [速度帧发送位置](../../../../app/tools/app-test/main.cpp#L116) · [协议 v0.5 超时规则](../../../../../protocol/Serial-Communication-Protocol-v0.5.md#5-规则)
 
 ## 3. 20 Hz 的耗时预算
 
@@ -68,9 +68,9 @@
 
 ## 4. 具体改动建议
 
-1. **先替换两条软件缩图路径。** 验证同一传感器下的 VPSS 小图输出，以 **832×624** 供 MARK 粗检，保留 1440×1080 原图做精修。预览试原生视频帧走 VO 缩放，文字和角点框只在小图或独立叠加层绘制。设置粗检输入恰好等于工作尺寸时直接用缓冲视图，避免再调一次 `cv::resize`。双通道要按驱动 PTS 对齐，核对裁切和像素中心映射，确认低分辨率粗角能准确落回高分辨率实际取景。若两个硬件通道的带宽或同步达不到，再试一个较低采集分辨率并按该分辨率重新标定。 [SDK 新建相机输出通道](https://github.com/sipeed/MaixCDK/blob/83f8b8d456813932526601a40757bdafe452e718/components/vision/port/maixcam/maix_camera_mmf.cpp#L924) · [原生帧提交到 VO](https://github.com/sipeed/MaixCDK/blob/83f8b8d456813932526601a40757bdafe452e718/components/vision/port/maixcam/maix_display_mmf.hpp#L431) · [像素坐标换算](../../pipeline/include/vision/types/prepared_frame_types.hpp#L32) · [标定尺寸检查](../../pipeline/src/pose/estimation/pose_estimator.cpp#L52)
-2. **优先让检测直接读灰度，保留 RGB 对照。** 同分辨率的 **RGB888** 路径在 SDK 中走 `memcpy`，可作为减少逐像素换序的低风险对照。目标路径用 NV21 的 **Y 平面**或 SDK 灰度读帧做单通道检测，预览仍由硬件视频面提供。前者可以减少 RGB 数据搬运和两次软件灰度化。用有效宽高及原生 stride 建图像视图，测试原先 175 与 232 两个白阈在实际 Y 值域下的效果，并验证 MARK 近处与远处、阴影和反光。持有原生帧期间完成读取或交付，结束后按 SDK 所有权约定归还 VPSS 缓冲。 [RGB 与灰度读取分支](https://github.com/sipeed/MaixCDK/blob/83f8b8d456813932526601a40757bdafe452e718/components/vision/port/maixcam/maix_camera_mmf.cpp#L1037) · [本仓库的 NV21 帧包装](../../tools/capture_cpp/main/src/nv21_frame.cpp)
-3. **在 48 px 外扩的原图 ROI 内精修。** 对每个粗四角候选只在其 ROI 内阈值、找轮廓和拟合，输出角点保持原图坐标。精修失败直接丢弃该候选，保留已有完整角片上直线支持不足时的单角规则。优先测贴画边、大目标、遮挡、拖影和反光，核对检出、角点位置、名义平移、航向与跟踪重捕获。 [实现与离线实测](pipeline-grayscale-roi.md)
+1. **先替换两条软件缩图路径。** 验证同一传感器下的 VPSS 小图输出，以 **832×624** 供 MARK 粗检，保留 1440×1080 原图做精修。预览试原生视频帧走 VO 缩放，文字和角点框只在小图或独立叠加层绘制。设置粗检输入恰好等于工作尺寸时直接用缓冲视图，避免再调一次 `cv::resize`。双通道要按驱动 PTS 对齐，核对裁切和像素中心映射，确认低分辨率粗角能准确落回高分辨率实际取景。若两个硬件通道的带宽或同步达不到，再试一个较低采集分辨率并按该分辨率重新标定。 [SDK 新建相机输出通道](https://github.com/sipeed/MaixCDK/blob/83f8b8d456813932526601a40757bdafe452e718/components/vision/port/maixcam/maix_camera_mmf.cpp#L924) · [原生帧提交到 VO](https://github.com/sipeed/MaixCDK/blob/83f8b8d456813932526601a40757bdafe452e718/components/vision/port/maixcam/maix_display_mmf.hpp#L431) · [像素坐标换算](../../../../pipeline/include/vision/types/prepared_frame_types.hpp#L32) · [标定尺寸检查](../../../../pipeline/src/pose/estimation/pose_estimator.cpp#L52)
+2. **优先让检测直接读灰度，保留 RGB 对照。** 同分辨率的 **RGB888** 路径在 SDK 中走 `memcpy`，可作为减少逐像素换序的低风险对照。目标路径用 NV21 的 **Y 平面**或 SDK 灰度读帧做单通道检测，预览仍由硬件视频面提供。前者可以减少 RGB 数据搬运和两次软件灰度化。用有效宽高及原生 stride 建图像视图，测试原先 175 与 232 两个白阈在实际 Y 值域下的效果，并验证 MARK 近处与远处、阴影和反光。持有原生帧期间完成读取或交付，结束后按 SDK 所有权约定归还 VPSS 缓冲。 [RGB 与灰度读取分支](https://github.com/sipeed/MaixCDK/blob/83f8b8d456813932526601a40757bdafe452e718/components/vision/port/maixcam/maix_camera_mmf.cpp#L1037) · [本仓库的 NV21 帧包装](../../../../tools/capture_cpp/main/src/nv21_frame.cpp)
+3. **在 48 px 外扩的原图 ROI 内精修。** 对每个粗四角候选只在其 ROI 内阈值、找轮廓和拟合，输出角点保持原图坐标。精修失败直接丢弃该候选，保留已有完整角片上直线支持不足时的单角规则。优先测贴画边、大目标、遮挡、拖影和反光，核对检出、角点位置、名义平移、航向与跟踪重捕获。 [实现与离线实测](../../implementation/pipeline-grayscale-roi.md)
 4. **把优化工作集中在上述像素路径。** 现阶段没有必要先动 PnP、卡尔曼、粗匹配或串口协议。若硬件缩图不便接入，再单独用板端同一张图比较三通道与单通道缩放、当前尺寸与 2 倍整数降采样、或兼容 C906 的 OpenCV 构建。测试时保持屏幕输出尺寸一致，并以前一轮桌面回放中的漏检和角点差作为回归依据。达到目标帧率附近后，再用带反馈的实车链路评估串口尾等待的占比。
 
 ## 5. 下一轮只需确认什么

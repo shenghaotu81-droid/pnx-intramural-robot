@@ -1,0 +1,16 @@
+# 视觉性能报告与数据
+
+当前工作从实地数据收敛到现有 FOLLOW 链路。下一次代码提交先验证小轮廓组的粗匹配，再独立验证 yaw 的有界重捕。以下按工作发生顺序列出各轮，便于从报告定位当时的配置、结论和原始数据。 [实地分析与执行顺序](field/maixcam-pro-field-data-analysis.md#5-follow-下一步按这个顺序做)
+
+| 阶段 | 报告与结论 | 数据 |
+| --- | --- | --- |
+| 电脑端初查 | [电脑端初步判断](desktop/maixcam-pro-desktop-preliminary.md)。从旧 BGR 链路盘点拷贝、缩图和全图精修，提出板端分段计时。 | 报告内列出离线录像、样本与配置。 |
+| 板测第一轮 | [首轮实机性能分析](board/round-1/maixcam-pro-board-profile.md)。软件缩小工作图和预览分别约 110 和 73 ms，全图精修中位数约 129 ms。 | [profile1 逐帧原件](board/round-1/pnx_mark_profile.csv) |
+| 双灰度、VPSS 和 VO | [双灰度与 ROI 精修](implementation/pipeline-grayscale-roi.md) 保住作业 1088、C3 835 和逐帧输出。[VPSS 与 VO](implementation/maixcam-pro-vpss-vo.md) 记录板端直出双灰度及硬件显示缩放。 | 离线回放结果和板上验收项见两份报告。 |
+| 板测第二轮 | [第二轮 v0.1.2](board/round-2/maixcam-pro-board-profile-round2.md) 显示取帧等待和 OSD 仍占预算。[双缓冲对照](board/round-2/maixcam-pro-board-profile-buff2.md) 定位双缓冲的收益及密集轮廓下粗匹配长尾。 | [profile2 单缓冲](board/round-2/pnx_mark_profile2.csv) · [profile2 双缓冲](board/round-2/pnx_mark_profile2_buff2.csv) |
+| 板测第三轮 | [第三轮分段报告](board/round-3/maixcam-pro-board-profile-round3.md)。文字慢帧的邻接分组占主要耗时，另量了阈值缓冲复用与 OSD 的收益。 | [逐帧原件](board/round-3/pnx_mark_profile3.csv) · [轮廓复跑对照](board/round-3/pnx_mark_profile3_contour_replay.csv) · [双路 Y 图索引](board/round-3/pnx_mark_profile3_images.csv) |
+| 粗匹配与阈值复用 | [三项等价优化与缓冲复用](implementation/pipeline-coarse-match-buffer-reuse.md)。轴向排除、少顶点剪枝、下标链和阈值复用均守住离线输出。 | 报告引用第三轮 CSV，含同帧主机 A/B 和离线回归。 |
+| v0.1.3 照片与板测第四轮 | [屏摄照片](board/round-4/maixcam-pro-board-v0.1.3-photos.md) 标注照片帧率估算前提和移动屏摄漏检证据。[第四轮分段报告](board/round-4/maixcam-pro-board-profile-round4.md) 实测固定 MARK 18.80 Hz，并定位密集文字的秒级邻接长尾。 | [逐帧原件](board/round-4/pnx_mark_profile4.csv) · [分段汇总](board/round-4/pnx_mark_profile4_summary.csv) · [双路 Y 图索引](board/round-4/pnx_mark_profile4_images.csv) · [移动缩略图索引](board/round-4/pnx_mark_profile4_motion_preview.csv) · [可见性标记](board/round-4/pnx_mark_profile4_visibility.csv) |
+| 实地与 FOLLOW 补验 | [实地分析](field/maixcam-pro-field-data-analysis.md)。固定相机拍沿轨运动的 MARK，发现实地粗匹配没有复现屏摄文字长尾，FOLLOW 的长缺口和航向门控更值得先处理。补做小轮廓组简化和 yaw 重捕对照。 | [实地数据索引](field/data/README.md)，含原始逐帧采样、检测 A/B、位置与航向回放、缺口和输入校验。 |
+
+原始大视频、PGM 和运行日志仍按各轮报告中的回传路径查找。图片索引内的相对路径以原回传目录为起点。

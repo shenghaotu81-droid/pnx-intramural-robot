@@ -23,7 +23,7 @@ build/marker_app --video vision/pipeline/docs/homework-setup/data/raw/marker_vid
 
 命令行只接受 `--video VIDEO`。`marker_app` 从源树 `config/` 读取 `offline.yaml` 的工作图尺寸、输出目录、AVI 文件名和 overlay 开关。`run_offline` 把同一目录传给 Pipeline 构造函数，由它加载 `detector.yaml`、`pose.yaml`（含标定引用、四点模型和 Tag 配置）和 `tracking.yaml`（含 profile 引用）。
 
-要复跑 1088 / 835 的板用检测基线，离线工作图用 832×624，检测参数用 [推荐配置](../docs/suggestion/detector.suggested.yaml)，并为每段录像配对标定。[逐帧验证报告](../docs/performance/pipeline-grayscale-roi.md)
+要复跑 1088 / 835 的板用检测基线，离线工作图用 832×624，检测参数用 [推荐配置](../docs/suggestion/detector.suggested.yaml)，并为每段录像配对标定。[逐帧验证报告](../docs/performance/implementation/pipeline-grayscale-roi.md)
 
 默认输出 `outputs/marker/{observations.yaml,tracks.yaml,summary.yaml,overlay.avi}`。已有目录可复用，同名文件覆盖；更改 `video_filename` 可保留不同叠加视频，文件名使用 `.avi`。`overlay: false` 关闭视频编码与渲染，位姿/跟踪/汇总仍写出。视频固定 MJPG，关闭编码器后从临时 AVI 发布。
 

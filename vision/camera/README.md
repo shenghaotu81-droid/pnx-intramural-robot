@@ -38,7 +38,7 @@ public:
 
 **读取失败由 app 处理。** 驱动取帧或映射失败时，`read()` 归还已经取到的帧并抛出 `std::runtime_error`。失败不消耗帧号。app 可继续读取或按连续失败次数退出。新实例首个成功帧的帧号为 0。
 
-两路在 VPSS 中由同一输入派生。驱动分通道出队，单路缺缓冲时存在独立丢帧的可能。现行路径靠同组配置同时启动，板测记录两路 TimeRef 检查实际同步。 [VPSS 与显示实现报告](../docs/performance/maixcam-pro-vpss-vo.md)
+两路在 VPSS 中由同一输入派生。驱动分通道出队，单路缺缓冲时存在独立丢帧的可能。现行路径靠同组配置同时启动，板测记录两路 TimeRef 检查实际同步。 [VPSS 与显示实现报告](../docs/performance/implementation/maixcam-pro-vpss-vo.md)
 
 ## 配置 camera.yaml
 
