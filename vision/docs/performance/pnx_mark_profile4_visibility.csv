@@ -1,0 +1,2 @@
+operator_event_id,operator_visibility,operator_event_us,event_elapsed_us,first_complete_frame,frames,mark_frames,measured_frames,first_detection_frame,first_detection_us,first_measured_frame,first_measured_us,reentry_after_out,reentry_to_detection_us,reentry_to_measured_us,first_detection_ready_us,first_measured_ready_us
+0,unknown,-1,46005333,906,717,83,83,1030,259254208,1030,259254208,0,,,259289291,259289291
