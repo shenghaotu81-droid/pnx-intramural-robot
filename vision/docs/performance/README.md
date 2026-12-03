@@ -1,6 +1,6 @@
 # 视觉性能报告与数据
 
-当前先提高 MARK 检测鲁棒性。下一次代码提交验证从白片组取候选四边形，再对工作灰度图透视归一验真。yaw 和 FOLLOW 暂缓。以下按工作发生顺序列各轮报告和原始数据。 [实地分析与检测方案](field/maixcam-pro-field-data-analysis.md#先改粗匹配的小尺度轮廓)
+当前先提高 MARK 检测鲁棒性。下一次代码提交验证从白片组取候选四边形，再对工作灰度图透视归一，用统一的区域亮暗判据验真。yaw 和 FOLLOW 暂缓。以下按工作发生顺序列各轮报告和原始数据。 [实地分析与检测方案](field/maixcam-pro-field-data-analysis.md#先改粗匹配的小尺度轮廓)
 
 | 阶段 | 报告与结论 | 数据 |
 | --- | --- | --- |
@@ -13,5 +13,6 @@
 | v0.1.3 照片与板测第四轮 | [屏摄照片](board/round-4/maixcam-pro-board-v0.1.3-photos.md) 标注照片帧率估算前提和移动屏摄漏检证据。[第四轮分段报告](board/round-4/maixcam-pro-board-profile-round4.md) 实测固定 MARK 18.80 Hz，并定位密集文字的秒级邻接长尾。 | [逐帧原件](board/round-4/pnx_mark_profile4.csv) · [分段汇总](board/round-4/pnx_mark_profile4_summary.csv) · [双路 Y 图索引](board/round-4/pnx_mark_profile4_images.csv) · [移动缩略图索引](board/round-4/pnx_mark_profile4_motion_preview.csv) · [可见性标记](board/round-4/pnx_mark_profile4_visibility.csv) |
 | 实地与 FOLLOW 补验 | [实地分析](field/maixcam-pro-field-data-analysis.md)。固定相机拍沿轨运动的 MARK，发现实地粗匹配没有复现屏摄文字长尾，FOLLOW 的长缺口和航向门控更值得先处理。补做小轮廓组简化和 yaw 重捕对照。 | [实地数据索引](field/data/README.md)，含原始逐帧采样、检测 A/B、位置与航向回放、缺口和输入校验。 |
 | 粗检鲁棒性复盘 | [实地分析 §5.1](field/maixcam-pro-field-data-analysis.md#先改粗匹配的小尺度轮廓)。逐片 epsilon 调整存在长缺口。透视归一验真追回指定远距 63/63、偏角 30/30，保住四个回归帧及作业、C3 的逐字节输出。 | [角片顶点](field/data/coarse_geometry_trace.csv) · [epsilon 扫描](field/data/coarse_epsilon_scan.csv) · [分段对照](field/data/coarse_stage_ablation.csv) · [窗口逐帧与图像](field/data/README.md) |
+| 透视归一的亮暗判据 | [统一的区域亮暗判据](field/maixcam-pro-field-data-analysis.md#第一步先找四边形再按归一后的-mark-布局验真)。一条规则替代五个门槛，保住已归档的正样本回放，密集文字样本未误检。 | [回放校验值](field/data/coarse_warp_contrast_replay.csv) · [亮度扰动](field/data/coarse_warp_contrast_photometry.csv) · [两版主机耗时](field/data/coarse_warp_contrast_cost.csv) |
 
 原始大视频、PGM 和运行日志仍按各轮报告中的回传路径查找。图片索引内的相对路径以原回传目录为起点。
