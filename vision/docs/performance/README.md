@@ -18,6 +18,7 @@
 | yaw 有界重捕设计 | [第二步方案](../../controller/docs/yaw-reacquisition-plan.md)。连续一致的越门限 yaw 可按单步上限重捕，缺测或量测走散清窗。已有 40 帧门控锁死在复盘中消失。 | [2917 帧航向回放](field/data/yaw_realign_follow_replay.csv) |
 | yaw 有界重捕落地 | [航向实施报告](implementation/controller-yaw-reacquisition.md)。生产控制器的最长连续拒收从 2.018 s 降至 0.245 s，线速度指令逐帧一致，航向采用时刻可通过 getter 读取。 | [2917 帧生产回放与采用时戳](field/data/yaw_reacquisition_production_replay.csv) |
 | FOLLOW 平移输出保护 | [平移实施报告](implementation/follow-translation-freshness.md)。测试入口在 G4 位置量测年龄超过 0.50 s 后发零平移。回放 22 段共 340 帧触发，持续量测和短缺口沿用原指令。 | [触发区间与重检指令](field/data/follow_translation_limited_gaps.csv) |
-| 板外亮片干扰复盘 | [边线支撑验证](desktop/mark-quad-bright-clutter.md)。按 MARK 白臂的透视投影下界选择候选，仓外原型追回屏摄 41/41 帧及实地 123046 的 72/72 帧，保住远距和偏角基线。 | [屏摄与实地边界逐帧对照](desktop/data/mark-clutter-replay.csv) · [123046 检出图](desktop/data/mark-clutter-123046-contact.jpg) |
+| 板外亮片干扰复盘 | [边线支撑验证](desktop/mark-quad-bright-clutter.md)。按 MARK 白臂的透视投影下界选择候选，仓外原型追回屏摄 41/41 帧及实地 123046 的 72/72 帧。此方案保留为历史对照。 | [屏摄与实地边界逐帧对照](desktop/data/mark-clutter-replay.csv) · [123046 检出图](desktop/data/mark-clutter-123046-contact.jpg) |
+| 轴向成框与快移屏摄 | [简化方案和快移分析](desktop/mark-projection-motion.md)。凸包前按独立轮廓的轴向投影排除孤立亮片，保住实地与基准录像上的原有检出。三个快移窗从 15 个到 54 个发布框，其中 3 个明显错框、2 个因重影难判。 | [快移逐帧对照](desktop/data/mark-projection-motion.csv) · [典型二值图](desktop/data/mark-projection-motion-examples.jpg) · [实际四角叠图](desktop/data/mark-projection-motion-quads.jpg) |
 
 原始大视频、PGM 和运行日志仍按各轮报告中的回传路径查找。图片索引内的相对路径以原回传目录为起点。
