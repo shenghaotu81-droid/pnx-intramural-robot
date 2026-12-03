@@ -1,6 +1,6 @@
 # 视觉性能报告与数据
 
-MARK 检测的第一步已落地。从白片组取候选四边形，再对工作灰度图透视归一，用统一的区域亮暗判据验真。下一步是在比赛安装机位验证工作区覆盖与帧率，yaw 和 FOLLOW 暂缓。以下按工作发生顺序列各轮报告和原始数据。 [检测实施与验收](implementation/pipeline-mark-robustness.md)
+第一步的 MARK 检测代码、主机回归与 MaixCAM 交叉编译已完成，比赛机位的覆盖和帧率待实测。第二步进入 yaw 有界重捕方案确认，FOLLOW 平移输出放在第三步。以下按工作发生顺序列各轮报告和原始数据。 [检测实施与验收](implementation/pipeline-mark-robustness.md) · [第二步方案](../../controller/docs/yaw-reacquisition-plan.md)
 
 | 阶段 | 报告与结论 | 数据 |
 | --- | --- | --- |
@@ -15,5 +15,6 @@ MARK 检测的第一步已落地。从白片组取候选四边形，再对工作
 | 粗检鲁棒性复盘 | [实地分析 §5.1](field/maixcam-pro-field-data-analysis.md#先改粗匹配的小尺度轮廓)。逐片 epsilon 调整存在长缺口。透视归一验真追回指定远距 63/63、偏角 30/30，保住四个回归帧及作业、C3 的逐字节输出。 | [角片顶点](field/data/coarse_geometry_trace.csv) · [epsilon 扫描](field/data/coarse_epsilon_scan.csv) · [分段对照](field/data/coarse_stage_ablation.csv) · [窗口逐帧与图像](field/data/README.md) |
 | 透视归一的亮暗判据 | [统一的区域亮暗判据](field/maixcam-pro-field-data-analysis.md#第一步先找四边形再按归一后的-mark-布局验真)。一条规则替代五个门槛，保住已归档的正样本回放，密集文字样本未误检。 | [回放校验值](field/data/coarse_warp_contrast_replay.csv) · [亮度扰动](field/data/coarse_warp_contrast_photometry.csv) · [两版主机耗时](field/data/coarse_warp_contrast_cost.csv) |
 | 透视归一粗检落地 | [检测实施报告](implementation/pipeline-mark-robustness.md)。生产管线复用归一方片，12 份回放与已确认原型逐字节一致。 | [回放校验值](field/data/coarse_warp_contrast_replay.csv) · [指定窗口与四角](field/data/coarse_robustness_windows.csv) · [生产主机耗时](field/data/coarse_warp_production_cost.csv) |
+| yaw 有界重捕设计 | [第二步方案](../../controller/docs/yaw-reacquisition-plan.md)。连续一致的越门限 yaw 可按单步上限重捕，缺测或量测走散清窗。已有 40 帧门控锁死在复盘中消失。 | [2917 帧航向回放](field/data/yaw_realign_follow_replay.csv) |
 
 原始大视频、PGM 和运行日志仍按各轮报告中的回传路径查找。图片索引内的相对路径以原回传目录为起点。

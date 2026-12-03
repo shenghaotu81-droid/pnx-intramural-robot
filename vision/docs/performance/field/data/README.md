@@ -20,7 +20,7 @@
 | [coarse_warp_contrast_replay.csv](coarse_warp_contrast_replay.csv) | 五门槛、仅比较采样点亮暗顺序、采样点相对对比和统一的区域判据四路回放。表内含各自发布次数，以及五门槛和统一区域判据完整回放文件的 SHA-256。 |
 | [coarse_warp_contrast_scores.csv](coarse_warp_contrast_scores.csv) | 96 个窗口 MARK、23 个合成方片和 209 个文字方片的逐候选分数。`proposal` 从零开始，按该帧中提交给灰度验证的次序排列。 |
 | [coarse_warp_contrast_photometry.csv](coarse_warp_contrast_photometry.csv) | 原上板素材的 5675 个已有发布方片及合成与文字对照，在亮度扰动后的通过计数和极值。`priority_windows` 是其中明确核过框的 96 个，和 `previous_published` 有重叠。模拟仅改变已归一的方片。 |
-| [yaw_realign_follow_replay.csv](yaw_realign_follow_replay.csv) | 同一批原始 yaw 下，现行输出（`ema`）与有界重捕候选（`yaw`）的逐帧对照，单位 rad。`action` 标出开始、正常更新、重捕、门控拒收或缺量测。 |
+| [yaw_realign_follow_replay.csv](yaw_realign_follow_replay.csv) | 同一批原始 yaw 下，现行输出（`ema`）与有界重捕候选（`yaw`）的逐帧对照，单位 rad。`action` 标出开始、正常更新、重捕、门控拒收或缺量测。候选用三帧窗口及 0.05 rad 一致性阈值。 [重捕状态与口径](../../../../controller/docs/yaw-reacquisition-plan.md) |
 | [source_files.sha256](source_files.sha256) | 八套视频加时间文件、固定机位逐帧 CSV 和原生 Y 图的 SHA-256，路径相对于 `~/Downloads/experiment-material/`。 |
 
 配置名中的 `bgr` 用现有离线 BGR 输入，`y` 用解码 Y 和 832×624 双线性缩放，`area` 用同尺寸面积插值，`y1248` 用 1248×936 的解码 Y 工作图。`w` 和 `r` 分别为工作图和原图阈值，`e25` 表示 epsilon 2.5，缺省为原图阈值 175、epsilon 4.5。`span80/100/120` 是按组外接框长边缩放的早期原型，后缀为达到原基准时的工作图边长（px）。离线复盘的姿态和协方差由记录重建。

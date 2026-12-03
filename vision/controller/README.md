@@ -79,6 +79,7 @@ struct Command {
 ## 状态
 
 - 生产代码：已完成（前馈 + 位置 P + 航向 P；yaw 门控 + EMA）。
+- 航向滤波下一步是有界重捕，已细化触发规则、YAML 默认值与验收项。 [有界重捕方案](docs/yaw-reacquisition-plan.md)
 - 仿真：harness 已接入 CTest，6 项全过；推荐 Kp=3 /s、Kh=3 /s，见 [仿真报告](docs/sim-report.md)。
 - 待建：串口 0x0001 输出、G3。增益为仿真推荐值，上车后复核。
 
