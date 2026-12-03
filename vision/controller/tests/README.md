@@ -4,7 +4,7 @@
 
 ## 构建和运行
 
-在仓库根目录执行。控制器独立构建需要 OpenCV core，默认启用 `BUILD_TESTING`。CTest 会运行六项仿真和一项配置加载测试。[配置加载测试说明](../docs/config-loader-report.md)
+在仓库根目录执行。控制器独立构建需要 OpenCV core，默认启用 `BUILD_TESTING`。CTest 会运行六项仿真、配置加载和 yaw 滤波回归，共八项。配置加载测试覆盖重捕阈值的默认值和显式覆盖。`controller_yaw_filter_test` 覆盖三帧确认、逐帧限步、窗口走散、缺测和复位、跨 ±π、门限等号，以及 Controller 航向时戳的更新与保持。 [有界重捕实施报告](../../docs/performance/implementation/controller-yaw-reacquisition.md)
 
 ```sh
 cmake -S vision/controller -B vision/controller/build

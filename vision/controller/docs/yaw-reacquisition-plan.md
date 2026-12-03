@@ -1,6 +1,6 @@
 # yaw 有界重捕方案
 
-MARK 检测的代码改动、主机回归和 MaixCAM 交叉编译已完成。比赛机位的覆盖和帧率留待实测。第二步处理控制器在持续收到新 yaw 时仍长期保持旧估计的问题。 [第一步实施报告](../../docs/performance/implementation/pipeline-mark-robustness.md) · [实地航向证据](../../docs/performance/field/maixcam-pro-field-data-analysis.md#航向-ema)
+第二步的 yaw 有界重捕已经落地，处理控制器在持续收到新 yaw 时仍长期保持旧估计的问题。生产控制器已复跑实地记录并完成 MaixCAM 交叉编译。 [第一步实施报告](../../docs/performance/implementation/pipeline-mark-robustness.md) · [实地航向证据](../../docs/performance/field/maixcam-pro-field-data-analysis.md#航向-ema) · [第二步实施报告](../../docs/performance/implementation/controller-yaw-reacquisition.md)
 
 ## 目标
 
@@ -27,7 +27,7 @@ MARK 检测的代码改动、主机回归和 MaixCAM 交叉编译已完成。比
 
 ## YAML 与改动范围
 
-建议合入时在 `controller.yaml` 的 `yaw_filter` 下只增加一个字段。
+`controller.yaml` 在 `yaw_filter` 下增加一致性阈值。
 
 ~~~yaml
 yaw_filter:
@@ -40,7 +40,7 @@ yaw_filter:
 
 三帧确认固定在算法内，用于拒绝单帧和两帧异常。最大步长从 `alpha * gate_threshold` 得出。窗口重启取当前样本，门内 EMA 和缺测都清窗。这些行为由算法定义，配置沿用现有位置环和航向环增益。
 
-改动落到 `YawFilter`、`Controller` 的缺测调用、`YawFilterConfig`、YAML 模板和加载器。保留 `Controller::update` 的输入输出和 `YawFilter::update(double)`，为滤波器增加 `miss_measurement()`，由 Controller 在缺 yaw 的分支调用，然后读取原平滑值。Adapter 继续提供同一个可选量。航向采用时刻及接受、拒绝、重捕标签在离线回放里按帧记录，等 G3 有实际消费者再接生产遥测。 [配置入口](../README.md#加载配置) · [版本更新说明](../../docs/maixcam-app-update.md)
+`Controller::update` 与 `YawFilter::update` 支持可选量测时戳，原来的调用形式仍可用。生产入口把本帧读图的单调微秒时戳传给控制器，Adapter 继续提供同一可选 yaw。初始化、门内 EMA 和有界重捕都会把本帧时戳记为最后采用时刻，拒收和缺测时保留旧值。`Controller::last_accepted_yaw_us()` 暴露该时刻供后续 G3 读取，复位或最近一次采用的量测缺少时戳时返回空值。 [控制器接口](../README.md#航向量测时刻) · [版本更新说明](../../docs/maixcam-app-update.md)
 
 ## 回放与验收
 
@@ -48,7 +48,7 @@ yaw_filter:
 
 | 确认帧数 | 一致性阈值 | 有 yaw 仍拒收 | 最长连续有 yaw 却拒收 |
 | ---: | ---: | ---: | ---: |
-| 现行门控 | — | 512 | 2.018 s |
+| 改前门控 | — | 512 | 2.018 s |
 | 2 | 0.05 rad | 42 | 0.108 s |
 | 3 | 0.04 rad | 76 | 0.378 s |
 | **3** | **0.05 rad** | **66** | **0.245 s** |

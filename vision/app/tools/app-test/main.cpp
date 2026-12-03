@@ -112,8 +112,8 @@ int main()
 
         // 把相机系的目标位置/速度/rvec 转成车体系的 current 和 desired
         const adapter::AdapterOutput adapted = adp.adapt(input);
-        // 算出 command（期望线速度 + 角速度）
-        const controller::Command command = ctrl.update(adapted.current, adapted.desired);
+        // 航向量测时刻使用本帧图像的单调时戳。
+        const controller::Command command = ctrl.update(adapted.current, adapted.desired, frame.timestamp_us);
 
         // 发速度：Auto 发 command 的速度，其他模式发零速
         const serial::VelocityCommand sent = mode == serial::Mode::Auto

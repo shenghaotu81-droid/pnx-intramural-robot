@@ -1,32 +1,44 @@
-// YawFilter 类：门控 + EMA
+// YawFilter 在门控 EMA 上处理持续一致的越门限量测。
 #pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
 
 #include "controller/config.hpp"
 
 namespace controller
 {
-    // update 的逻辑：首帧直接采纳；之后算 wrap 后的差，超阈值拒收 hold，否则 EMA 更新
-    // 状态：两个成员（平滑值 + 是否初始化过）
     class YawFilter
     {
       public:
         explicit YawFilter(const YawFilterConfig &config);
 
-        // 输入原始 yaw，返回滤波后的 yaw；门控拒收时返回上一个平滑值
-        double update(double raw_yaw);
+        // update 接收原始 yaw 及可选的量测时戳，返回本次平滑值。
+        double update(double raw_yaw, std::optional<std::int64_t> measurement_us = std::nullopt);
 
-        // 清掉状态，下一次 update 重新初始化（丢目标 / 切模式时调）
+        // 缺测会打断重捕窗口，航向估计与最后采用的量测时刻继续保持。
+        void miss_measurement();
+
+        // reset 清空估计、重捕窗口和量测时刻，下一次有效量测重新初始化。
         void reset();
 
-        // 获取当前平滑值
+        // smoothed_yaw 返回当前平滑值。
         double smoothed_yaw() const;
+
+        // 时刻使用调用方的单调时钟和微秒单位，未采用量测或该量测未带时戳时为空。
+        std::optional<std::int64_t> last_accepted_yaw_us() const;
 
       private:
         YawFilterConfig config_;
         double smoothed_yaw_ = 0.0;
         bool initialized_ = false;
+        std::array<double, 3> pending_yaws_{};
+        std::size_t pending_count_ = 0;
+        std::optional<std::int64_t> last_accepted_yaw_us_;
     };
 
-    double wrap_angle(double angle); // 把角度包到 [-π, π]
+    double wrap_angle(double angle); // 返回 [-π, π] 内的包角。
 
 } // namespace controller

@@ -1,4 +1,4 @@
-// ControllerConfig：位置/航向增益 + yaw 门控阈值/EMA alpha
+// ControllerConfig 包含位置、航向增益及 yaw 滤波参数。
 
 #pragma once
 
@@ -20,6 +20,7 @@ namespace controller
     {
         double gate_threshold = 0.17; // 门控阈值，rad，约 10°
         double alpha = 0.5;           // EMA 平滑系数，0~1
+        double reacquire_spread_rad = 0.05; // 重捕窗口允许的最大两两包角差，单位为 rad。
     };
 
     struct ControllerConfig

@@ -21,6 +21,8 @@ namespace controller
             yaw["gate_threshold"] >> config.yaw_filter.gate_threshold;
         if (!yaw["alpha"].empty())
             yaw["alpha"] >> config.yaw_filter.alpha;
+        if (!yaw["reacquire_spread_rad"].empty())
+            yaw["reacquire_spread_rad"] >> config.yaw_filter.reacquire_spread_rad;
         return config;
     }
 }

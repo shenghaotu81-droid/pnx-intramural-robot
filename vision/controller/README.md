@@ -52,6 +52,10 @@ struct Command {
 
 直接发串口 0x0001。
 
+### 航向量测时刻
+
+`Controller::update(current, desired, heading_measurement_us)` 的第三个参数接收可选的单调微秒时戳。当前应用传入相机读帧时戳，与 Pipeline 使用同一时间基准。`Controller::last_accepted_yaw_us()` 返回最近一次被滤波器采用的航向量测时刻。拒收和缺 yaw 保留旧时戳，`reset()` 清空它。原调用可省略时戳，最近一次采用的量测缺少时戳时 getter 返回空值。G3 可用同一时钟的当前时刻减去该值，计算航向量测年龄。 [有界重捕方案](docs/yaw-reacquisition-plan.md)
+
 ### 与规则文档（V1.0.4 §3.3）的对应
 
 - 跟 MARK（100% 固定 / 125% 随机固定 / 175% 匀速往复 / 225% 随机往复）：当前状态给目标位置 + 表观速度 + 朝向，期望状态给期望位置 + 期望朝向。四个档位用的字段相同，只是表观速度的值不同。
@@ -67,6 +71,8 @@ struct Command {
 
 加载器使用 OpenCV core 的 `FileStorage` 读取 YAML，库私有链接 `opencv_core`，公共头文件只用 C++17 标准库。部署时将模板复制到配置目录，修改增益或 yaw 滤波参数后重启生效。[配置模板](config/controller.yaml) · [加载器验证报告](docs/config-loader-report.md)
 
+`yaw_filter.reacquire_spread_rad` 默认 `0.05`，表示重捕窗口内允许的最大两两包角差，单位为 rad。缺少该键的原板端配置可直接使用。确认帧数固定为三，重捕单步上限由 `alpha * gate_threshold` 推得。 [配置模板](config/controller.yaml) · [有界重捕实施报告](../docs/performance/implementation/controller-yaw-reacquisition.md)
+
 ## 做法
 
 - 内部做旋转补偿（ω × p），再 P + 前馈。
@@ -78,8 +84,7 @@ struct Command {
 
 ## 状态
 
-- 生产代码：已完成（前馈 + 位置 P + 航向 P；yaw 门控 + EMA）。
-- 航向滤波下一步是有界重捕，已细化触发规则、YAML 默认值与验收项。 [有界重捕方案](docs/yaw-reacquisition-plan.md)
+- 生产控制器实现前馈、位置 P、航向 P，以及带有界重捕的 yaw 门控 EMA。量测采用时刻已通过 getter 暴露。 [有界重捕实施报告](../docs/performance/implementation/controller-yaw-reacquisition.md)
 - 仿真：harness 已接入 CTest，6 项全过；推荐 Kp=3 /s、Kh=3 /s，见 [仿真报告](docs/sim-report.md)。
 - 待建：串口 0x0001 输出、G3。增益为仿真推荐值，上车后复核。
 

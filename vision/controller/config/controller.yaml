@@ -7,3 +7,4 @@ heading:
 yaw_filter:
   gate_threshold: 0.17
   alpha: 0.5
+  reacquire_spread_rad: 0.05

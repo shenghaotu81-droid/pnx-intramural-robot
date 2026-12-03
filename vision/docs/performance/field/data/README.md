@@ -6,7 +6,7 @@
 | --- | --- |
 | [board_profile4.csv](board_profile4.csv) | 2917 帧板端原件，含 `#` 开头的配置和运行信息。按 `frame_id` 查原始四角、采集时戳、源帧号、最近量测和阶段耗时。 |
 | [board_y_pairs.csv](board_y_pairs.csv) | 15 对原生双路 Y 图的原始索引。文件路径相对于 `pnx_mark_profile4/20261202-122337-623/`。 |
-| [board_follow_replay.csv](board_follow_replay.csv) | 以板端四角和采集时戳复跑 IPPE、G4 和现行 yaw EMA 后，按帧合并的重建结果，含现有 FOLLOW 控制器在自车速度为零时计算的期望指令 `follow_vx_mps/follow_vy_mps/follow_omega_radps`。`ts_us` 为读帧单调时戳，位置和速度的单位为 m 和 m/s，`P` 列为协方差元素，`rot_*` 和 yaw 单位为 rad，`yaw_normal_deg` 为板面法线与光轴夹角（度）。`raw_*` 是名义 PnP 位置，`p_*`、`v_*` 是 G4 输出。 |
+| [board_follow_replay.csv](board_follow_replay.csv) | 以板端四角和采集时戳复跑 IPPE、G4 和改前 yaw EMA 后，按帧合并的重建结果，含当时 FOLLOW 控制器在自车速度为零时计算的期望指令 `follow_vx_mps/follow_vy_mps/follow_omega_radps`。`ts_us` 为读帧单调时戳，位置和速度的单位为 m 和 m/s，`P` 列为协方差元素，`rot_*` 和 yaw 单位为 rad，`yaw_normal_deg` 为板面法线与光轴夹角（度）。`raw_*` 是名义 PnP 位置，`p_*`、`v_*` 是 G4 输出。 |
 | [board_coast_gaps.csv](board_coast_gaps.csv) | 267 段连续 COAST。`s/e/n` 是首末帧号和处理帧数，`prev/next` 为前后量测帧（尾端未恢复为 `-1`）。`first_t/end_t` 是相对首帧 PTS 的时刻，`duration/reacq` 为上次量测到缺口末帧和到重检的 PTS 差，`age` 是程序时钟的量测年龄，时间列用 μs。`refs` 为 `TimeRef` 差，`sigma`、`jump`、`move_pred` 分别是缺口末位置标准差、重检修正和外推距离，单位 m。 |
 | [handheld_replay_frames.csv](handheld_replay_frames.csv) | 八段手持录像的 4342 行源帧号和实际时戳，附各离线配置的状态。配置列用 `0` 未建轨、`1` COAST、`2` MEASURED。 |
 | [handheld_gaps.csv](handheld_gaps.csv) | 常用对照和 `warp_layout` 的逐段缺口。`warp_shared_contrast` 手持回放逐字节一致，可直接使用该缺口记录。按 `video`、`variant` 查询。`coast=false` 表示首次建轨前，`raw_pts` 和 `next` 是按录像 PTS 算的缺口和到重检的跨度（秒）。`edge=start/end/closed` 分别表示开头、末尾和两端有量测。 |
@@ -20,7 +20,8 @@
 | [coarse_warp_contrast_replay.csv](coarse_warp_contrast_replay.csv) | 五门槛、仅比较采样点亮暗顺序、采样点相对对比和统一的区域判据四路回放。表内含各自发布次数，以及五门槛和统一区域判据完整回放文件的 SHA-256。 |
 | [coarse_warp_contrast_scores.csv](coarse_warp_contrast_scores.csv) | 96 个窗口 MARK、23 个合成方片和 209 个文字方片的逐候选分数。`proposal` 从零开始，按该帧中提交给灰度验证的次序排列。 |
 | [coarse_warp_contrast_photometry.csv](coarse_warp_contrast_photometry.csv) | 原上板素材的 5675 个已有发布方片及合成与文字对照，在亮度扰动后的通过计数和极值。`priority_windows` 是其中明确核过框的 96 个，和 `previous_published` 有重叠。模拟仅改变已归一的方片。 |
-| [yaw_realign_follow_replay.csv](yaw_realign_follow_replay.csv) | 同一批原始 yaw 下，现行输出（`ema`）与有界重捕候选（`yaw`）的逐帧对照，单位 rad。`action` 标出开始、正常更新、重捕、门控拒收或缺量测。候选用三帧窗口及 0.05 rad 一致性阈值。 [重捕状态与口径](../../../../controller/docs/yaw-reacquisition-plan.md) |
+| [yaw_realign_follow_replay.csv](yaw_realign_follow_replay.csv) | 同一批原始 yaw 下，改前输出（`ema`）与有界重捕原型（`yaw`）的逐帧对照，单位 rad。`action` 标出开始、正常更新、重捕、门控拒收或缺量测。原型用三帧窗口及 0.05 rad 一致性阈值。 [重捕状态与口径](../../../../controller/docs/yaw-reacquisition-plan.md) |
+| [yaw_reacquisition_production_replay.csv](yaw_reacquisition_production_replay.csv) | 用同一批 2917 帧和实地外参调用生产 Adapter 与 Controller。`ts_us` 为读帧时戳，`last_accepted_yaw_us` 为 getter 的最后采用时刻，等于本帧时戳表示在本帧采用，有缺测或拒收时沿用旧值。`vx_mps/vy_mps/omega_radps` 是 FOLLOW 指令，`smoothed_yaw_rad` 以期望航向 0、航向增益 3 从角速度指令反算。 [生产回放口径](../../implementation/controller-yaw-reacquisition.md) |
 | [source_files.sha256](source_files.sha256) | 八套视频加时间文件、固定机位逐帧 CSV 和原生 Y 图的 SHA-256，路径相对于 `~/Downloads/experiment-material/`。 |
 
 配置名中的 `bgr` 用现有离线 BGR 输入，`y` 用解码 Y 和 832×624 双线性缩放，`area` 用同尺寸面积插值，`y1248` 用 1248×936 的解码 Y 工作图。`w` 和 `r` 分别为工作图和原图阈值，`e25` 表示 epsilon 2.5，缺省为原图阈值 175、epsilon 4.5。`span80/100/120` 是按组外接框长边缩放的早期原型，后缀为达到原基准时的工作图边长（px）。离线复盘的姿态和协方差由记录重建。

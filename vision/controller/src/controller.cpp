@@ -10,14 +10,14 @@ namespace controller
 
     // 动作：跟 MARK / 退 TAG 用期望位置（位置伺服），对准 MARK/TAG 用期望朝向（航向伺服），转着扫用期望角速度（直接输出）
     // 线速度是控制器算出来的输出（P + 前馈），调用方不在控制器指定
-    Command Controller::update(const CurrentState &current, const DesiredState &desired)
+    Command Controller::update(const CurrentState &current, const DesiredState &desired,
+                               std::optional<std::int64_t> heading_measurement_us)
     {
-        // 1. 先滤 yaw（有 target_heading ）。
-        double smoothed_yaw = yaw_filter_.smoothed_yaw();
-        if (current.target_heading.has_value())
-        {
-            smoothed_yaw = yaw_filter_.update(current.target_heading.value());
-        }
+        // 1. 有量测时滤 yaw，缺测时打断重捕窗口。
+        if (current.target_heading)
+            yaw_filter_.update(*current.target_heading, heading_measurement_us);
+        else
+            yaw_filter_.miss_measurement();
 
         // 2. 算前馈（有表观速度：表观 + ω×p + 车速（ω×p = ω·(-p.y, p.x)）；TAG 没表观速度，前馈就是 0）。
         Vec2 feedforward_velocity{0.0, 0.0};
@@ -50,8 +50,8 @@ namespace controller
         double heading_error = 0.0;
         if (desired.target_heading.has_value())
         {
-            heading_error = desired.target_heading.value() - smoothed_yaw;
-            // 将角度误差限制在 [-π, π) 范围内
+            heading_error = desired.target_heading.value() - yaw_filter_.smoothed_yaw();
+            // 航向误差统一使用 [-π, π] 内的包角。
             heading_error = wrap_angle(heading_error);
         }
         double heading_p = config_.heading.gain * -heading_error;
@@ -62,6 +62,11 @@ namespace controller
 
         // 5. 组 Command 返回。
         return Command{total_command.x, total_command.y, heading_p};
+    }
+
+    std::optional<std::int64_t> Controller::last_accepted_yaw_us() const
+    {
+        return yaw_filter_.last_accepted_yaw_us();
     }
 
     void Controller::reset()

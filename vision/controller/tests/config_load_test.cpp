@@ -12,7 +12,8 @@ namespace
         if (actual.position.gain != expected.position.gain || actual.heading.gain != expected.heading.gain)
             throw std::runtime_error(path.string() + " gain mismatch");
         if (actual.yaw_filter.gate_threshold != expected.yaw_filter.gate_threshold ||
-            actual.yaw_filter.alpha != expected.yaw_filter.alpha)
+            actual.yaw_filter.alpha != expected.yaw_filter.alpha ||
+            actual.yaw_filter.reacquire_spread_rad != expected.yaw_filter.reacquire_spread_rad)
             throw std::runtime_error(path.string() + " yaw filter mismatch");
     }
 
@@ -47,6 +48,7 @@ int main()
         without_alpha.position.gain = 4.0;
         without_alpha.heading.gain = 2.0;
         without_alpha.yaw_filter.gate_threshold = 0.25;
+        without_alpha.yaw_filter.reacquire_spread_rad = 0.075;
         check_config("config/without_alpha.yaml", without_alpha);
         check_missing_file();
         return 0;
