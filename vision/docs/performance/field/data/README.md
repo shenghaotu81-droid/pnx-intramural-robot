@@ -22,6 +22,7 @@
 | [coarse_warp_contrast_photometry.csv](coarse_warp_contrast_photometry.csv) | 原上板素材的 5675 个已有发布方片及合成与文字对照，在亮度扰动后的通过计数和极值。`priority_windows` 是其中明确核过框的 96 个，和 `previous_published` 有重叠。模拟仅改变已归一的方片。 |
 | [yaw_realign_follow_replay.csv](yaw_realign_follow_replay.csv) | 同一批原始 yaw 下，改前输出（`ema`）与有界重捕原型（`yaw`）的逐帧对照，单位 rad。`action` 标出开始、正常更新、重捕、门控拒收或缺量测。原型用三帧窗口及 0.05 rad 一致性阈值。 [重捕状态与口径](../../../../controller/docs/yaw-reacquisition-plan.md) |
 | [yaw_reacquisition_production_replay.csv](yaw_reacquisition_production_replay.csv) | 用同一批 2917 帧和实地外参调用生产 Adapter 与 Controller。`ts_us` 为读帧时戳，`last_accepted_yaw_us` 为 getter 的最后采用时刻，等于本帧时戳表示在本帧采用，有缺测或拒收时沿用旧值。`vx_mps/vy_mps/omega_radps` 是 FOLLOW 指令，`smoothed_yaw_rad` 以期望航向 0、航向增益 3 从角速度指令反算。 [生产回放口径](../../implementation/controller-yaw-reacquisition.md) |
+| [follow_translation_limited_gaps.csv](follow_translation_limited_gaps.csv) | 同一批 2917 帧经测试入口复跑后，归档 22 段超过 500 ms 的窗口。`first_zero_frame` 到 `last_zero_frame` 为两轴发零指令的连续区间，包含首尾帧。`first_age_us/end_age_us` 是区间首尾的 G4 位置量测年龄，`peak_prior_speed_mps` 是同区间改前平移速度模长峰值。`resume_*` 记录首个恢复量测的帧和发送的两轴平移，采样结束仍在缺口时留空。 [平移回放口径](../../implementation/follow-translation-freshness.md) |
 | [source_files.sha256](source_files.sha256) | 八套视频加时间文件、固定机位逐帧 CSV 和原生 Y 图的 SHA-256，路径相对于 `~/Downloads/experiment-material/`。 |
 
 配置名中的 `bgr` 用现有离线 BGR 输入，`y` 用解码 Y 和 832×624 双线性缩放，`area` 用同尺寸面积插值，`y1248` 用 1248×936 的解码 Y 工作图。`w` 和 `r` 分别为工作图和原图阈值，`e25` 表示 epsilon 2.5，缺省为原图阈值 175、epsilon 4.5。`span80/100/120` 是按组外接框长边缩放的早期原型，后缀为达到原基准时的工作图边长（px）。离线复盘的姿态和协方差由记录重建。

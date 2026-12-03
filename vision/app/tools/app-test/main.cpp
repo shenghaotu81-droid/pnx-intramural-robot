@@ -95,11 +95,16 @@ int main()
         input.mode = adapter::Mode::Follow;
         input.car_velocity = has_feedback ? controller::Vec2{feedback.vx, feedback.vy} : controller::Vec2{last_sent.vx, last_sent.vy};
         input.car_angular_velocity = has_feedback ? feedback.omega : last_sent.omega;
+        bool translation_fresh = false;
         if (!out.tracking.tracks_.empty())
         {
             const auto &track = out.tracking.tracks_.front();
             input.position_camera = track.position_m_;
             input.velocity_camera = track.velocity_mps_;
+            // 测试入口以 G4 位置量测年龄限制平移输出。
+            const std::chrono::microseconds measurement_age{
+                frame.timestamp_us - track.last_measurement_stamp_.received_us_};
+            translation_fresh = measurement_age <= std::chrono::milliseconds{500};
         }
         for (const auto &pose : out.poses)
         {
@@ -115,12 +120,13 @@ int main()
         // 航向量测时刻使用本帧图像的单调时戳。
         const controller::Command command = ctrl.update(adapted.current, adapted.desired, frame.timestamp_us);
 
-        // 发速度：Auto 发 command 的速度，其他模式发零速
+        // Auto 用位置量测年龄限制平移，航向继续使用控制器输出。其他模式发零速。
+        const auto linear = translation_fresh ? command.velocity : controller::Vec2{};
         const serial::VelocityCommand sent = mode == serial::Mode::Auto
-                                                 ? serial::VelocityCommand{command.velocity.x, command.velocity.y, command.angular_velocity}
+                                                 ? serial::VelocityCommand{linear.x, linear.y, command.angular_velocity}
                                                  : serial::VelocityCommand{0.0, 0.0, 0.0};
         link.send_velocity(sent);
-        last_sent = sent; // 记下这次发出去的值（回退）
+        last_sent = sent; // 保存本帧实际发送的指令，供下一帧无反馈时使用。
 
         // 组显示输入
         // 原图尺寸用于把检测坐标映射到屏幕叠加层。

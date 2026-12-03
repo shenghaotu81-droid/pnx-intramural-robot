@@ -1,6 +1,6 @@
 # 视觉性能报告与数据
 
-MARK 检测和 yaw 有界重捕已完成代码、主机回归和 MaixCAM 交叉编译。比赛机位的检测覆盖、帧率和有参考角的航向表现留待实测。第三步处理 FOLLOW 平移输出。以下按工作发生顺序列各轮报告和数据。 [检测实施与验收](implementation/pipeline-mark-robustness.md) · [航向实施与验收](implementation/controller-yaw-reacquisition.md)
+实地数据支持的三项代码工作已完成，依次是 MARK 粗检鲁棒性、yaw 有界重捕和 FOLLOW 测试入口的平移保护。三步均已完成主机验证与 MaixCAM 交叉编译。下一轮先上板测帧率，可在室内进行。比赛机位覆盖、有参考角的航向表现和车体联调另有验收口径。以下按时间列出各轮报告和数据。 [下一轮板测步骤](implementation/follow-translation-freshness.md#下一轮板测)
 
 | 阶段 | 报告与结论 | 数据 |
 | --- | --- | --- |
@@ -17,5 +17,6 @@ MARK 检测和 yaw 有界重捕已完成代码、主机回归和 MaixCAM 交叉�
 | 透视归一粗检落地 | [检测实施报告](implementation/pipeline-mark-robustness.md)。生产管线复用归一方片，12 份回放与已确认原型逐字节一致。 | [回放校验值](field/data/coarse_warp_contrast_replay.csv) · [指定窗口与四角](field/data/coarse_robustness_windows.csv) · [生产主机耗时](field/data/coarse_warp_production_cost.csv) |
 | yaw 有界重捕设计 | [第二步方案](../../controller/docs/yaw-reacquisition-plan.md)。连续一致的越门限 yaw 可按单步上限重捕，缺测或量测走散清窗。已有 40 帧门控锁死在复盘中消失。 | [2917 帧航向回放](field/data/yaw_realign_follow_replay.csv) |
 | yaw 有界重捕落地 | [航向实施报告](implementation/controller-yaw-reacquisition.md)。生产控制器的最长连续拒收从 2.018 s 降至 0.245 s，线速度指令逐帧一致，航向采用时刻可通过 getter 读取。 | [2917 帧生产回放与采用时戳](field/data/yaw_reacquisition_production_replay.csv) |
+| FOLLOW 平移输出保护 | [平移实施报告](implementation/follow-translation-freshness.md)。测试入口在 G4 位置量测年龄超过 0.50 s 后发零平移。回放 22 段共 340 帧触发，持续量测和短缺口沿用原指令。 | [触发区间与重检指令](field/data/follow_translation_limited_gaps.csv) |
 
 原始大视频、PGM 和运行日志仍按各轮报告中的回传路径查找。图片索引内的相对路径以原回传目录为起点。

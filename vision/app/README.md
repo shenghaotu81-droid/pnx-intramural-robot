@@ -8,4 +8,4 @@ MaixCAM 上的应用层：状态机（G3） + 串口。
 
 ## 状态
 
-待写。
+MARK 跟随入口已用于全链路板测，含超过 500 ms 无新位置量测时发送零平移的临时保护。正式 G3 待实现。 [测试入口](tools/app-test/README.md) · [FOLLOW 实施报告](../docs/performance/implementation/follow-translation-freshness.md)
