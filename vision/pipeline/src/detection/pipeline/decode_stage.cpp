@@ -110,10 +110,10 @@ namespace mark::detector
     }
 
     FrameResult run_decode_pipeline(const FrameInput &input, const DetectorConfig &config,
-                                    cv::Mat &work_binary, cv::Mat &roi_buffer)
+                                    cv::Mat &work_binary, cv::Mat &layout, cv::Mat &roi_buffer)
     {
         auto frame = preprocess(input, config.preprocess_);
         auto components = extract_white_components(frame, config.geometry_, work_binary);
-        return decode_stage(frame, match_quads(frame, components, config.geometry_), config.corner_, roi_buffer);
+        return decode_stage(frame, match_quads(frame, components, config.geometry_, layout), config.corner_, roi_buffer);
     }
 }

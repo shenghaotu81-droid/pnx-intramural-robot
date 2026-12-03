@@ -32,7 +32,7 @@
 
 v0.1.3 开渲染的普通视频照片显示过 24–26 Hz，完整检出路径目前有一个 21 Hz 的观察点。此前双缓冲 `profile2` 的检出组约 17.5 Hz，版本间的差异还需同场景连续对照。照片也无法给出串口包间隔及源帧丢失数。 [双缓冲旧基线](../round-2/maixcam-pro-board-profile-buff2.md#双缓冲解决了什么)
 
-**当前最值得查的是密集文字场景的剩余耗时。** 文件列表和聊天界面都在 COAST，普通视频也有 COAST，但吞吐差距很大。结合第三轮原始 Y 图中碎轮廓大量增加的证据，优先检查 v0.1.3 的工作图 `findContours` 和粗匹配邻接/拓扑。三项等价改动减少了重复访问及 `hypot` 调用，密集组件下仍可能比较大量组件对。照片无法分摊当前版本的阶段耗时，旧 `profile3` 的绝对墙钟时间只用于定位线索。先保留现有 OSD，以当前版本的轻量采样确认剩余瓶颈。 [当前粗匹配](../../../../pipeline/src/detection/geometry/match_quad.cpp#L65) · [第三轮长尾证据](../round-3/maixcam-pro-board-profile-round3.md#粗匹配长尾已定位)
+**当前最值得查的是密集文字场景的剩余耗时。** 文件列表和聊天界面都在 COAST，普通视频也有 COAST，但吞吐差距很大。结合第三轮原始 Y 图中碎轮廓大量增加的证据，优先检查 v0.1.3 的工作图 `findContours` 和粗匹配邻接/拓扑。三项等价改动减少了重复访问及 `hypot` 调用，密集组件下仍可能比较大量组件对。照片无法分摊当前版本的阶段耗时，旧 `profile3` 的绝对墙钟时间只用于定位线索。先保留现有 OSD，以当前版本的轻量采样确认剩余瓶颈。 [v0.1.3 时的粗匹配结构](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/5b1927a78898f8e86628072d41f8b368b71454c8/vision/pipeline/src/detection/geometry/match_quad.cpp#L65) · [第三轮长尾证据](../round-3/maixcam-pro-board-profile-round3.md#粗匹配长尾已定位)
 
 ## 屏摄检出与 COAST
 

@@ -8,8 +8,8 @@ namespace
     using test_support::check;
     auto match(const fixture::Scene &s)
     {
-        cv::Mat binary;
-        return mark::detector::match_quads(s.frame, mark::detector::extract_white_components(s.frame, {}, binary), {});
+        cv::Mat binary, layout;
+        return mark::detector::match_quads(s.frame, mark::detector::extract_white_components(s.frame, {}, binary), {}, layout);
     }
 
     void rotations()
@@ -46,6 +46,28 @@ namespace
         for (size_t i = 0; i < 4; ++i)
             check(cv::norm(cv::Point2d(d.detections_[0].corners_[d.detections_[0].orientation_[i]]) - s.quad[i]) < 2, "configured mount mapping ignored");
         check(d.detections_[0].orientation_ == c.physical_to_screen_, "publication inferred new identity");
+    }
+
+    void small_and_oblique()
+    {
+        // 远距和偏角都可能让短 M 的凹口只剩几个工作图像素。
+        const auto s = fixture::scene();
+        const std::array<cv::Point2f, 4> source{s.quad[0], s.quad[1], s.quad[2], s.quad[3]};
+        const std::array<cv::Point2f, 4> far{{{590, 400}, {660, 404}, {652, 470}, {582, 462}}};
+        const std::array<cv::Point2f, 4> oblique{{{590, 400}, {645, 404}, {637, 560}, {582, 552}}};
+        const mark::detector::DetectorConfig config{{175}, {232, 4.5}, {}};
+        cv::Mat binary, layout, roi;
+        for (const auto &target : {far, oblique})
+        {
+            mark::detector::FrameInput input{};
+            const auto transform = cv::getPerspectiveTransform(source.data(), target.data());
+            cv::warpPerspective(s.frame.original_image_, input.original_gray_, transform, s.frame.original_image_.size());
+            cv::resize(input.original_gray_, input.work_gray_, {832, 624});
+            const auto result = mark::detector::run_decode_pipeline(input, config, binary, layout, roi);
+            check(result.detections_.size() == 1, "small or oblique MARK did not publish");
+            for (size_t i = 0; i < target.size(); ++i)
+                check(cv::norm(result.detections_[0].corners_[i] - target[i]) < 3, "projected corner error");
+        }
     }
 
     void incomplete()
@@ -106,5 +128,7 @@ namespace
 }
 int main()
 {
-    return test_support::run({{"SmallShakeScaleIdentityAndTruth", rotations}, {"ChangedMount", changed_mount}, {"Incomplete", incomplete}, {"Clutter", clutter}, {"IndependentTargets", two_targets}, {"OptionalS", optional_s}, {"WrongFacingL", wrong_l}});
+    return test_support::run({{"SmallShakeScaleIdentityAndTruth", rotations}, {"ChangedMount", changed_mount},
+                              {"SmallAndOblique", small_and_oblique}, {"Incomplete", incomplete}, {"Clutter", clutter},
+                              {"IndependentTargets", two_targets}, {"OptionalS", optional_s}, {"WrongFacingL", wrong_l}});
 }

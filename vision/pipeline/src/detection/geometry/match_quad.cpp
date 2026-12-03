@@ -1,65 +1,79 @@
-// 在相邻白片中匹配三 L 一短 M，并返回原图粗四角。
+// 用白片组提出四边形，在归一灰度图上匹配三 L 一短 M。
 #include "geometry/match_quad.hpp"
-#include "geometry/contour_topology.hpp"
+#include "vision/types/corner_types.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <opencv2/imgproc.hpp>
 
 namespace mark::detector
 {
     namespace
     {
-        // 用同一组尺度简化白片轮廓和组轮廓。
+        // 按原探针顺序取组凸包的第一个四边形。
         constexpr std::array<double, 6> approximation_scales{1.0, 0.5, 0.75, 1.25, 1.5, 2.0};
 
-        // 判断角片是否为六边一凹，且最近外角满足 outer == (notch + 3) % 6。
-        bool corner_topology(const WhiteComponent &component, const GeometryConfig &config,
-                             const cv::Point *corner = nullptr)
+        struct GrayRegion
         {
-            // 多边形简化只会删点，少于六点的轮廓无法通过角片拓扑检查。
-            if (component.contour_.size() < 6)
+            double mean_, variance_;
+        };
+
+        // 所有亮暗区域对共用同一条判据，尺度由这对区域的灰度起伏给出。
+        bool brighter_than(const GrayRegion &light, const GrayRegion &dark)
+        {
+            return light.mean_ - dark.mean_ > std::sqrt(light.variance_ + dark.variance_);
+        }
+
+        bool verify_layout(const cv::Mat &work_gray, const CornerPoints &quad, cv::Mat &layout)
+        {
+            std::string reason;
+            const auto ordered = order_screen_corners(quad, reason);
+            if (!ordered)
                 return false;
 
-            for (double fraction : approximation_scales)
+            // 80 mm 的结构边长映射为 0–80 的坐标，保留两端像素。
+            constexpr int span = 80;
+            constexpr int size = span + 1;
+            const std::array<cv::Point2f, 4> plane{{{0, 0}, {span, 0}, {span, span}, {0, span}}};
+            const std::array<cv::Point2f, 4> source{(*ordered)[0], (*ordered)[1], (*ordered)[2], (*ordered)[3]};
+            const auto transform = cv::getPerspectiveTransform(source.data(), plane.data());
+            cv::warpPerspective(work_gray, layout, transform, {size, size}, cv::INTER_LINEAR);
+
+            std::array<bool, 4> long_corner, short_corner;
+            for (size_t i = 0; i < 4; ++i)
             {
-                const double epsilon = config.approximation_epsilon_ * fraction;
-                std::vector<cv::Point> simple;
-                cv::approxPolyDP(component.contour_, simple, epsilon, true);
-
-                // 简化顶点来自原轮廓，因此回查时一定能找到。
-                for (const auto &p : corner_topology_polygons(component.contour_, simple, epsilon))
+                // 同一组区域沿各角的两条内向边取样，Mat 子区只借用像素。
+                const auto sample = [&](cv::Rect region)
                 {
-                    std::array<double, 6> turns;
-                    int concave = 0;
-                    bool flat = false;
-                    for (size_t i = 0; i < 6; ++i)
-                    {
-                        // 叉积与有向面积同号对应凸点，异号对应凹点，不依赖图像 y 轴朝向。
-                        const double turn = turns[i] = normalized_turn(p, i);
-                        concave += (turn < 0);
-                        flat |= (turn == 0);
-                    }
+                    if (i == 1 || i == 2)
+                        region.x = size - region.x - region.width;
+                    if (i == 2 || i == 3)
+                        region.y = size - region.y - region.height;
+                    cv::Scalar mean, deviation;
+                    cv::meanStdDev(layout(region), mean, deviation);
+                    return GrayRegion{mean[0], deviation[0] * deviation[0]};
+                };
 
-                    if (concave != 1 || flat)
-                        continue;
+                const auto elbow = sample({3, 3, 3, 3});
+                const auto inner = sample({14, 14, 11, 11});
+                long_corner[i] = brighter_than(elbow, inner) &&
+                                 brighter_than(sample({14, 3, 11, 3}), inner) &&
+                                 brighter_than(sample({3, 14, 3, 11}), inner);
 
-                    if (!corner)
-                        return true;
-                    size_t outer = 0, notch = 0;
-                    for (size_t i = 0; i < 6; ++i)
-                    {
-                        if (turns[i] < 0)
-                            notch = i;
-
-                        if (cv::norm(p[i] - cv::Point2d(*corner)) <
-                            cv::norm(p[outer] - cv::Point2d(*corner)))
-                            outer = i;
-                    }
-
-                    if (outer == (notch + 3) % 6)
-                        return true;
-                }
+                const auto notch = sample({11, 11, 3, 3});
+                const auto horizontal = sample({16, 3, 5, 3});
+                const auto vertical = sample({3, 16, 3, 5});
+                const double half_difference = (horizontal.mean_ - vertical.mean_) / 2;
+                // 两处暗间隙等大，合并时还需计入两处均值之差的方差。
+                const GrayRegion gap{(horizontal.mean_ + vertical.mean_) / 2,
+                                     (horizontal.variance_ + vertical.variance_) / 2 + half_difference * half_difference};
+                short_corner[i] = brighter_than(elbow, notch) && brighter_than(elbow, gap);
             }
+
+            // 枚举短 M 的位置，其余三个位置都必须符合长 L。
+            for (size_t i = 0; i < 4; ++i)
+                if (short_corner[i] && long_corner[(i + 1) % 4] && long_corner[(i + 2) % 4] && long_corner[(i + 3) % 4])
+                    return true;
             return false;
         }
 
@@ -78,7 +92,7 @@ namespace mark::detector
 
     std::vector<MatchQuad> match_quads(const PreparedFrame &frame,
                                        const std::vector<WhiteComponent> &components,
-                                       const GeometryConfig &config)
+                                       const GeometryConfig &config, cv::Mat &layout)
     {
         // 未访问组件按原下标串成链，末槽是哨兵，存放链头。
         const auto end = components.size();
@@ -87,11 +101,14 @@ namespace mark::detector
         next[end] = 0;
 
         std::vector<MatchQuad> result;
+        std::vector<size_t> members;
+        std::vector<cv::Point> pixels, hull, quad;
         while (next[end] != end)
         {
             const auto seed = next[end];
             next[end] = next[seed];
-            std::vector<size_t> members{seed};
+            members.assign(1, seed);
+            auto bounds = components[seed].bounding_box_;
 
             for (size_t k = 0; k < members.size() && next[end] != end; ++k)
             {
@@ -102,17 +119,24 @@ namespace mark::detector
                     {
                         next[previous] = next[j];
                         members.push_back(j);
+                        bounds |= components[j].bounding_box_;
                     }
                     else
                         previous = j;
                 }
             }
 
-            std::vector<cv::Point> pixels, hull, q;
+            if (members.size() < 4)
+                continue;
 
+            pixels.clear();
             for (auto i : members)
-                if (!components[i].touches_border_ && corner_topology(components[i], config))
+            {
+                const auto &box = components[i].bounding_box_;
+                // 只让至少达到最小白块投影尺寸一半的轮廓参与凸包，8 / 80 / 2 = 1 / 20。
+                if (!components[i].touches_border_ && box.width * 20 >= bounds.width && box.height * 20 >= bounds.height)
                     pixels.insert(pixels.end(), components[i].contour_.begin(), components[i].contour_.end());
+            }
             if (pixels.size() < 4)
                 continue;
 
@@ -120,61 +144,18 @@ namespace mark::detector
 
             for (double fraction : approximation_scales)
             {
-                cv::approxPolyDP(hull, q, config.approximation_epsilon_ * fraction, true);
-                if (q.size() == 4)
+                cv::approxPolyDP(hull, quad, config.approximation_epsilon_ * fraction, true);
+                if (quad.size() == 4)
                     break;
             }
 
-            if (q.size() != 4)
-                continue;
-
-            int short_count = 0;
-            bool valid = true;
-
-            for (size_t i = 0; i < q.size(); ++i)
-            {
-                const auto owner = std::find_if(members.begin(), members.end(), [&](size_t member)
-                {
-                    const auto &contour = components[member].contour_;
-                    return std::find(contour.begin(), contour.end(), q[i]) != contour.end();
-                });
-                if (owner == members.end() || !corner_topology(components[*owner], config, &q[i]))
-                {
-                    valid = false;
-                    break;
-                }
-                const auto &component = components[*owner];
-
-                double span = 0;
-                for (size_t j : {(i + 3) % 4, (i + 1) % 4})
-                {
-                    const cv::Point2d d = cv::Point2d(q[j]) - cv::Point2d(q[i]);
-                    double lo = INFINITY, hi = -INFINITY;
-                    for (auto p : component.contour_)
-                    {
-                        const double t = (cv::Point2d(p) - cv::Point2d(q[i])).dot(d) / d.dot(d);
-
-                        lo = std::min(lo, t);
-                        hi = std::max(hi, t);
-                    }
-
-                    span = std::max(span, hi - lo);
-                }
-
-                // 按角片跨度区分唯一的短 M。
-                if (span < 22.0 / 80)
-                {
-                    ++short_count;
-                }
-            }
-
-            if (!valid || short_count != 1)
+            if (quad.size() != 4 || !verify_layout(frame.image_, {quad[0], quad[1], quad[2], quad[3]}, layout))
                 continue;
 
             MatchQuad match;
             for (int i = 0; i < 4; ++i)
                 // 将工作图粗角换算到原图像素中心。
-                match[i] = frame.work_to_original(q[i]);
+                match[i] = frame.work_to_original(quad[i]);
             result.push_back(match);
         }
         return result;

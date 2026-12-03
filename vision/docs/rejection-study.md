@@ -1,5 +1,7 @@
 # MARK 粗匹配拒绝诊断与消融
 
+本文记录采用逐片拓扑的版本。现行粗检改用工作灰度图透视归一，本文的计数和消融保留作历史对照。 [现行粗检流程](../pipeline/docs/flow-guide.md#2-detection从当前帧得到真实四角)
+
 ## 结论
 
 推荐把**白块归组**和**哪些轮廓参加凸包**分开。保留现有连通关系，从组凸包中排除贴边和不符合角片轮廓的白块。利用凸包顶点的实际来源找角片，删除粗阶段的重复认领、第二次贴边检查、额外凸性检查和环方向翻转。保留外角方向和唯一短 M。精修仅对 `NO_LINE_SUPPORT` 的单个角降级，其余角照常精修。
@@ -15,9 +17,15 @@
 
 作业视频旧配置的 **1,088 个帧号及其原图四角坐标全部一致**，另外 588 帧仍无输出。推荐版在两套配置下均符合本轮的双视频筛选标准。旧配置在 `calibration3` 上提高到 40.0%，仍低于新配置的 60.9%。统一一套曝光与检测配置的目标还有差距，结构修复的收益已在固定配置的重复回放中复现。
 
+## 旧角片拓扑的计算口径
+
+点 $p$ 到线段 $ab$ 的最近点为 $a+t(b-a)$，其中 $t=\operatorname{clamp}((p-a)\cdot(b-a)/\|b-a\|^2,0,1)$。两端重合时用距离 $\|p-a\|$。七点轮廓省去一个顶点时，用这个距离确认合并边覆盖对应的原始弧段。
+
+轮廓有向面积的两倍为 $A_2=\sum_i (x_i y_{i+1}-y_i x_{i+1})$。相邻边叉积乘 $A_2$ 后，凸点为正，凹点为负，退化边或零面积为零。乘积消除了绕向造成的符号差异，大小仍与坐标尺度有关。原规则验证六点一凹、最近外角与凹点下标差 3，并以边方向的投影跨度 $22/80$ 区分短 M。这个跨度界线来自尺寸占比，透视下为近似。 [逐片拓扑时代的源码](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/5b1927a78898f8e86628072d41f8b368b71454c8/vision/pipeline/src/detection/geometry/contour_topology.hpp)
+
 ## 怎么数
 
-在 `fix/vision-detection-rejection` 的 `91b3f673171af4ceba52765d2366fab9b0f7b4c1` 本地隔离副本上实验。输入、工作图尺寸、两级阈值、epsilon、安装映射和相机标定沿用已有 2×2 对照。先用 OpenCV 4.6.0 的 Release 检测回放验证四组基线，再比较消融。推荐版用该副本完整构建，并通过正常离线入口复测四组。[原 2×2 对照](README.md)
+在 `fix/vision-detection-rejection` 的 `91b3f673171af4ceba52765d2366fab9b0f7b4c1` 本地隔离副本上实验。输入、工作图尺寸、两级阈值、epsilon、安装映射和相机标定沿用已有 2×2 对照。先用 OpenCV 4.6.0 的 Release 检测回放验证四组基线，再比较消融。推荐版用该副本完整构建，并通过正常离线入口复测四组。原实验清单在本地 `calibration/experiment-thresh/README.md`。 [四组基线](#结论)
 
 - 计数单位是白块连通组。组点太少、不能简化成四个顶点、四点不凸分别在各自的组级退出处计一次。
 - 有凸四边形后，为 owner 重复、贴边、拓扑失败分别记布尔值。维持原逻辑的角片内提前跳过，到了最终丢组的位置才按掩码累计，一组每种原因最多计一次。
@@ -291,7 +299,7 @@ index 8bc1bc5..ed09484 100644
 
 ## 改动说明
 
-- `match_quad.cpp` 从 175 行减至 164 行。白片按现有邻接规则归组。组凸包只取未贴边且通过角片形状检查的轮廓，粗顶点按坐标查找来源轮廓。省去粗阶段的重复认领、第二次贴边检查、额外凸性检查和环方向翻转。保留外角方向与唯一短 M 检查，凸性由屏幕排序检查。[源码](../pipeline/src/detection/geometry/match_quad.cpp)
+- `match_quad.cpp` 从 175 行减至 164 行。白片按现有邻接规则归组。组凸包只取未贴边且通过角片形状检查的轮廓，粗顶点按坐标查找来源轮廓。省去粗阶段的重复认领、第二次贴边检查、额外凸性检查和环方向翻转。保留外角方向与唯一短 M 检查，凸性由屏幕排序检查。[当时的源码](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/fa981d7757a853b950043d29dfaa7192a2c954ce/vision/pipeline/src/detection/geometry/match_quad.cpp)
 - `decode_stage.cpp` 仍为 118 行，共替换两行。原图轮廓核验通过后，只有返回 `NO_LINE_SUPPORT` 的角使用当前帧粗位置，其它角继续精修。其它拟合错误仍丢弃该候选。[源码](../pipeline/src/detection/pipeline/decode_stage.cpp)
 
 Release 构建成功。CTest 的 `match_quad_test`、`detector_contract_test`、`screen_order_test`、`corner_edge_fit_test`、`offline_chain_test`、`pipeline_sequence` 和 `pipeline_tag_no_profile` 全部通过。

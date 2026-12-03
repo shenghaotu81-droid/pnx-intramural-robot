@@ -7,8 +7,9 @@ flowchart TD
     A[离线解码 BGR 并计算帧戳]
     A --> G[调用方准备双灰度图]
     subgraph PL[Pipeline.process]
-        B[工作图白片分割] --> C[三 L 一短 M 匹配]
-        C --> D[屏幕排序与安装映射]
+        B[工作图白片分割] --> C[白片组提出四边形]
+        C --> W[工作灰度透视归一与布局验真]
+        W --> D[屏幕排序与安装映射]
         D --> E[在灰度原图 ROI 求四个角点]
         E --> P[按物理顺序求 MARK 位姿]
         T[可选 Tag 检测与位姿]
@@ -48,7 +49,7 @@ build/marker_app --video vision/pipeline/docs/homework-setup/data/raw/marker_vid
 
 | 配置 | 内容与消费者 |
 |---|---|
-| detector.yaml | preprocess 原图白阈 200，geometry 工作图白阈 200 和轮廓 epsilon=2，corner 配置固定安装排列和原图 ROI 外扩 48 px |
+| detector.yaml | preprocess 原图白阈 200，geometry 工作图白阈 200 和组凸包简化基准 epsilon=2，corner 配置固定安装排列和原图 ROI 外扩 48 px |
 | offline.yaml | 工作图宽高 832×624，输出目录 `outputs/marker`、视频名 `overlay.avi` 和 `overlay: true`，也是 C++ 默认值 |
 | pose.yaml | 相机标定路径；四点平面模型和 source_unit；Tag 白名单与实际边长 |
 | calibration.yaml | K、畸变、1440×1080 分辨率与标定重投影误差 |
@@ -59,7 +60,7 @@ build/marker_app --video vision/pipeline/docs/homework-setup/data/raw/marker_vid
 
 `pose.yaml` 的 `geometry.model_points: [[0,0],[80,0],[80,80],[0,80]]` 按 P0/P1/P2/P3 排列；`source_unit: "mm"` 把四点变为 `(0,0,0)`、`(.08,0,0)`、`(.08,.08,0)`、`(0,.08,0)` 米。PnP 不读取图案多边形；测试渲染图案由测试夹具保存。识别板宽 115 mm、高 120 mm，PnP 使用其中 80×80 mm 白色 MARK 的结构角。图纸见[MARK 尺寸示意图](homework-setup/assets/marker_dimensions.jpg)。
 
-P0、P2、P3 分别取模型左上、右下、左下 L 片的外侧边交点。P1 取模型右上短 M 片外侧上边与外侧右边的交点。S 片只参与空间连接。每帧检测使用当前图像的完整角片和原图支持，缺失时报告未检出。
+P0、P2、P3 分别取模型左上、右下、左下 L 片的外侧边交点。P1 取模型右上短 M 片外侧上边与外侧右边的交点。S 片可参与归组和凸包，身份布局与原图角点取自四处结构角。每帧检测使用当前工作图的布局和原图轮廓支持。
 
 固定排列 `physical_to_screen[p]` 表示物理 Pp 对应屏幕哪个槽：0=左上、1=右上、2=右下、3=左下，当前为 `[0,1,2,3]`。内部直接查表，不逐帧重猜身份。
 
@@ -76,7 +77,7 @@ P0、P2、P3 分别取模型左上、右下、左下 L 片的外侧边交点。P
 | pipeline/detector.cpp | 公开入口、图像格式与帧序检查、结果帧号、持有检测缓冲 |
 | preprocess/preprocess.cpp/hpp | 工作图、原图只读视图、像素中心映射 |
 | geometry/geometry_observation.cpp/hpp | 工作图白片轮廓、边框和截断事实 |
-| geometry/match_quad.cpp/hpp、geometry/contour_topology.hpp | 白片归组、拓扑检查、粗四边形 |
+| geometry/match_quad.cpp/hpp | 白片归组、提出粗四边形、透视归一与区域亮暗验证 |
 | corners/screen_order.cpp | 屏幕 LT/RT/RB/LB 排序 |
 | corners/corner_observation.cpp/hpp | 按候选在原图 ROI 内建立轮廓索引、粗角查真实角片 |
 | corners/corner_edge_fit.cpp/hpp | 连续支持提取、两条 L2 直线与交点 |
@@ -86,9 +87,9 @@ P0、P2、P3 分别取模型左上、右下、左下 L 片的外侧边交点。P
 
 **输入边界。** `Detector::process` 检查两张非空 2D CV_8UC1 灰度图、非负时间及递增帧号/不倒退时间，防止非法图像进入 OpenCV。相同时间戳可检测，跟踪另要求不同时间才能测速度。两图只读。preprocess 不重复检查格式或手填配置。
 
-**分割和匹配。** `preprocess` 记录输入工作图与原图的实际宽高比例，使用像素中心映射引导原图搜索。`extract_white_components` 按工作白阈提取白片，二值输出由 `Detector` 按工作图尺寸复用。`match_quads` 按原下标顺序遍历未归组组件，用轴向间距排除超出实测跨度的组件对，剩余组合再比较欧氏距离。S 片可作空间桥。未贴边且通过角片形状检查的白片轮廓参与组凸包。四个粗顶点分别按坐标查找来源轮廓，检查外角与凹口相对位置，并按投影跨度确认三 L 加一短 M。22/80 是 14 mm 与 30 mm 外臂的结构分界近似。
+**分割和归组。** `preprocess` 记录两张输入图的实际宽高比例，使用像素中心映射引导原图搜索。`extract_white_components` 按工作白阈提取白片，二值输出由 `Detector` 按工作图尺寸复用。`match_quads` 按原下标顺序归组，用轴向间距先排除超出跨度的组件对，再比较欧氏距离。S 片可作空间桥。至少四个成员的组可提出候选，未贴边且宽高分别达到对应组边长 1/20 的白片参与凸包。按探针顺序 `{1,0.5,0.75,1.25,1.5,2}` 取第一个简化到四个顶点的结果。
 
-凸包和角片轮廓简化共用六个尺度 `{1,.5,.75,1.25,1.5,2}`。凸包须简化为四个顶点，凸性由屏幕排序检查。原始轮廓少于六点时跳过角片简化，仍照常参与归组。角片拓扑接受六点一凹轮廓，也可从七点省去一个顶点，合并边须覆盖原弧。
+**布局验真。** 按屏幕顺序将候选四边形的工作灰度图透视归一到 81×81，使用由 `Detector` 持有的小方片缓冲。按 MARK 尺寸在方片内取白臂、内侧暗区和短 M 凹口等区域。每对白、暗区的均值差须大于两区方差和的平方根。任一排列满足三长 L 一短 M 即通过，粗顶点按像素中心映射回原图。短角的判定只验证布局，物理角顺序仍由安装映射决定。 [取样位置与判据](../../docs/performance/field/maixcam-pro-field-data-analysis.md#第一步先找四边形再按归一后的-mark-布局验真)
 
 **排序和角片。** `order_screen_corners` 按 y 分上下带、按 x 分带内左右，检查有限、非零叉积和严格凸。`decode_stage` 查固定排列得到物理角顺序；相邻粗角给出两条指导边。`OriginalContourIndex` 对候选粗四角的外接框外扩 `corner.roi_margin_px`，裁到原图范围，再做阈值和外轮廓提取。候选在 `Detector` 持有的原图尺寸缓冲上借用当前 ROI 大小的连续视图。四角共用该 ROI 的轮廓，选最近角片，拒绝触及 ROI 边缘的角片和四角间的轮廓复用。精修失败丢弃该候选。
 
@@ -114,7 +115,7 @@ P0、P2、P3 分别取模型左上、右下、左下 L 片的外侧边交点。P
 
 ## 4. Tracking：R＋位置分歧与 CV 滤波
 
-`src/tracking/` 保持 filter、measurement、lifecycle、io 步骤目录。正定检查放在 `filter/covariance_validation.*`，与卡尔曼运行期检查同属跟踪模块。检测的线段距离放在 `geometry/contour_topology.hpp`。
+`src/tracking/` 保持 filter、measurement、lifecycle、io 步骤目录。正定检查放在 `filter/covariance_validation.*`，与卡尔曼运行期检查同属跟踪模块。
 
 输入 `TrackingFrame{stamp_, observations_}` 只含位姿结果，不访问图像和求解器候选。同帧观测由调用方归组。适配器按配置的 source 筛选，检查检测下标不重复、名义平移有限且正深度、实际消费的 S 有限；噪声为 `R_eff=R_profile+S`。没有 RMSE 质量准入门。
 

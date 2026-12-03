@@ -1,6 +1,6 @@
 # 实地采样与 FOLLOW 回放数据
 
-对应固定相机、MARK 沿轨运动的实地 run `20261202-122337-623`，以及同晚录制的八段手持录像。测量口径、现场条件和当前改动顺序见 [实地分析](../maixcam-pro-field-data-analysis.md)。
+对应固定相机、MARK 沿轨运动的实地 run `20261202-122337-623`，以及同晚录制的八段手持录像。生产透视归一粗检复跑后的 12 份 CSV 与归档的 `shared_contrast_sha256` 一致。 [实地分析](../maixcam-pro-field-data-analysis.md) · [生产回归](../../implementation/pipeline-mark-robustness.md)
 
 | 文件 | 来源与读法 |
 | --- | --- |
@@ -16,7 +16,7 @@
 | [coarse_stage_ablation.csv](coarse_stage_ablation.csv) | 对角片筛选、组凸包、四角归属复核分别用 4.5 或 2.5 px，记录整帧粗候选数 `coarse_count` 和最终检测数 `detect_count`。 |
 | [coarse_robustness_windows.csv](coarse_robustness_windows.csv) | §5.1 的三个窗口加三个窗口外的回归帧，共 317 行。`vpss_pts` 单位为 μs，`vpss_time_ref` 是源帧计数。状态 `0/1/2` 分别为未建轨、COAST、MEASURED。`checked_visible_and_correct=1` 表示人工核过 MARK 完整可见且新框落点正确，空白表示本次未标注。`qw0`–`qw7` 是原图的四角 `x,y`，`warp_layout` 和 `warp_shared_contrast` 的状态及四角一致。可与 `handheld_replay_frames.csv` 按录像编号和帧下标连接。 |
 | [远距逐帧图](coarse_warp_far_contact.jpg) · [偏角逐帧图](coarse_warp_angle_contact.jpg) | 远距 139–201、偏角 525–554 的原图 Y 裁区，保留各裁区的比例。绿色线为透视归一候选通过原图精修后的最终四角，数字是源录像帧下标。 |
-| [coarse_warp_host_cost.csv](coarse_warp_host_cost.csv) · [coarse_warp_contrast_cost.csv](coarse_warp_contrast_cost.csv) | 先比较现行粗检和五门槛 warp，再比较两版 warp。两轮均在 15 对实地及 8 对文字 Y 图上预分割后交替执行粗匹配和 ROI 精修。表内 P50/P95 为每帧各 31 次的 μs，`*_coarse` 是提交给 ROI 的候选数，`*_final` 是发布的 MARK 数。文字源帧来自 `files/chat`。 [第四轮图像索引](../../board/round-4/pnx_mark_profile4_images.csv) |
+| [coarse_warp_host_cost.csv](coarse_warp_host_cost.csv) · [coarse_warp_contrast_cost.csv](coarse_warp_contrast_cost.csv) · [coarse_warp_production_cost.csv](coarse_warp_production_cost.csv) | 分别比较逐片拓扑与五门槛 warp、两版 warp、改前拓扑与生产 warp。各轮均在 15 对实地及 8 对文字 Y 图上预分割后交替执行粗匹配和 ROI 精修。表内 P50/P95 为每帧各 31 次的 μs，`*_coarse` 是提交给 ROI 的候选数，`*_final` 是发布的 MARK 数。文字源帧来自 `files/chat`。 [第四轮图像索引](../../board/round-4/pnx_mark_profile4_images.csv) |
 | [coarse_warp_contrast_replay.csv](coarse_warp_contrast_replay.csv) | 五门槛、仅比较采样点亮暗顺序、采样点相对对比和统一的区域判据四路回放。表内含各自发布次数，以及五门槛和统一区域判据完整回放文件的 SHA-256。 |
 | [coarse_warp_contrast_scores.csv](coarse_warp_contrast_scores.csv) | 96 个窗口 MARK、23 个合成方片和 209 个文字方片的逐候选分数。`proposal` 从零开始，按该帧中提交给灰度验证的次序排列。 |
 | [coarse_warp_contrast_photometry.csv](coarse_warp_contrast_photometry.csv) | 原上板素材的 5675 个已有发布方片及合成与文字对照，在亮度扰动后的通过计数和极值。`priority_windows` 是其中明确核过框的 96 个，和 `previous_published` 有重叠。模拟仅改变已归一的方片。 |
