@@ -1,0 +1,2 @@
+# 保留回传字节及换行，文件可直接按回传清单校验。
+* -text whitespace=cr-at-eol

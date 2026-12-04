@@ -1,0 +1,10 @@
+%YAML:1.0
+---
+preprocess:
+  threshold: 175
+geometry:
+  white_threshold: 232
+  approximation_epsilon: 4.5
+corner:
+  roi_margin_px: 48
+  physical_to_screen: [0, 1, 2, 3]

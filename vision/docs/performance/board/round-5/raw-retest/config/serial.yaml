@@ -1,0 +1,7 @@
+%YAML:1.0
+---
+# 示例配置：device、baudrate、ack_timeout_ms、max_retries
+device: "/dev/ttyS1"
+baudrate: 115200
+ack_timeout_ms: 50
+max_retries: 3
