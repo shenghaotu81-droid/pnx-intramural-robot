@@ -1,0 +1,22 @@
+dataset,frames,previous_hit,local_hit,added,lost,changed_corners,lost_frames,changed_existing_corner_frames,csv_byte_identical
+screen,2029,448,1198,756,6,6,975 1397 1527 1528 1559 1822,521 522 1204 1205 1692 1727,0
+screen_area,2029,505,1201,702,6,1,868 975 1397 1527 1528 1822,521,0
+122922,782,652,652,0,0,0,,,1
+123000,648,573,573,0,0,0,,,1
+123046,639,510,582,72,0,0,,,0
+123046_area_0_71,72,0,72,72,0,0,,,0
+123121,296,283,283,0,0,0,,,1
+123144,351,303,303,0,0,0,,,1
+123213,224,212,212,0,0,0,,,1
+123254,194,166,166,0,0,0,,,1
+123317,1208,1040,1040,0,0,0,,,1
+workbench,1676,1088,1088,0,0,0,,,1
+c3,1356,835,835,0,0,0,,,1
+pairs,15,13,13,0,0,0,,,1
+no_mark,8,0,0,0,0,0,,,1
+synthetic_single,24,0,24,24,0,0,,,
+synthetic_two_on_same_side,24,0,24,24,0,0,,,
+synthetic_on_multiple_sides,24,0,24,24,0,0,,,
+synthetic_long_reflections,24,0,24,24,0,0,,,
+synthetic_L_shaped_reflections,24,0,24,24,0,0,,,
+synthetic_cross_frame_reflection,4,0,4,4,0,0,,,

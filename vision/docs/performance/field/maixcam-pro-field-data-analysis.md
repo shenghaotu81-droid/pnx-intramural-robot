@@ -235,6 +235,8 @@ $$
 
 随后用实地 123046 核对了规则所示 115×120 mm 识别板的黑边。板面与暗背景相接时，自动暗底分组未追回开头 72 帧。轴向排除补回了这批孤立亮片，后续研究用 MARK 布局处理同侧两块、多侧和仿 L 形亮片，快移与四角对齐继续分开验收。 [黑板边界对照](../desktop/mark-blackboard-strategy.md) · [板外亮片与布局选角](../desktop/mark-clutter-layout.md)
 
+后续抽查已发布的角点，实地 123144 第 22 帧的短角被板内小白片取代，与屏摄的三个已知错框相同。123046 第 141 帧则是同一短角在精修中发生明显偏移。板外亮片按局部布局搜索处理，短角选错和精修偏移列入后续几何验收。 [实施顺序与实地错框](../desktop/mark-detection-implementation-plan.md)
+
 ### 再改 Controller 的 yaw 重捕
 
 第二步已在生产控制器实现，保留 `alpha=0.5` 和 `gate_threshold=0.17 rad`。连续三帧越门限，且两两包角差不超过默认的 `reacquire_spread_rad=0.05`，从第三帧开始向本帧新量测靠拢。初始化后的每次更新最多 `0.085 rad`（4.87°），由 `alpha * gate_threshold` 得到。后续读数须与已确认窗口保持一致，缺测清窗，回到门内恢复正常 EMA。YAML 增加一致性阈值，三帧确认和步长公式留在算法内。 [完整规则、配置与验收](../../../controller/docs/yaw-reacquisition-plan.md)

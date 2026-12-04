@@ -2,6 +2,8 @@
 
 第一步的目标是**只让属于 MARK 的白片决定四角**。同一幅 MARK 的图像只改变板外亮片时，应当保持检出和四角。上一轮的轴向排除处理了孤立亮片，遇到同侧两块亮片互相支撑时仍会失败。仓外原型让候选四边形由一组符合 MARK 布局的白片组成，再用原条件验真。在 **120 个合成干扰场景**中全部保住干净场景的四角，轴向方案通过 **54 个**。实地 123046 两种缩图各追回 **72/72**。 [合成逐例结果](data/mark-layout-clutter-synthetic.csv) · [实地与旧素材回放](data/mark-layout-clutter-replay.csv)
 
+后续用凹口方向和白臂占边关系约束局部搜索，保留 **120/120** 且通过大亮带 **4/4**。本文保留上一轮扩大候选组合的对照，最新实施顺序和成像、错框的证据见后续报告。 [检测修正实施方案](mark-detection-implementation-plan.md)
+
 ## 可以复用的检测思路
 
 - AprilTag 2 依据黑白交界的线支撑提出四边形，再按内部码字排除反光和其他假候选。可复用的是先用目标自身的结构提出框、再用内部结构验真。MARK 的白臂之间留有间隙，前一轮实地对照里也观察到识别板黑边会与背景连在一起。 [AprilTag 2 §III-C 至 §III-F](https://april.eecs.umich.edu/media/media/media/pdfs/wang2016iros.pdf#page=3) · [实地黑边验证](mark-blackboard-strategy.md)
