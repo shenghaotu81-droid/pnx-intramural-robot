@@ -20,6 +20,7 @@
 | FOLLOW 平移输出保护 | [平移实施报告](implementation/follow-translation-freshness.md)。测试入口在 G4 位置量测年龄超过 0.50 s 后发零平移。回放 22 段共 340 帧触发，持续量测和短缺口沿用原指令。 | [触发区间与重检指令](field/data/follow_translation_limited_gaps.csv) |
 | 板外亮片干扰复盘 | [边线支撑验证](desktop/mark-quad-bright-clutter.md)。按 MARK 白臂的透视投影下界选择候选，仓外原型追回屏摄 41/41 帧及实地 123046 的 72/72 帧。此方案保留为历史对照。 | [屏摄与实地边界逐帧对照](desktop/data/mark-clutter-replay.csv) · [123046 检出图](desktop/data/mark-clutter-123046-contact.jpg) |
 | 轴向成框与快移屏摄 | [简化方案和快移分析](desktop/mark-projection-motion.md)。凸包前按独立轮廓的轴向投影排除孤立亮片，保住实地与基准录像上的原有检出。三个快移窗从 15 个到 54 个发布框，其中 3 个明显错框、2 个因重影难判。 | [快移逐帧对照](desktop/data/mark-projection-motion.csv) · [典型二值图](desktop/data/mark-projection-motion-examples.jpg) · [实际四角叠图](desktop/data/mark-projection-motion-quads.jpg) |
-| 黑板边界与粗检修正顺序 | [黑板边界验证](desktop/mark-blackboard-strategy.md)。核对了识别板与白图案的规则尺寸。自动暗底分组在屏摄追回 41/41，实地 123046 仍是 0/72。第一步采用通过实地回归的轴向排除，快移覆盖和四角对齐单独验收。 | [暗阈扫描及裁切回放](desktop/data/mark-blackboard-replay.csv) · [屏摄与实地暗区叠图](desktop/data/mark-blackboard-contours.jpg) |
+| 黑板边界验证 | [黑板边界验证](desktop/mark-blackboard-strategy.md)。核对了识别板与白图案的规则尺寸。自动暗底分组在屏摄追回 41/41，实地 123046 仍是 0/72。轴向排除通过这批实地回归，保留为孤立亮片的对照。 | [暗阈扫描及裁切回放](desktop/data/mark-blackboard-replay.csv) · [屏摄与实地暗区叠图](desktop/data/mark-blackboard-contours.jpg) |
+| 多类板外亮片与 MARK 布局 | [按布局选角](desktop/mark-clutter-layout.md)。先按三 L 一短 M 的结构选参与成框的白片，多类合成干扰在原型上 **120/120** 保持原四角，轴向对照 **54/120**。保留实地旧回归，并定位大亮带挤掉真角片的尺寸筛选问题。 | [合成四角](desktop/data/mark-layout-clutter-synthetic.csv) · [大亮带对照](desktop/data/mark-layout-clutter-large.csv) · [旧素材回放](desktop/data/mark-layout-clutter-replay.csv) · [主机耗时](desktop/data/mark-layout-clutter-host-cost.csv) |
 
 原始大视频、PGM 和运行日志仍按各轮报告中的回传路径查找。图片索引内的相对路径以原回传目录为起点。
