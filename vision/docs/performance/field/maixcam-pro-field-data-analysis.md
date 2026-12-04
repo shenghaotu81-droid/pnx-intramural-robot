@@ -233,6 +233,8 @@ $$
 
 生产代码已通过固定回归与新增的合成远距、偏角用例。装到 60–70 mm、固定俯仰的比赛机位后，按实际跟随范围取近、远和偏角三段，同机位、同曝光、同一段运动路径对拍 MARK 与尽可能同投影尺寸的 AprilTag。用源帧 PTS 比较完整可见段的检出率、最长缺口、误检和开渲染时的耗时。两标识同条件的结果是“达到 AprilTag 水平”的依据，这批数据只有 MARK。123046 的边界窗口已与屏摄回归一起复跑。轴向成框原型在两种缩图下均追回 72/72，其余七段手持录像的 CSV 逐字节一致。比赛工作区归属待实测。 [实施报告与上板口径](../implementation/pipeline-mark-robustness.md) · [轴向成框回归](../desktop/mark-projection-motion.md) · [123046 检出图](../desktop/data/mark-clutter-123046-contact.jpg)
 
+随后用实地 123046 核对了规则所示 115×120 mm 识别板的黑边。板面与暗背景相接时，自动暗底分组未追回开头 72 帧。后续针对板外亮片采用轴向排除，快移和四角对齐分开验收。 [黑板边界与粗检修正顺序](../desktop/mark-blackboard-strategy.md)
+
 ### 再改 Controller 的 yaw 重捕
 
 第二步已在生产控制器实现，保留 `alpha=0.5` 和 `gate_threshold=0.17 rad`。连续三帧越门限，且两两包角差不超过默认的 `reacquire_spread_rad=0.05`，从第三帧开始向本帧新量测靠拢。初始化后的每次更新最多 `0.085 rad`（4.87°），由 `alpha * gate_threshold` 得到。后续读数须与已确认窗口保持一致，缺测清窗，回到门内恢复正常 EMA。YAML 增加一致性阈值，三帧确认和步长公式留在算法内。 [完整规则、配置与验收](../../../controller/docs/yaw-reacquisition-plan.md)
