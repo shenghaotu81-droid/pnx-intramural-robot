@@ -41,7 +41,7 @@ ssh root@192.168.1.50 'app_store_cli install /root/pnx_vision_v0.1.1.zip'
 
 ## 3. 同步改过的配置并启动
 
-当前入口读的是 **`/root/config`**。如果本版更新了 YAML，安装后在**板上的 SSH 终端**复制变更文件。下面以 `detector.yaml` 为例。只改代码时沿用板上现有的配置，换入口后以新程序读取的目录为准。
+当前入口读的是 **`/root/config`**。如果本版更新了 YAML，安装后在**板上的 SSH 终端**复制变更文件。下面以 `detector.yaml` 为例。只改代码时沿用板上现有的配置，换入口后以新程序读取的目录为准。性能对照以运行时读取的配置为准，记录工作图白阈、原图白阈和 `buff_num`。第五轮采样记录的工作白阈为 175，当时部署仓中的值为 232。 [第五轮配置与回放](performance/board/round-5/maixcam-pro-board-profile-round5.md#数据口径与配置差异)
 
 ```bash
 cp /maixapp/apps/pnx_vision/config/detector.yaml /root/config/

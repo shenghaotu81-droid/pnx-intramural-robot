@@ -1,0 +1,10 @@
+%YAML:1.0
+---
+width: 1440
+height: 1080
+# 两路 VPSS 固定输出 NV21，检测直接借用 Y 平面。
+work_width: 832
+work_height: 624
+fps: 30
+buff_num: 2
+skip_frames: 10

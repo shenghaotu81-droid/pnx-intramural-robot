@@ -4,6 +4,8 @@
 
 **密集文字的长尾主要花在粗匹配的邻接分组。** 最慢一帧整轮 1490.40 ms，邻接分组 1304.83 ms、角片拓扑 79.75 ms、工作图 `findContours` 56.06 ms。静态 MARK 的粗匹配 P95 只有 2.14 ms，日常检出则应优先看分割和空串口读取。 [阶段汇总](pnx_mark_profile4_summary.csv)
 
+第五轮复测仍能见到邻接分组长尾，也在分组只用 3.30 ms 的文字帧上测到 3.86 s 候选搜索。第四轮保留为邻接与旧配置的对照。 [第五轮板测](../round-5/maixcam-pro-board-profile-round5.md)
+
 ## 数据与口径
 
 - 独立采样 App `pnx_mark_profile4` v0.1.0 基于 `fix/vision-performance` 的 `8f27ce1`，管线与板端 v0.1.3 一致。实机配置为双路 NV21、832×624 工作图、1440×1080 原图、`buff_num: 2`、30 fps、白阈 175/232、ROI 外扩 48 px，AprilTag 关闭，OpenCV 4.9.0 使用一个线程。视频和 OSD 全程开启。场景均为相机拍摄笔记本屏幕。

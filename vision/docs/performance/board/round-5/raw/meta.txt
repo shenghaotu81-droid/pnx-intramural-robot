@@ -1,0 +1,5 @@
+source=963f9cb
+serial_velocity=zero
+opencv=4.9.0
+opencv_threads=1
+clock_back_to_back_ns=3160

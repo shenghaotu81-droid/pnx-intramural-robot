@@ -1,0 +1,3 @@
+/sys/class/thermal/thermal_zone0/temp=56332
+/proc/loadavg=4.89 3.65 1.77 1/89 808
+/proc/uptime=410.61 170.90

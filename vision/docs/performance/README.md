@@ -1,6 +1,6 @@
 # 视觉性能报告与数据
 
-实地数据支持的三项代码工作已完成，依次是 MARK 粗检鲁棒性、yaw 有界重捕和 FOLLOW 测试入口的平移保护。三步均已完成主机验证与 MaixCAM 交叉编译。下一轮先上板测帧率，可在室内进行。比赛机位覆盖、有参考角的航向表现和车体联调另有验收口径。以下按时间列出各轮报告和数据。 [下一轮板测步骤](implementation/follow-translation-freshness.md#下一轮板测)
+实地数据支持的 MARK 粗检鲁棒性、yaw 有界重捕和 FOLLOW 平移保护已落地，之后又完成板外亮片排除和短 M 精修。第五轮实测发现常态预算主要花在工作图轮廓扫描和粗候选，文字压力下另有组合搜索长尾。 [第五轮板测和 25 Hz 实施方案](board/round-5/maixcam-pro-board-profile-round5.md)
 
 | 阶段 | 报告与结论 | 数据 |
 | --- | --- | --- |
@@ -25,6 +25,7 @@
 | 板外亮片、错框与成像的实施顺序 | [检测修正实施方案](desktop/mark-detection-implementation-plan.md)。第一步恢复四片组合逐套验真，择一送原图精修。第二步用实测外边约束短 M 的归属与拟合范围。 | [两步原型联跑](desktop/data/mark-final-refinement-replay.csv) · [确认的屏摄验收](desktop/data/mark-final-screen-acceptance.csv) · [短角修正图](desktop/data/mark-final-short-corner-comparison.jpg) |
 | 单次成框收敛试验 | [单次成框和验真复核](desktop/mark-detection-implementation-plan.md#单次成框和验真复核)。三长 L 选片追回已确认的 19 帧，仍漏掉 1331、1732 等应检画面。放宽短 M 暗间隙会放出错框。 | [联跑逐帧差异汇总](desktop/data/mark-single-validation-follow-up.csv) · [漏检和错框叠图](desktop/data/mark-single-validation-follow-up.jpg) · [同机计时](desktop/data/mark-single-validation-host-cost.csv) |
 | 板外亮片排除落地 | [第一步实施报告](implementation/pipeline-mark-clutter.md)。四片候选验真择一，板端配置回放与定稿原型一致，123046 开头两种缩图均追回 72/72。 | [主机回放与校验值](implementation/data/mark-clutter-replay.csv) · [屏摄验收角点](implementation/data/mark-clutter-screen-acceptance.csv) · [同机计时](implementation/data/mark-clutter-host-cost.csv) |
-| 短 M 归属与外推修正落地 | [第二步实施报告](implementation/pipeline-mark-short-corner.md)。用两条实测长臂分辨短 M，实地回放修正 1 帧归属及 6 帧外推。两步联跑与定稿原型一致，下一项验收是板端性能。 | [七帧及两种规则的对照](implementation/data/mark-short-corner-field.csv) · [完整回放与校验值](implementation/data/mark-short-corner-replay.csv) |
+| 短 M 归属与外推修正落地 | [第二步实施报告](implementation/pipeline-mark-short-corner.md)。用两条实测长臂分辨短 M，实地回放修正 1 帧归属及 6 帧外推。两步联跑与定稿原型一致。 | [七帧及两种规则的对照](implementation/data/mark-short-corner-field.csv) · [完整回放与校验值](implementation/data/mark-short-corner-replay.csv) |
+| 板测第五轮 | [第五轮分段分析及实施方案](board/round-5/maixcam-pro-board-profile-round5.md)。固定 MARK 轻量段 14.73 Hz，暂停显示 16.34 Hz。先校准实际工作白阈，再优化常态扫描和候选处理。文字最慢帧的粗匹配由候选搜索主导。 | [原始 CSV](board/round-5/raw/frames.csv) · [窗口统计](board/round-5/profile5-windows.csv) · [分段计时](board/round-5/profile5-stage-ms.csv) · [同帧 A/B](board/round-5/profile5-y-host-ab.csv) · [素材校验值](board/round-5/profile5-file-manifest.csv) |
 
 原始大视频、PGM 和运行日志仍按各轮报告中的回传路径查找。图片索引内的相对路径以原回传目录为起点。
