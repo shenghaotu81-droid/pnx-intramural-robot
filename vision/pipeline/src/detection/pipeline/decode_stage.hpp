@@ -9,11 +9,11 @@ namespace mark::detector
 {
     class OriginalContourIndex;
     // 原图角解析和 float 发布共用解码步骤的声明，数学边界可独立验证。
-    CornerResolution resolve_observed_corners(const CornerPoints &, const OriginalContourIndex &);
+    CornerResolution resolve_observed_corners(const CornerPoints &, const OriginalContourIndex &, cv::Point2d allowance);
     std::optional<Detection> publish_float_detection(const CornerPoints &, cv::Size,
                                                      const CornerConfig &, std::string &);
     FrameResult decode_stage(const PreparedFrame &, const std::vector<MatchQuad> &,
-                             const CornerConfig &, cv::Mat &roi_buffer);
+                             const CornerConfig &, cv::Mat &roi_buffer, double epsilon);
     FrameResult run_decode_pipeline(const FrameInput &, const DetectorConfig &,
                                     cv::Mat &work_binary, cv::Mat &layout, cv::Mat &roi_buffer);
 }

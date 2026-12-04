@@ -6,13 +6,13 @@
 
 namespace mark::detector
 {
-    std::optional<cv::Point2d> fit_observed_corner(const std::vector<cv::Point> &contour_,
-                                                   cv::Point2d corner,
-                                                   const std::array<cv::Point2d, 2> &adjacent,
-                                                   std::string &reason_)
+    std::optional<FittedCorner> fit_observed_corner(const std::vector<cv::Point> &contour_,
+                                                     cv::Point2d corner,
+                                                     const std::array<cv::Point2d, 2> &adjacent,
+                                                     std::string &reason_)
     {
         // 拟合失败时返回原因。
-        auto fail = [&](const char *s) -> std::optional<cv::Point2d>
+        auto fail = [&](const char *s) -> std::optional<FittedCorner>
         {
             reason_ = s;
             return {};
@@ -53,7 +53,7 @@ namespace mark::detector
         // 探针长度随角片尺寸变化。
         const int probe = std::max(3, std::max(bounds.width, bounds.height) / 4);
 
-        cv::Vec4d lines[2];
+        std::array<cv::Vec4d, 2> lines;
         int previous_group = -1;
 
         for (int side = 0; side < 2; ++side)
@@ -120,6 +120,8 @@ namespace mark::detector
         const auto intersection = a + v * ((b - a).cross(w) / cross);
         if (!std::isfinite(intersection.x) || !std::isfinite(intersection.y))
             return fail("NONFINITE_INTERSECTION");
-        return intersection;
+        if (previous_group == 0)
+            std::swap(lines[0], lines[1]);
+        return FittedCorner{intersection, lines};
     }
 }

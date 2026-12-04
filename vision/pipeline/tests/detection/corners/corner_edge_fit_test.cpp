@@ -8,21 +8,31 @@ int main()
     try{
         using test_support::check;
         const auto config = fixture::corner_config();
+        const auto epsilon = mark::detector::GeometryConfig{}.approximation_epsilon_;
         cv::Mat roi_buffer;
         for (double angle:{-8., 0., 8.})
         {
             auto s = fixture::scene(960, 720, angle);
             const mark::detector::OriginalContourIndex index(s.frame, s.quad, config.roi_margin_px_, roi_buffer);
-            auto result = mark::detector::resolve_observed_corners(s.quad, index);
+            auto result = mark::detector::resolve_observed_corners(
+                s.quad, index, {epsilon / s.frame.scale_x_, epsilon / s.frame.scale_y_});
             check(bool(result.corners_), "single L2 failed");
             for (size_t i = 0; i < 4; ++i)
                 check(cv::norm((*result.corners_)[i] - s.quad[i]) < 2., "truth corner precision dropped");
         }
-        // 零外扩使角片碰到 ROI 边缘，当前候选应直接丢弃。
         const auto scene = fixture::scene();
+        // 下方 S 与短 M 共右边，只有上边能区分两者。
+        auto displaced = scene.quad;
+        displaced[1].y += 44;
+        const auto corrected = mark::detector::decode_stage(scene.frame, {displaced}, config, roi_buffer, epsilon);
+        check(corrected.detections_.size() == 1 &&
+              cv::norm(cv::Point2d(corrected.detections_[0].corners_[1]) - scene.quad[1]) < 2.,
+              "one conflicting edge did not reselect the short corner");
+
+        // 零外扩使角片碰到 ROI 边缘，当前候选应直接丢弃。
         auto tight = config;
         tight.roi_margin_px_ = 0;
-        const auto cropped = mark::detector::decode_stage(scene.frame, {scene.quad}, tight, roi_buffer);
+        const auto cropped = mark::detector::decode_stage(scene.frame, {scene.quad}, tight, roi_buffer, epsilon);
         check(cropped.detections_.empty() &&
               cropped.diagnostics_ == std::vector<std::string>{"TRUNCATED_ORIGINAL_SUPPORT"},
               "truncated ROI was recovered using full-image support");
@@ -40,7 +50,7 @@ int main()
             input >> p.x >> p.y;
         std::string why;
         auto recovered = mark::detector::fit_observed_corner(contour_, edges[1], {edges[0], edges[3]}, why);
-        check(recovered && cv::norm(*recovered - cv::Point2d(352.31130088909686, 322)) < .5, "old periodic real-world counterexample not recovered by single L2");
+        check(recovered && cv::norm(recovered->point_ - cv::Point2d(352.31130088909686, 322)) < .5, "old periodic real-world counterexample not recovered by single L2");
 
         check(!mark::detector::fit_observed_corner({}, {0, 0}, {{{1, 0}, {0, 1}}}, why), "empty support accepted");
         std::vector<cv::Point> line;

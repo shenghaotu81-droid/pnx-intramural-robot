@@ -1,6 +1,6 @@
 # MARK 板外亮片排除实施
 
-第一步已接入检测主链。原邻接组提供查找范围，候选只由局部找到的四片白块成框。同组有多个候选通过布局验真时，按规则图亮暗差择一，仅将该框交给原图精修。原图短 M 的归属和交点修正仍属第二步。 [实施方案](../desktop/mark-detection-implementation-plan.md) · [检测流程](../../../pipeline/docs/flow-guide.md#2-detection从当前帧得到真实四角)
+第一步已接入检测主链。原邻接组提供查找范围，候选只由局部找到的四片白块成框。同组有多个候选通过布局验真时，按规则图亮暗差择一，仅将该框交给原图精修。本文记录第一步的结果，短 M 的归属和交点修正见第二步实施报告。 [实施方案](../desktop/mark-detection-implementation-plan.md) · [检测流程](../../../pipeline/docs/flow-guide.md#2-detection从当前帧得到真实四角) · [第二步实施报告](pipeline-mark-short-corner.md)
 
 ## 实现
 

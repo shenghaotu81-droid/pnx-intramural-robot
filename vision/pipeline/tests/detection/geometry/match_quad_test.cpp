@@ -6,6 +6,7 @@
 namespace
 {
     using test_support::check;
+    constexpr auto epsilon = mark::detector::GeometryConfig{}.approximation_epsilon_;
     auto match(const fixture::Scene &s)
     {
         cv::Mat binary, layout;
@@ -26,7 +27,7 @@ namespace
                 check(q.size() == 1, "rotated/scaled MARK did not match uniquely");
                 for (size_t i = 0; i < 4; ++i)
                     check(cv::norm((*mark::detector::order_screen_corners(q[0], order_reason))[i] - s.quad[i]) < 8, "screen corner changed");
-                auto result = mark::detector::decode_stage(s.frame, q, fixture::corner_config(), roi_buffer);
+                auto result = mark::detector::decode_stage(s.frame, q, fixture::corner_config(), roi_buffer, epsilon);
                 check(result.status_ == mark::detector::Status::DETECTED && result.detections_.size() == 1, "quad did not publish");
                 for (size_t i = 0; i < 4; ++i)
                     check(cv::norm(cv::Point2d(result.detections_[0].corners_[result.detections_[0].orientation_[i]]) - s.quad[i]) < 2, "truth corner error");
@@ -41,7 +42,7 @@ namespace
         auto q = match(s);
         check(q.size() == 1, "changed mount not matched");
         cv::Mat roi_buffer;
-        auto d = mark::detector::decode_stage(s.frame, q, c, roi_buffer);
+        auto d = mark::detector::decode_stage(s.frame, q, c, roi_buffer, epsilon);
         check(d.detections_.size() == 1, "configured mount not published");
         for (size_t i = 0; i < 4; ++i)
             check(cv::norm(cv::Point2d(d.detections_[0].corners_[d.detections_[0].orientation_[i]]) - s.quad[i]) < 2, "configured mount mapping ignored");
@@ -131,10 +132,10 @@ namespace
         auto q = match(s);
         check(q.size() == 2, "separated MARKs did not remain independent");
         cv::Mat roi_buffer;
-        check(mark::detector::decode_stage(s.frame, q, fixture::corner_config(), roi_buffer).detections_.size() == 1, "work-only fake target acquired original evidence");
+        check(mark::detector::decode_stage(s.frame, q, fixture::corner_config(), roi_buffer, epsilon).detections_.size() == 1, "work-only fake target acquired original evidence");
         s.frame.original_image_ = s.frame.original_image_.clone();
         cv::bitwise_or(s.frame.original_image_, shifted, s.frame.original_image_);
-        check(mark::detector::decode_stage(s.frame, q, fixture::corner_config(), roi_buffer).detections_.size() == 2, "two real targets did not publish independently");
+        check(mark::detector::decode_stage(s.frame, q, fixture::corner_config(), roi_buffer, epsilon).detections_.size() == 2, "two real targets did not publish independently");
     }
 
 }

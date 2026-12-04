@@ -22,7 +22,7 @@ int main(int argc, char **argv)
         auto fit = mark::detector::fit_observed_corner(contour_, edges[1], {edges[0], edges[3]}, why);
         ++calls;
         out << frame << ' ' << index << ' ' << physical;
-        if (fit) out << ' ' << fit->x << ' ' << fit->y;
+        if (fit) out << ' ' << fit->point_.x << ' ' << fit->point_.y;
         else { ++failed; out << " FAIL " << why; }
         out << '\n';
     }
