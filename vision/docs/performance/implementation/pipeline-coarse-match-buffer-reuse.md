@@ -4,9 +4,9 @@
 
 ## 实现
 
-- **轴向排除。** 任一轴的外接框间距大于两组件的最大跨度 `span` 时，直接判为不相邻。其余组合仍执行原来的 `std::hypot(dx, dy) <= span`，边界上的结果保持一致。 [邻接判定](../../../pipeline/src/detection/geometry/match_quad.cpp#L80)
+- **轴向排除。** 任一轴的外接框间距大于两组件的最大跨度 `span` 时，直接判为不相邻。其余组合仍执行原来的 `std::hypot(dx, dy) <= span`，边界上的结果保持一致。 [邻接判定](../../../pipeline/src/detection/geometry/match_quad.cpp#L204)
 - **少顶点剪枝。** 原始轮廓不足六点，跳过角片拓扑的多尺度简化。`approxPolyDP` 只删点，原规则只接受六点轮廓或可简成六点的七点轮廓。这些轮廓仍正常参与归组，包括作为空间连接的 S 片。 [旧角片拓扑](../../rejection-study.md#旧角片拓扑的计算口径)
-- **未访问组件下标链。** 种子取链头，每个组成员按原下标顺序找邻居，找到即从链上摘除。处理组成员的顺序和候选输出顺序沿用原算法。第 829 帧的 350145 次邻接判定中，只有 759 次需要执行 `hypot`。 [组件归组](../../../pipeline/src/detection/geometry/match_quad.cpp#L93) · [原始逐帧采样](../board/round-3/pnx_mark_profile3.csv)
+- **未访问组件下标链。** 种子取链头，每个组成员按原下标顺序找邻居，找到即从链上摘除。这次改动保留了原先处理组成员和输出候选的顺序。第 829 帧的 350145 次邻接判定中，只有 759 次需要执行 `hypot`。 [组件归组](../../../pipeline/src/detection/geometry/match_quad.cpp#L217) · [原始逐帧采样](../board/round-3/pnx_mark_profile3.csv)
 - **阈值输出缓冲。** 工作图二值 `Mat` 由 `Detector::Impl` 持有，`cv::threshold` 在尺寸和类型相同的调用间复用它。首次精修时，按实际原图大小创建 ROI 缓冲，每个候选仅借用一块连续的 ROI 视图。原图 1440×1080 时为 1,555,200 字节，工作图 832×624 时为 519,168 字节。两张输入仍是只读视图，`findContours` 的模式和原图坐标偏移一致。第三轮板端同图 A/B 中，工作阈值缓冲复用中位数省 1.03 ms，ROI 省 0.23 ms。 [缓冲持有](../../../pipeline/src/detection/pipeline/detector.cpp#L23) · [ROI 分割](../../../pipeline/src/detection/corners/corner_observation.cpp#L9) · [板端阈值复跑 CSV](../board/round-3/pnx_mark_profile3_contour_replay.csv)
 
 ## 验收结果

@@ -91,6 +91,18 @@ namespace
         check(match(s).empty(), "plain rectangle was MARK");
     }
 
+    void connected_reflection()
+    {
+        auto s = fixture::scene();
+        const auto clean = match(s);
+        check(clean.size() == 1, "clean MARK did not match uniquely");
+
+        s.frame.image_ = s.frame.image_.clone();
+        // 长亮带的跨度足以把它连进 MARK 的邻接组。
+        cv::rectangle(s.frame.image_, {1125, 680, 216, 14}, cv::Scalar(255), cv::FILLED);
+        check(match(s) == clean, "connected reflection changed the MARK quad");
+    }
+
     void wrong_l()
     {
         auto s = fixture::scene();
@@ -130,5 +142,6 @@ int main()
 {
     return test_support::run({{"SmallShakeScaleIdentityAndTruth", rotations}, {"ChangedMount", changed_mount},
                               {"SmallAndOblique", small_and_oblique}, {"Incomplete", incomplete}, {"Clutter", clutter},
+                              {"ConnectedReflection", connected_reflection},
                               {"IndependentTargets", two_targets}, {"OptionalS", optional_s}, {"WrongFacingL", wrong_l}});
 }

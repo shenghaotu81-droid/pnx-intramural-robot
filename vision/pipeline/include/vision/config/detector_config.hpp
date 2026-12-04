@@ -12,7 +12,7 @@ namespace mark::detector
     struct GeometryConfig
     {
         int white_threshold_ = 200; // 工作图粗匹配的默认白阈。
-        // 组凸包 cv::approxPolyDP 的简化容差基准，单位为工作图像素。
+        // 候选凸包的简化容差基准，也给共边白臂的间距留余量，单位为工作图像素。
         double approximation_epsilon_ = 2.0;
     };
 

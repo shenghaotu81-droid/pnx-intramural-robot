@@ -1,11 +1,11 @@
 # MARK 粗检鲁棒性实施
 
-第一步已替换检测器的逐片拓扑和粗角归属复核。现行粗检从白片组提出候选四边形，在 81×81 的工作灰度方片中用一条亮暗判据确认三长 L 和一短 M。生产管线复跑的 12 份 CSV 与确认过的 `warp_shared_contrast` 原型逐字节一致。 [实地复盘与门槛推导](../field/maixcam-pro-field-data-analysis.md#第一步先找四边形再按归一后的-mark-布局验真) · [归档校验值](../field/data/coarse_warp_contrast_replay.csv)
+这版替换了检测器的逐片拓扑和粗角归属复核，从白片组提出候选四边形，在 81×81 的工作灰度方片中用一条亮暗判据确认三长 L 和一短 M。生产管线复跑的 12 份 CSV 与确认过的 `warp_shared_contrast` 原型逐字节一致。后续的四片局部成框沿用这条判据。 [实地复盘与门槛推导](../field/maixcam-pro-field-data-analysis.md#第一步先找四边形再按归一后的-mark-布局验真) · [归档校验值](../field/data/coarse_warp_contrast_replay.csv) · [板外亮片排除实施](pipeline-mark-clutter.md)
 
 ## 实现与依赖
 
-- 邻接分组沿用轴向排除和未访问组件下标链，求组边框时同时合并每个成员的外接框。参与凸包的白片各轴至少达到组对应边长的 1/20，取现有探针序列中第一个四点结果。 [白片分组与成框](../../../pipeline/src/detection/geometry/match_quad.cpp#L93)
-- 每个候选只透视归一一次。白臂、暗区、短 M 凹口和暗间隙通过 Mat 子区读均值和方差，统一以亮暗差超过合并标准差为通过条件。粗角按现有像素中心换算交给原图 ROI 拟合，安装角点排列和 PnP 沿用现有流程。 [布局验真](../../../pipeline/src/detection/geometry/match_quad.cpp#L27) · [原图精修流程](../../../pipeline/docs/flow-guide.md#2-detection从当前帧得到真实四角)
+- 邻接分组沿用轴向排除和未访问组件下标链，求组边框时同时合并每个成员的外接框。参与凸包的白片各轴至少达到组对应边长的 1/20，取现有探针序列中第一个四点结果。 [当时的白片分组与成框](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/dde9ad9d8c34d078e6ceb0e389706cde382c0aaf/vision/pipeline/src/detection/geometry/match_quad.cpp#L93)
+- 每个候选只透视归一一次。白臂、暗区、短 M 凹口和暗间隙通过 Mat 子区读均值和方差，统一以亮暗差超过合并标准差为通过条件。粗角按现有像素中心换算交给原图 ROI 拟合，安装角点排列和 PnP 沿用现有流程。 [当时的布局验真](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/dde9ad9d8c34d078e6ceb0e389706cde382c0aaf/vision/pipeline/src/detection/geometry/match_quad.cpp#L27) · [原图精修流程](../../../pipeline/docs/flow-guide.md#2-detection从当前帧得到真实四角)
 - `Detector::Impl` 按实例复用 6561 字节的归一灰度方片，工作图和原图均借用已有像素。归组成员与凸包临时向量在同一帧的候选之间复用。删除仅供旧逐片判据使用的 `contour_topology.hpp`。算法和内部接口净减 109 行，计入新增回归后 C++ 源码及头文件净减 85 行。现有 OpenCV 模块、CMake 和部署配置可直接使用。 [缓冲持有](../../../pipeline/src/detection/pipeline/detector.cpp#L23)
 
 ## 验证结果

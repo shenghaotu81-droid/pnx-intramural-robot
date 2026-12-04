@@ -10,7 +10,7 @@
 - **新增或修改 YAML**，把对应文件放到部署仓库的 `config/`，打包时会带上整个目录。例如 `cp ../pnx-intramural-robot/vision/pipeline/config/detector.yaml config/`。只改代码时直接沿用现有配置，保留实机标定和已调好的参数。
 - **更新到双灰度 Pipeline 时**，可在已调好的 `detector.yaml` 里删掉 `preprocess.work_width/work_height`，在 `corner` 下写入 `roi_margin_px: 48`。保留板端使用的两级白阈、epsilon 和安装映射。具体配置迁移见 [离线验证报告](performance/implementation/pipeline-grayscale-roi.md)。
 - **启用 VPSS 双灰度的版本**，将新版 `camera.yaml` 合入部署仓库及板上的 `/root/config`。新增 `work_width: 832`、`work_height: 624`，删掉旧的 `format: "BGR888"`。保留实机标定和已有检测参数作为首轮对照，板测后单独记录 NV21 的白阈。 [板测验收项](performance/implementation/maixcam-pro-vpss-vo.md)
-- **更新到透视归一粗检时**，用现有部署仓库重新打包，沿用板上调好的 `detector.yaml`。板端回归使用粗白阈 232、原图白阈 175、组凸包简化基准 4.5。 [实施与验收](performance/implementation/pipeline-mark-robustness.md)
+- **更新 MARK 粗检时**，用现有部署仓库重新打包，沿用板上调好的 `detector.yaml`。透视归一和四片局部成框的板端配置回放使用粗白阈 232、原图白阈 175、候选凸包简化基准 4.5。 [透视归一实施](performance/implementation/pipeline-mark-robustness.md) · [板外亮片排除实施](performance/implementation/pipeline-mark-clutter.md)
 - **更新到航向有界重捕时**，可沿用板上的 `controller.yaml`，缺少 `yaw_filter.reacquire_spread_rad` 时使用默认的 `0.05`。需要调整一致性阈值时，在现有配置的 `yaw_filter` 下写入该字段并同步到板上。 [航向实施与验收](performance/implementation/controller-yaw-reacquisition.md)
 - **更新 FOLLOW 平移保护时**，重新打包并沿用板端配置。室内可先测稳定检出和无 MARK 的帧率，连接 C 板后再验遮挡、平移归零与重检恢复。 [板测步骤](performance/implementation/follow-translation-freshness.md#下一轮板测)
 - **准备升级**，沿用 `app.yaml` 的 `id`，把 `version` 增到新版本，例如 `'0.1.1'`。需要让试验版和正式状态机版共存时，给它们不同的 App ID 和板端配置目录。

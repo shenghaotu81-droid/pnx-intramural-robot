@@ -24,5 +24,6 @@
 | 多类板外亮片与 MARK 布局 | [按布局选角](desktop/mark-clutter-layout.md)。先按三 L 一短 M 的结构选参与成框的白片，多类合成干扰在原型上 **120/120** 保持原四角，轴向对照 **54/120**。保留实地旧回归，并定位大亮带挤掉真角片的尺寸筛选问题。 | [合成四角](desktop/data/mark-layout-clutter-synthetic.csv) · [大亮带对照](desktop/data/mark-layout-clutter-large.csv) · [旧素材回放](desktop/data/mark-layout-clutter-replay.csv) · [主机耗时](desktop/data/mark-layout-clutter-host-cost.csv) |
 | 板外亮片、错框与成像的实施顺序 | [检测修正实施方案](desktop/mark-detection-implementation-plan.md)。第一步恢复四片组合逐套验真，择一送原图精修。第二步用实测外边约束短 M 的归属与拟合范围。 | [两步原型联跑](desktop/data/mark-final-refinement-replay.csv) · [确认的屏摄验收](desktop/data/mark-final-screen-acceptance.csv) · [短角修正图](desktop/data/mark-final-short-corner-comparison.jpg) |
 | 单次成框收敛试验 | [单次成框和验真复核](desktop/mark-detection-implementation-plan.md#单次成框和验真复核)。三长 L 选片追回已确认的 19 帧，仍漏掉 1331、1732 等应检画面。放宽短 M 暗间隙会放出错框。 | [联跑逐帧差异汇总](desktop/data/mark-single-validation-follow-up.csv) · [漏检和错框叠图](desktop/data/mark-single-validation-follow-up.jpg) · [同机计时](desktop/data/mark-single-validation-host-cost.csv) |
+| 板外亮片排除落地 | [第一步实施报告](implementation/pipeline-mark-clutter.md)。四片候选验真择一，板端配置回放与定稿原型一致，123046 开头两种缩图均追回 72/72。短 M 的错框归属留在第二步。 | [主机回放与校验值](implementation/data/mark-clutter-replay.csv) · [屏摄验收角点](implementation/data/mark-clutter-screen-acceptance.csv) · [同机计时](implementation/data/mark-clutter-host-cost.csv) |
 
 原始大视频、PGM 和运行日志仍按各轮报告中的回传路径查找。图片索引内的相对路径以原回传目录为起点。

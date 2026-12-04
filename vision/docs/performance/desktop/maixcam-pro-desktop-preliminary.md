@@ -16,7 +16,7 @@
 
 | 阶段 | 源码与开销 |
 | --- | --- |
-| 工作图粗检，每帧执行 | 本地首版包是 1440×1080 BGR888 输入、832×624 工作图，先将三通道缩小，再转灰度、阈值 232、找外轮廓，然后以三 L 加一短 M 匹配。当前分组循环最坏为二次复杂度，亮斑很多时应记录工作图连通片数。 [缩放](../../../pipeline/src/detection/preprocess/preprocess.cpp#L7) · [工作图分割](../../../pipeline/src/detection/geometry/geometry_observation.cpp#L7) · [分组](../../../pipeline/src/detection/geometry/match_quad.cpp#L93) |
+| 工作图粗检，每帧执行 | 本地首版包是 1440×1080 BGR888 输入、832×624 工作图，先将三通道缩小，再转灰度、阈值 232、找外轮廓，然后以三 L 加一短 M 匹配。分组循环最坏为二次复杂度，亮斑很多时应记录工作图连通片数。 [缩放](../../../pipeline/src/detection/preprocess/preprocess.cpp#L7) · [工作图分割](../../../pipeline/src/detection/geometry/geometry_observation.cpp#L7) · [现行分组](../../../pipeline/src/detection/geometry/match_quad.cpp#L217) |
 | 原图精修，有粗匹配才执行 | `OriginalContourIndex` 初次被查询时才将整张原图转灰度，以阈值 175 二值化，再用 `RETR_EXTERNAL + CHAIN_APPROX_NONE` 保存完整边界。一次分割由整帧共享，但每个粗角仍以 `pointPolygonTest(..., true)` 查所有合格轮廓，再在选中角片的两条边上拟合直线。开销随原图像素数、阈值后的总轮廓长度及粗角个数增加。 [原图分割和最近轮廓](../../../pipeline/src/detection/corners/corner_observation.cpp#L12) · [直线拟合](../../../pipeline/src/detection/corners/corner_edge_fit.cpp#L35) · [OpenCV 轮廓距离实现](https://github.com/opencv/opencv/blob/4.9.0/modules/imgproc/src/geometry.cpp#L97) |
 | 位姿、跟踪和控制 | 无检出时 PnP 入口直接返回空观测。检出后每个候选用四点 IPPE 并复核候选位姿，跟踪随帧推进。板端配置的 Tag 白名单为空，AprilTag 检测器未创建。 [管线调用](../../../pipeline/src/pipeline/pipeline.cpp#L18) · [PnP](../../../pipeline/src/pose/estimation/pose_estimator.cpp#L17) |
 | 相机、串口和显示，每帧执行 | 当前配置请求 30 fps、单缓冲。相机阻塞读帧。串口在视觉处理之后反复 `poll()`，再发送一次速度。显示用原图另做一次缩放至 640×480，画叠加、转换格式后同步调用 SDK 推屏。 [相机封装](../../../camera/src/camera.cpp#L72) · [串口调用](../../../app/tools/app-test/main.cpp#L75) · [显示调用](../../../display/src/display.cpp#L41) |
