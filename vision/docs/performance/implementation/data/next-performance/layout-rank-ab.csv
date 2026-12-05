@@ -1,0 +1,6 @@
+sequence,frame,score_equal,masked_mean_host_median_us,span_sums_host_median_us,integral_host_median_us,warp_and_masked_mean_host_median_us,warp_and_integral_host_median_us
+profile5_1796397961-774_p10,2146,1,11.502,1.844,0.795,35.387,26.141
+profile5_1796397961-774_p10,2146,1,9.765,1.61,0.677,36.375,26.799
+profile5_1796397961-774_p10,2146,1,10.893,1.827,0.731,44.565,32.468
+profile5_1796410909-745_p6,1951,1,9.905,1.627,0.678,35.353,26.139
+profile5_1796410909-745_p6,1951,1,9.977,1.636,0.774,35.433,26.316

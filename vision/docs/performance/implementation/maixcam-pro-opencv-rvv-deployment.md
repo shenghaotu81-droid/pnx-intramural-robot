@@ -14,7 +14,7 @@
 | 开显示 | 19.32 Hz / 56.76 ms | 21.90 Hz / 50.37 ms |
 | 暂停显示提交 | 25.45 Hz / 46.59 ms | 28.69 Hz / 42.98 ms |
 
-两段实时采样依次执行，目标投影面积有变化。12 对普通 MARK 历史双 Y 的同帧回放各跑三次，4.10 RVV 相对标量的工作轮廓耗时配对中位数少 **1.53 ms**，ROI 轮廓少 **0.13 ms**。在最慢的历史文字帧上，RVV 版工作轮廓花 **106.57 ms**，粗匹配花 **4.44 s**，其中邻接分组 **1.92 s**、四片搜索 **2.29 s**。后续继续削常态的两级轮廓耗时，文字压力沿第五轮方案分别处理分组和四片搜索。 [板测实时汇总](data/maixcam-pro-opencv-rvv-live.csv) · [同帧耗时](data/maixcam-pro-opencv-rvv-board-replay-ms.csv) · [第五轮后续方案](../board/round-5/maixcam-pro-board-profile-round5.md#实施顺序与验收)
+两段实时采样依次执行，目标投影面积有变化。12 对普通 MARK 历史双 Y 的同帧回放各跑三次，4.10 RVV 相对标量的工作轮廓耗时配对中位数少 **1.53 ms**，ROI 轮廓少 **0.13 ms**。在最慢的历史文字帧上，RVV 版工作轮廓花 **106.57 ms**，粗匹配花 **4.44 s**，其中邻接分组 **1.92 s**、四片搜索 **2.29 s**。换库后的预算和仓外原型把首项收敛到候选排名。文字压力继续分别处理邻接分组和四片搜索。 [下一步实施方案](maixcam-pro-next-performance-plan.md) · [板测实时汇总](data/maixcam-pro-opencv-rvv-live.csv) · [同帧耗时](data/maixcam-pro-opencv-rvv-board-replay-ms.csv) · [第五轮后续方案](../board/round-5/maixcam-pro-board-profile-round5.md#实施顺序与验收)
 
 ## 构建和部署
 
