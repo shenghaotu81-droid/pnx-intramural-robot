@@ -52,4 +52,4 @@ g++ -std=c++17 -fsyntax-only -Ivision/camera/include \
   vision/camera/src/camera.cpp
 ```
 
-仓库的 `vision/CMakeLists.txt` 当前只纳入 pipeline、controller 和 adapter。独立的 `camera` 目标列出了 `camera.cpp`，只声明了 OpenCV 依赖，板端构建还需提供 MaixCDK 的头文件与链接依赖。已有 CTest 针对配置加载器，未编入相机实现。`vision/app` 仍标为待写，因此顺序主循环属于接口设计。本次验证止于源码与主机语法检查，板端交叉链接、真实采集和端到端运行尚无本次实测结果。[视觉构建入口](../../CMakeLists.txt) · [相机构建目标](../CMakeLists.txt#L4) · [测试目标](../tests/CMakeLists.txt#L1) · [app 状态](../../app/README.md#L9)
+仓库的 `vision/CMakeLists.txt` 当前只纳入 pipeline、controller 和 adapter。独立的 `camera` 目标列出了 `camera.cpp`，只声明了 OpenCV 依赖，板端构建还需提供 MaixCDK 的头文件与链接依赖。已有 CTest 针对配置加载器，未编入相机实现。`vision/app` 仍标为待写，因此顺序主循环属于接口设计。本次验证止于源码与主机语法检查，板端交叉链接、真实采集和端到端运行尚无本次实测结果。[视觉构建入口](../../CMakeLists.txt) · [相机构建目标](../CMakeLists.txt#L4) · [测试目标](../tests/CMakeLists.txt#L1) · [app 当前状态](../../app/README.md#状态)

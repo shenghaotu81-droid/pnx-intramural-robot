@@ -57,7 +57,7 @@ g++ -std=c++17 -fsyntax-only -Ivision/camera/include \
 | 无缓冲重载与容量 | `read()` 转发为 `read(nullptr, 0, true, -1)`。外部缓冲区的容量判断只出现在 `if (buff)` 分支，空缓冲区分支按请求宽高创建 Image。原报告指出的两项容量要求不再冲突。[重载](../../../../MaixCDK/components/vision/include/maix_camera.hpp#L145) · [MMF 分支](../../../../MaixCDK/components/vision/port/maixcam/maix_camera_mmf.cpp#L1020) |
 | 源行距与输出行距 | SDK 按驱动报告的 `u32Width * 3` 定位 RGB 源行，每行转换请求宽度个像素，按 B、G、R 紧密写入目的地址。因此 1440 宽的输出行距为 4,320 字节，Mat 默认步长正确。若驱动报告 1472 且源行距为 4,416 字节，也能正确逐行取像。SDK 此处分支未读取 `u32Stride[0]`，源行距仍需用板端数据核实。[BGR 转换循环](../../../../MaixCDK/components/vision/port/maixcam/maix_camera_mmf.cpp#L1076) · [驱动帧宽与 stride 字段](../../../../MaixCDK/components/3rd_party/sophgo-middleware/sophgo-middleware/v2/uapi/linux/cvi_comm_video.h#L365) |
 | 像素所有权与失效时刻 | `cv::Mat(h, w, CV_8UC3, img->data())` 只建视图，像素由 SDK Image 持有。按方案，尺寸或格式不符时删除临时 Image，成功时由 `current_img_` 接管，正常路径的释放次数正确。旧 Mat 及其浅拷贝从**下一次调用 read 的入口**即成为悬空视图，即使该次读取失败也是如此。销毁 Camera 同样使当前视图失效。现有实现中，返回的 Mat 引用计数可让像素存储活过 Camera 析构。这是签名不变时仍需告知调用方的生命周期变化。[当前 Frame 赋值](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/fe4ba66bba2e3620e736d727d57f2d6056b8ddb5/vision/camera/src/camera.cpp#L95) · [SDK Image 析构](../../../../MaixCDK/components/vision/src/maix_image.cpp#L499) · [OpenCV 外部数据构造说明](/usr/include/opencv4/opencv2/core/mat.hpp#L908) |
-| 管线顺序 | 若调用方在 Camera 存活期间先处理完当前帧，再发起下一次读取，借用视图可以满足现有同步 `Pipeline::process`。仓库中的板端 app 仍待实现，因此“所有调用方均按此顺序使用”只能作为接口前提。[管线入口](../../pipeline/src/pipeline/pipeline.cpp#L29) · [app 状态](../../app/README.md#L9) |
+| 管线顺序 | 若调用方在 Camera 存活期间先处理完当前帧，再发起下一次读取，借用视图可以满足现有同步 `Pipeline::process`。仓库中的板端 app 仍待实现，因此“所有调用方均按此顺序使用”只能作为接口前提。[管线入口](../../pipeline/src/pipeline/pipeline.cpp#L29) · [app 当前状态](../../app/README.md#状态) |
 
 ## 构造异常的约定
 

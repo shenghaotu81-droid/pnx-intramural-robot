@@ -51,6 +51,7 @@ pip install -r "$MAIXCDK_PATH/requirements.txt"
 toolchain="$MAIXCDK_PATH/dl/extracted/toolchains/maixcam"
 cc="$toolchain/host-tools/gcc/riscv64-linux-musl-x86_64/bin/riscv64-unknown-linux-musl-gcc"
 
+mkdir -p deps/src
 curl -fL https://codeload.github.com/AprilRobotics/apriltag/tar.gz/refs/tags/v3.4.5 \
   -o deps/src/apriltag-3.4.5.tar.gz
 tar -xf deps/src/apriltag-3.4.5.tar.gz -C deps/src
@@ -165,13 +166,13 @@ maixcdk release -p maixcam --toolchain-id default
 
 ## 5. 安装和首测
 
-电脑与板子在同一局域网时，在板端应用商店扫描命令生成的二维码。也可以用 SCP 上传 ZIP 到板上的 `/root/`，再在板上执行 `app_store_cli install /root/pnx_vision_v0.1.0.zip`。 [Sipeed 安装说明](https://wiki.sipeed.com/maixpy/doc/zh/basic/app.html)
+电脑与板子在同一局域网时，在板端应用商店扫描命令生成的二维码。也可以用 SCP 上传 ZIP 到板上的 `/root/`，再在板上执行 `app_store_cli install /root/pnx_vision_v0.1.0.zip`。下方的 `pnx_vision` 与 `0.1.0` 是手工建工程的示例，克隆部署仓时以实际 `app.yaml` 为准。 [Sipeed 安装说明](https://wiki.sipeed.com/maixpy/doc/zh/basic/app.html)
 
 ```bash
 maixtool deploy --pkg dist/pnx_vision_v0.1.0.zip
 ```
 
-当前入口读取 `/root/config`。装好后，首次在**板上的 SSH 终端**执行下列命令。如该目录已有板端参数，先保留已有标定，再按需复制。退出正在占用相机的应用，然后按 `app.yaml` 中的显示名称从启动器打开视觉 App。 [配置入口](../app/tools/app-test/main.cpp#L26)
+当前入口读取 `/root/config`。装好后，首次在**板上的 SSH 终端**执行下列命令。如该目录已有板端参数，先保留已有标定，再按需复制。退出正在占用相机的应用，然后按 `app.yaml` 中的显示名称从启动器打开视觉 App。 [配置入口](../app/tools/app-test/main.cpp#L28)
 
 ```bash
 mkdir -p /root/config

@@ -13,7 +13,8 @@
 - **更新 MARK 粗检时**，用现有部署仓库重新打包，沿用板上调好的 `detector.yaml`。透视归一和四片局部成框的板端配置回放使用粗白阈 232、原图白阈 175、候选凸包简化基准 4.5。 [透视归一实施](performance/implementation/pipeline-mark-robustness.md) · [板外亮片排除实施](performance/implementation/pipeline-mark-clutter.md)
 - **更新短 M 精修时**，重新打包并沿用板上已调好的 `detector.yaml`。短 M 重选和外推限制使用现有 epsilon，按实际双图比例换算到原图。 [短 M 精修实施与验收](performance/implementation/pipeline-mark-short-corner.md)
 - **更新空读与工作轮廓转存时**，直接重新打包，沿用板上的 YAML 和现有 SDK。 [第五轮第一步实施](performance/implementation/maixcam-pro-poll-contour-move.md)
-- **更新到 OpenCV 4.10 RVV 时**，更新部署仓后按下方原命令打包。编译时自动使用随仓提供的头文件和库，安装包带齐八个 `.so.410`，沿用板上的 `/root/config`。后续的候选积分图排名直接使用随包的 `imgproc`。保留上一版 ZIP 以便回退。 [排名实施](performance/implementation/maixcam-pro-layout-rank-integral.md) · [换库验证](performance/implementation/maixcam-pro-opencv-rvv-deployment.md) · [回退步骤](#4-回退)
+- **更新到 OpenCV 4.10 RVV 时**，更新部署仓后按下方原命令打包。编译时自动使用随仓提供的头文件和库，安装包带齐八个 `.so.410`，沿用板上的 `/root/config`。保留上一版 ZIP 以便回退。 [换库验证](performance/implementation/maixcam-pro-opencv-rvv-deployment.md) · [回退步骤](#4-回退)
+- **更新候选积分图排名时**，用含这项改动的视觉源码递增版本并重新打包，沿用当前的部署依赖和 YAML。 [排名实施](performance/implementation/maixcam-pro-layout-rank-integral.md)
 - **更新到航向有界重捕时**，可沿用板上的 `controller.yaml`，缺少 `yaw_filter.reacquire_spread_rad` 时使用默认的 `0.05`。需要调整一致性阈值时，在现有配置的 `yaw_filter` 下写入该字段并同步到板上。 [航向实施与验收](performance/implementation/controller-yaw-reacquisition.md)
 - **更新 FOLLOW 平移保护时**，重新打包并沿用板端配置。室内可先测稳定检出和无 MARK 的帧率，连接 C 板后再验遮挡、平移归零与重检恢复。 [板测步骤](performance/implementation/follow-translation-freshness.md#下一轮板测)
 - **准备升级**，沿用 `app.yaml` 的 `id`，把 `version` 增到新版本，例如 `'0.1.1'`。需要让试验版和正式状态机版共存时，给它们不同的 App ID 和板端配置目录。
