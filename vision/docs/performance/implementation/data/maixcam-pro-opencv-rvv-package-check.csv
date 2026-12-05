@@ -1,0 +1,4 @@
+build,archive,zip_sha256,opencv_soname_suffix,opencv_needed,opencv_in_zip,yaml_count
+previous_release,app_test_v0.1.5.zip,331e7f199746e556b7eace39b9047ac03eb87974abd49e9bfa8f0ce0f42443dd,409,8,3,9
+rebuild_from_206f1b2,app_test_v0.1.5.zip,79387071e3e0d0e2f0faab572f94d6e0ad1f6b09742439ccada61810cff57c8f,409,8,3,9
+rvv_release,app_test_v0.1.6.zip,46d30d055e04daece7134986c17c2bef2c843b97f0c54d19ed0ba76a354b2fbf,410,8,8,9

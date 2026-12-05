@@ -12,7 +12,7 @@ sudo apt install git cmake build-essential autoconf automake libtool \
   python3 python3-venv p7zip-full curl openssh-client
 ```
 
-三个仓库并排放到 `~/projects`。比赛仓库切到本次要部署的分支或提交，MaixCDK 使用已验证的 `83f8b8d`。已有仓库可直接使用。若要手工创建板端工程，用 `mkdir -p pnx-maixcam-app/main` 代替最后一条克隆命令，并在第 3 节填入工程文件。
+三个仓库并排放到 `~/projects`。比赛仓库切到本次要部署的分支或提交，MaixCDK 使用已验证的 `83f8b8d`。已有仓库可直接使用。若要手工创建板端工程，用 `mkdir -p pnx-maixcam-app/main` 代替最后一条克隆命令，并按第 3 节复制部署工程文件。
 
 ```bash
 mkdir -p ~/projects
@@ -24,7 +24,7 @@ git clone https://github.com/shenghaotu81-droid/pnx-maixcam-app.git
 cd pnx-maixcam-app
 ```
 
-下面的命令默认在 **`~/projects/pnx-maixcam-app`** 执行。安装 SDK 对应的 Python 工具后，先构建一次 SDK 示例，让 MaixCDK 下载 RISC-V musl 工具链和基础 OpenCV。
+下面的命令默认在 **`~/projects/pnx-maixcam-app`** 执行。安装 SDK 对应的 Python 工具后，先构建一次 SDK 示例，让 MaixCDK 下载 RISC-V musl 工具链和 SDK 示例所需的依赖。
 
 ```bash
 export MAIXCDK_PATH="$HOME/projects/MaixCDK"
@@ -37,29 +37,11 @@ pip install -r "$MAIXCDK_PATH/requirements.txt"
 (cd "$MAIXCDK_PATH/examples/camera_display" && maixcdk build -p maixcam --toolchain-id default)
 ```
 
-## 2. 准备 PnP 和 AprilTag
+## 2. 准备 OpenCV 和 AprilTag
 
-### OpenCV 4.9.0
+### OpenCV 4.10.0 RVV
 
-SDK 提供基础 OpenCV，板上也使用系统自带的 4.9.0 基础库。MARK 位姿和航向还用到 `calib3d`、`features2d` 和 `flann`。团队的 `在+MaixCDK+中编译和使用PnP.7z` 包含 MaixCAM 用的三个 `.so.409`，头文件取自 OpenCV 4.9.0 源码。把 `archive` 改为实际文件路径，Windows D 盘在 WSL 下可通过 `/mnt/d` 访问。三个库会随 App 放进 `dl_lib/`。 [MARK 位姿实现](../pipeline/src/pose/estimation/pose_estimator.cpp#L77)
-
-```bash
-archive="$HOME/Downloads/在+MaixCDK+中编译和使用PnP.7z"
-mkdir -p deps/{pnp,src,opencv/include,opencv/lib}
-7z x "$archive" -odeps/pnp
-
-curl -fL https://codeload.github.com/opencv/opencv/tar.gz/refs/tags/4.9.0 \
-  -o deps/src/opencv-4.9.0.tar.gz
-tar -xf deps/src/opencv-4.9.0.tar.gz -C deps/src \
-  opencv-4.9.0/modules/{calib3d,features2d,flann}/include
-
-for module in calib3d features2d flann; do
-  cp -a "deps/src/opencv-4.9.0/modules/$module/include/opencv2" deps/opencv/include/
-  so="libopencv_$module.so"
-  cp "deps/pnp/$so.409" deps/opencv/lib/
-  ln -sfn "$so.409" "deps/opencv/lib/$so"
-done
-```
+部署仓在 `cmake/opencv/` 提供 MaixCAM 的 4.10.0 头文件和八个共享库，包含 PnP 所用的 `calib3d`、`features2d`、`flann`。正常打包时自动解包到 `build/`，并将八个 `.so.410` 放进 App 的 `dl_lib/`。旧版 PnP 压缩包和 `deps/opencv/` 供构建历史版本使用。 [库版本与回放验证](performance/implementation/maixcam-pro-opencv-rvv-deployment.md)
 
 ### AprilTag 3.4.5
 
@@ -84,14 +66,25 @@ cmake --install deps/apriltag-build
 
 ## 3. 定义板端工程
 
-从仓库克隆时直接使用现成文件。手工创建时，把下面四份文件保存到板端工程。主组件通过 `PNX_VISION_DIR` 编译比赛仓库里的视觉 App 入口和依赖模块。 [板端工程仓库](https://github.com/shenghaotu81-droid/pnx-maixcam-app)
+从仓库克隆时直接使用现成文件。手工创建时，从部署仓复制根目录的 `CMakeLists.txt`、`app.yaml`、`.gitignore`、`main/CMakeLists.txt` 和整个 `cmake/opencv/`。主组件通过 `PNX_VISION_DIR` 编译比赛仓库里的视觉入口和各模块。部署工程的 `app.yaml` 决定应用 ID、版本和随包资源，后续命令按该文件的值替换示例。 [板端工程仓库](https://github.com/shenghaotu81-droid/pnx-maixcam-app)
 
 ### `CMakeLists.txt`
 
 ```cmake
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.18)
 set(CMAKE_BUILD_RPATH_USE_ORIGIN TRUE)
 include(${SDK_PATH}/tools/cmake/compile.cmake)
+
+# MaixCDK 只为这个工程注册 App 私有的 OpenCV 组件。
+set(pnx_opencv_component "${CMAKE_CURRENT_LIST_DIR}/cmake/opencv")
+macro(add_subdirectory source)
+    if("${source}" STREQUAL "${SDK_PATH}/components/3rd_party/opencv")
+        _add_subdirectory("${pnx_opencv_component}" ${ARGN})
+    else()
+        _add_subdirectory(${ARGV})
+    endif()
+endmacro()
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${pnx_opencv_component}/sdk_abi.hpp>")
 project(${PROJECT_ID})
 
 if(NOT PLATFORM_MAIXCAM)
@@ -119,13 +112,9 @@ foreach(module IN ITEMS config detection pose tracking pipeline)
 endforeach()
 list(APPEND ADD_INCLUDE
     "${vision_dir}/pipeline/include"
-    "${deps_dir}/opencv/include"
     "${deps_dir}/apriltag/include"
 )
 list(APPEND ADD_STATIC_LIB "${deps_dir}/apriltag/lib/libapriltag.a")
-foreach(module IN ITEMS calib3d features2d flann)
-    list(APPEND ADD_DYNAMIC_LIB "${deps_dir}/opencv/lib/libopencv_${module}.so.409")
-endforeach()
 list(APPEND ADD_REQUIREMENTS vision opencv FFmpeg sophgo-middleware pthread m)
 
 register_component()
@@ -133,8 +122,6 @@ target_compile_features(main PRIVATE cxx_std_17)
 ```
 
 ### `app.yaml`
-
-手工新建工程时可用以下应用信息。已有部署工程沿用其 `app.yaml`，后续命令按该文件的 `id` 和 `version` 替换示例值。
 
 ```yaml
 id: pnx_vision
@@ -146,6 +133,7 @@ desc: MARK detection, tracking, chassis commands and preview.
 files:
   app.yaml: app.yaml
   config: config
+  cmake/opencv/licenses: licenses/opencv
 ```
 
 ### `.gitignore`
@@ -169,7 +157,7 @@ done
 cp "$PNX_VISION_DIR"/pipeline/config/{detector,pose,calibration,tracking,tracking_profile}.yaml config/
 ```
 
-配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，包内有 RISC-V musl 程序、九份配置和三个 OpenCV 补充库。
+配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，包内有 RISC-V musl 程序、九份配置、八个 OpenCV 共享库和许可证。
 
 ```bash
 maixcdk release -p maixcam --toolchain-id default

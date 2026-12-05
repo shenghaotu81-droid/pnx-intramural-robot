@@ -1,6 +1,6 @@
 # MaixCAM-Pro 第一步空读与轮廓转存优化
 
-第一步已完成。`Serial::poll()` 避开 SDK 空读等待，工作图轮廓直接移入白片组件。两项都用现有部署配置和 SDK。第二步已确认可用原版 OpenCV 4.10.0 在 C906 上只给轮廓扫描文件启用 RVV 0.7.1，仓外交叉构建已通过。 [第五轮板测](../board/round-5/maixcam-pro-board-profile-round5.md)
+第一步已完成。`Serial::poll()` 避开 SDK 空读等待，工作图轮廓直接移入白片组件。两项都用现有部署配置和 SDK。第二步已确认可用原版 OpenCV 4.10.0 在 C906 上只给轮廓扫描文件启用 RVV 0.7.1，仓外交叉构建已通过，并已接入部署工程。下文保留构建方案与原验收计划，实测结果和切换依据见第二步实施报告。 [第五轮板测](../board/round-5/maixcam-pro-board-profile-round5.md) · [第二步实施报告](maixcam-pro-opencv-rvv-deployment.md)
 
 ## 第一阶段改动与验证
 
@@ -11,7 +11,7 @@
 
 Profile5 的 232 稳态窗里，空 UART 读均值约 **3.2–3.3 ms**，工作轮廓转存总耗时约 **0.55–1.56 ms**。这些是改前开销，实机收益和实物 UART 联调待验证。只扣空读和快照，暂停显示的循环 P95 仍约 **48.13 ms**，工作图扫描继续是下一项。部署第一步按现有应用更新流程打包，沿用板上的 232 和现有 SDK。 [逐帧预算](../board/round-5/profile5-retest-budget.csv) · [版本更新](../../maixcam-app-update.md)
 
-## 第二步实施方案
+## 第二步构建与原验收方案
 
 ### 构建唯一候选
 

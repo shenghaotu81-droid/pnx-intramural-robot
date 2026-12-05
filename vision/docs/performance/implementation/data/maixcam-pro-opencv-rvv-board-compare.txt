@@ -1,0 +1,3 @@
+base_vs_rvv missing replay, see run.log
+scalar_vs_rvv paired=35 missing=0 work_diff=0 roi_diff=0 detector_diff=0 pose_diff=0 track_diff=0
+base_vs_scalar missing replay, see run.log

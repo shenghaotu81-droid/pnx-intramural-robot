@@ -13,6 +13,7 @@
 - **更新 MARK 粗检时**，用现有部署仓库重新打包，沿用板上调好的 `detector.yaml`。透视归一和四片局部成框的板端配置回放使用粗白阈 232、原图白阈 175、候选凸包简化基准 4.5。 [透视归一实施](performance/implementation/pipeline-mark-robustness.md) · [板外亮片排除实施](performance/implementation/pipeline-mark-clutter.md)
 - **更新短 M 精修时**，重新打包并沿用板上已调好的 `detector.yaml`。短 M 重选和外推限制使用现有 epsilon，按实际双图比例换算到原图。 [短 M 精修实施与验收](performance/implementation/pipeline-mark-short-corner.md)
 - **更新空读与工作轮廓转存时**，直接重新打包，沿用板上的 YAML 和现有 SDK。 [第五轮第一步实施](performance/implementation/maixcam-pro-poll-contour-move.md)
+- **更新到 OpenCV 4.10 RVV 时**，更新部署仓后按下方原命令打包。编译时自动使用随仓提供的头文件和库，安装包带齐八个 `.so.410`，沿用板上的 `/root/config`。保留上一版 ZIP 以便回退。 [换库验证](performance/implementation/maixcam-pro-opencv-rvv-deployment.md) · [回退步骤](#4-回退)
 - **更新到航向有界重捕时**，可沿用板上的 `controller.yaml`，缺少 `yaw_filter.reacquire_spread_rad` 时使用默认的 `0.05`。需要调整一致性阈值时，在现有配置的 `yaw_filter` 下写入该字段并同步到板上。 [航向实施与验收](performance/implementation/controller-yaw-reacquisition.md)
 - **更新 FOLLOW 平移保护时**，重新打包并沿用板端配置。室内可先测稳定检出和无 MARK 的帧率，连接 C 板后再验遮挡、平移归零与重检恢复。 [板测步骤](performance/implementation/follow-translation-freshness.md#下一轮板测)
 - **准备升级**，沿用 `app.yaml` 的 `id`，把 `version` 增到新版本，例如 `'0.1.1'`。需要让试验版和正式状态机版共存时，给它们不同的 App ID 和板端配置目录。
@@ -49,3 +50,19 @@ cp /maixapp/apps/pnx_vision/config/detector.yaml /root/config/
 ```
 
 按 `app.yaml` 中的显示名称从板上启动器打开视觉 App，复测这次改动。新增状态机流程时，测一次 Auto 进入、对应的状态转换和 Manual/Fault 退出。若加入投放，联调事件、动作 ACK 和超时重发。启动报错时查看入口定义的板端日志，复现后先保存再重启。 [运行日志定义](../app/tools/app-test/main.cpp#L27) · [串口协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md)
+
+## 4. 回退
+
+**已有旧包。** 先退出板上正在运行的 App，按第 2 节安装原来使用的 ZIP。此次从 v0.1.6 回到 OpenCV 4.9 时，使用部署仓 `dist/app_test_v0.1.5.zip`。如果板上拒绝降级，在应用商店卸载当前的「MARK 跟随测试」，再安装旧 ZIP。此版本的运行配置在 `/root/config`，从 v0.1.6 回到 v0.1.5 可以直接沿用。回退跨度更大且配置格式发生变化时，恢复对应旧版的配置备份。 [Sipeed 安装与卸载说明](https://wiki.sipeed.com/maixpy/doc/zh/basic/app.html)
+
+**需要用 4.9 重新打包。** 在当前部署仓建一个独立工作树，沿用已经准备好的依赖、配置和第 2 节的环境变量。这里的 `206f1b2` 是切换 OpenCV 前的部署提交，`PNX_VISION_DIR` 可以继续指向当前可用 4.9 构建的视觉源码。若也要恢复旧算法版本，把它指向当时的视觉源码。
+
+```bash
+git worktree add --detach ../pnx-maixcam-app-opencv49 206f1b2
+ln -s "$PWD/deps" ../pnx-maixcam-app-opencv49/deps
+ln -s "$PWD/config" ../pnx-maixcam-app-opencv49/config
+cd ../pnx-maixcam-app-opencv49
+maixcdk release -p maixcam --toolchain-id default
+```
+
+旧工作树使用 `deps/opencv/` 中的 OpenCV 4.9 头文件和三个 PnP 补充库、原来的 AprilTag 静态库，以及板上固件提供的 4.9 基础库。若旧依赖已清理，按历史首装文档的 OpenCV 4.9 章节恢复。新包位于该工作树自己的 `dist/`，保留现用部署仓和 v0.1.6 的打包目录。 [旧版依赖准备](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/50a8b81/vision/docs/maixcam-app-first-build.md#opencv-490)

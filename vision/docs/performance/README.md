@@ -1,6 +1,6 @@
 # 视觉性能报告与数据
 
-实地数据支持的 MARK 粗检鲁棒性、yaw 有界重捕和 FOLLOW 平移保护已落地，之后又完成板外亮片排除和短 M 精修。第五轮 232 复测的详细持续检出为开显示 **16.84 Hz**、暂停显示提交 **21.82 Hz**。常态先压工作图轮廓扫描，文字的邻接分组和四片搜索长尾单独处理。 [第五轮板测和 25 Hz 实施方案](board/round-5/maixcam-pro-board-profile-round5.md)
+实地数据支持的 MARK 粗检鲁棒性、yaw 有界重捕和 FOLLOW 平移保护已落地，之后又完成板外亮片排除和短 M 精修。第五轮 232 复测的详细持续检出为开显示 **16.84 Hz**、暂停显示提交 **21.82 Hz**。随后接入的 OpenCV 4.10 RVV 在独立采样 App 上实测开显示 **21.90 Hz**，仍需继续压两级轮廓耗时。文字的邻接分组和四片搜索长尾单独处理。 [第五轮板测](board/round-5/maixcam-pro-board-profile-round5.md) · [RVV 换库验证](implementation/maixcam-pro-opencv-rvv-deployment.md)
 
 | 阶段 | 报告与结论 | 数据 |
 | --- | --- | --- |
@@ -28,6 +28,7 @@
 | 短 M 归属与外推修正落地 | [第二步实施报告](implementation/pipeline-mark-short-corner.md)。用两条实测长臂分辨短 M，实地回放修正 1 帧归属及 6 帧外推。两步联跑与定稿原型一致。 | [七帧及两种规则的对照](implementation/data/mark-short-corner-field.csv) · [完整回放与校验值](implementation/data/mark-short-corner-replay.csv) |
 | 板测第五轮首跑 | [175 首跑](board/round-5/maixcam-pro-board-profile-round5.md#数据口径与配置差异)。持续检出开显示详细窗 13.00 Hz，暂停提交 16.34 Hz。聊天最慢帧耗时 8.02 s，主要花在四片搜索。 | [原始 CSV](board/round-5/raw/frames.csv) · [分段计时](board/round-5/profile5-stage-ms.csv) · [同帧 A/B](board/round-5/profile5-y-host-ab.csv) · [校验值](board/round-5/profile5-file-manifest.csv) |
 | 板测第五轮复测 | [232 复测和实施方案](board/round-5/maixcam-pro-board-profile-round5.md)。9 份实际 YAML 与部署仓一致，详细持续检出开显示 16.84 Hz，暂停提交 21.82 Hz。工作轮廓扫描为常态瓶颈，文字长尾单验。 | [原始 CSV](board/round-5/raw-retest/frames.csv) · [两轮窗口](board/round-5/profile5-threshold-windows.csv) · [分段计时](board/round-5/profile5-retest-stage-ms.csv) · [25 Hz 预算](board/round-5/profile5-retest-budget.csv) · [轮廓和分组对照](board/round-5/profile5-retest-contour-group-ab.csv) · [OpenCV 构建核对](board/round-5/maixcam-pro-board-profile-round5.md#opencv-49-的-rvv-构建核对) · [同帧 A/B](board/round-5/profile5-retest-y-host-ab.csv) · [MARK 局部](board/round-5/profile5-mark-crops.png) · [校验值](board/round-5/profile5-retest-file-manifest.csv) |
-| 第一步空读与轮廓转存 | [实施报告](implementation/maixcam-pro-poll-contour-move.md)。移除 SDK 空读等待与两次轮廓点深拷贝，逐帧回放一致。第二步的上游 OpenCV 4.10 RVV 扫描已通过交叉构建，实机增益由独立包一次测定。 | [回放校验值](implementation/data/maixcam-pro-poll-contour-replay.csv) · [第二步构建与验收](implementation/maixcam-pro-poll-contour-move.md#第二步实施方案) |
+| 第一步空读与轮廓转存 | [实施报告](implementation/maixcam-pro-poll-contour-move.md)。移除 SDK 空读等待与两次轮廓点深拷贝，逐帧回放一致。第二步的上游 OpenCV 4.10 RVV 扫描已通过交叉构建，后续实机对照与换库见下一行。 | [回放校验值](implementation/data/maixcam-pro-poll-contour-replay.csv) · [第二步构建与验收](implementation/maixcam-pro-poll-contour-move.md#第二步构建与原验收方案) |
+| OpenCV 4.10 RVV 换库 | [第二步实施报告](implementation/maixcam-pro-opencv-rvv-deployment.md)。7409 帧同帧回归的检测和跟踪状态一致。开显示实测 21.90 Hz，部署 App 随包带库。 | [7409 帧回放](implementation/data/maixcam-pro-opencv-rvv-replay.csv) · [板测实时](implementation/data/maixcam-pro-opencv-rvv-live.csv) · [板端等价对照](implementation/data/maixcam-pro-opencv-rvv-board-compare.txt) |
 
 原始大视频、PGM 和运行日志仍按各轮报告中的回传路径查找。图片索引内的相对路径以原回传目录为起点。

@@ -89,6 +89,8 @@ Hz 按同一窗口首末帧间的新帧数算，整轮耗时含暂存图像的�
 
 ## OpenCV 4.9 的 RVV 构建核对
 
+后续独立板测与 7409 帧交叉回放完成后，部署工程切换到 App 私有的 OpenCV 4.10 RVV。常态提速成立，开显示仍低于 25 Hz，文字长尾仍在粗匹配。 [第二步实施报告](../../implementation/maixcam-pro-opencv-rvv-deployment.md)
+
 **C906FDV 支持 RVV 0.7.1，当前 SDK 的 OpenCV 预编译库没有启用 RVV。** MaixCAM-Pro 的 SG2002 支持 8 位向量比较。用 SDK 的玄铁 2.6.1（GCC 10.2.0）和 `-mcpu=c906fdv -march=rv64imafdcv0p7xthead` 交叉编译了一个 16 字节比较探针，目标文件生成了 8 位向量加载、比较和首个命中查找指令。RVV 1.0 的 scalable 实现属于另一套指令版本。 [Sipeed 的 SG2002 RVV 说明](https://wiki.sipeed.com/maixpy/doc/en/pro/rvv.html#introduction) · [MaixCDK 平台参数](https://github.com/sipeed/MaixCDK/blob/83f8b8d456813932526601a40757bdafe452e718/platforms/maixcam.yaml#L6-L16) · [OpenCV RISC-V 后端说明](https://github.com/opencv/opencv/wiki/OpenCV-RISC-V)
 
 Profile5 的应用有上述 C906 编译参数，`CONFIG_OPENCV_COMPILE_FROM_SOURCE` 未开启。MaixCDK `83f8b8d4` 链接独立发布的 `opencv4_lib_maixcam_musl_4.9.0.tar.xz`。其 `libopencv_core.so.409` 内嵌构建信息是 `8c7aaa5-dirty`、玄铁 GCC 10.2.0、`MinSizeRel`，CPU baseline 请求 `DETECT`，实际 baseline 为空，记录的 C++ flags 没有 RVV 目标参数。对应 `libopencv_imgproc.so.409` 的 ELF ISA 属性没有 V，`cvFindNextContour` 的 8 位行扫描反汇编为逐字节加载比较。上游用 `CV_SIMD || CV_SIMD_SCALABLE` 在编译时选择向量段，应用编译参数无法改变已经链接的共享库。MaixCAM 打包时会省略这个库，由板上系统提供。采样元数据只记录 OpenCV 版本，板上实际加载文件的哈希留待下次对拍顺带核对。 [MaixCDK 预编译和打包规则](https://github.com/sipeed/MaixCDK/blob/83f8b8d456813932526601a40757bdafe452e718/components/3rd_party/opencv/CMakeLists.txt#L29-L83) · [SDK 库发布包](https://github.com/sipeed/MaixCDK/releases/download/v0.0.0/opencv4_lib_maixcam_musl_4.9.0.tar.xz) · [上游行扫描](https://raw.githubusercontent.com/opencv/opencv/4.9.0/modules/imgproc/src/contours.cpp)
@@ -100,6 +102,6 @@ Profile5 的应用有上述 C906 编译参数，`CONFIG_OPENCV_COMPILE_FROM_SOUR
 ## 实施顺序与验收
 
 1. **空读和轮廓转存已落地。** 使用已有板端配置。UART 有字节才读取，轮廓点数组移动入表。主机回放和串口伪终端已验收，板端增益待量。 [第一步实施报告](../../implementation/maixcam-pro-poll-contour-move.md)
-2. **轮廓扫描用上游原版构建对照。** 已用玄铁 musl 2.8.1 交叉构建 OpenCV 4.10.0，只给其公开轮廓入口所在的 `contours_new.cpp` 启用 RVV 0.7.1。官方 C906 预设受 64 位向量元素限制，整套库继续按标量基线构建。下一步用独立包自动比较现有双 Y 的逐点结果和耗时，工作图扫描均值约 **8 ms** 是预算目标。 [第二步构建与单次验收](../../implementation/maixcam-pro-poll-contour-move.md#第二步实施方案)
+2. **轮廓扫描用上游原版构建对照。** 已用玄铁 musl 2.8.1 交叉构建 OpenCV 4.10.0，只给其公开轮廓入口所在的 `contours_new.cpp` 启用 RVV 0.7.1。官方 C906 预设受 64 位向量元素限制，整套库继续按标量基线构建。独立包已比较双 Y 的逐点结果和耗时，工作图扫描均值约 **8 ms** 是预算目标。 [第二步构建与单次验收](../../implementation/maixcam-pro-opencv-rvv-deployment.md#实机耗时)
 3. **单独处理文字长尾，先分组，再搜索。** 在分组阶段建原外接框与按自身 span 四向外扩框的两个索引。查 A 时合并 A 扩框查 B 原框与 A 原框查 B 扩框的结果。包含端点、去重、按原下标访问，继续用原邻接判据复核，短轮廓和接边轮廓仍可作为连通桥。原型格宽 24 px 是索引内部尺寸。普通 MARK 无退化后，再将每个三元组查第四长角改为归并三个已算好的距离邻居表，去重且只访问原顺序下标大于 `k` 的候选。距离表和互相朝向的边分别保留，第四片原规则只要求三个锚朝向它。无凹口候选沿用原顺序。用 2806、2937、2144 和 2146 验两类长尾，核对候选、验真次数和最终输出。 [第四轮空间索引对照](../round-4/maixcam-pro-board-profile-round4.md#1-先削掉粗匹配的秒级长尾) · [当前分组和搜索](../../../../pipeline/src/detection/geometry/match_quad.cpp)
 4. **用正式 App 验收持续检出。** 同一固定画面按常用距离和近处大 ROI 各保持 30 秒，分别开、关显示，报告唯一新帧率、`TimeRef` 连续性、循环与发包 P95 和最大值，以及完整入画段的最大检出缺口。开完整显示仍按 **新帧 ≥25 Hz、循环 P95 ≤40 ms** 验收。若关显示过线、完整显示差额仍由 OSD 主导，再考虑保留逐帧视频与四角并降低调试文字刷新率，单列刷新帧 P95 和叠加延迟。比赛关闭渲染，30–35 Hz 对应 **33.33–28.57 ms** 的计算预算，实收吞吐仍由源帧率上限决定。文字压力另报最慢帧和发包断档。等价改动按原阈值回放作业/C3、八段实地、两轮双 Y、指定屏摄和合成亮片，逐帧核对角点、位姿和跟踪。 [25 Hz 预算对照](profile5-retest-budget.csv) · [基线回放](profile5-size-threshold-replay.csv)
