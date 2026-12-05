@@ -187,9 +187,12 @@ MaixCDK 的串口类。构造时传设备名和波特率就自动打开，打开
 ```cpp
 maix::peripheral::uart::UART uart("/dev/ttyS1", 115200);  // 8N1 是默认值
 uart.write(data, len);  // 发，返回已发字节数。当前 Linux 实现也可能返回正错误码 ERR_NOT_OPEN=6、ERR_IO=14
-uart.read(buf, 256);    // 零超时收，返回收到字节数，<0 是错，0 是没数据。Linux 后端可短暂等待尾字节
+uart.available(0);     // 查询待收字节数。负值表示错误
+uart.read(buf, 256, length, 0); // length 为已到达的正字节数，上限 256
 uart.is_open();         // 端口是否已打开
 ```
+
+默认的 `read(buf, 256)` 即使超时为零也会短暂等待尾字节。Serial 先查待收字节，再决定是否调用 `read`。
 
 ## maix::peripheral::pinmap::set_pin_function（切引脚功能）
 

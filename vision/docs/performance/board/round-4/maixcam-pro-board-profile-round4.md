@@ -54,7 +54,7 @@
 
 ## 当时的改动计划
 
-空间索引、空串口读和两级轮廓扫描目前搁置。现行粗检已用透视归一替换逐片拓扑，下一步上板验收工作区覆盖与耗时。 [透视归一粗检实施](../../implementation/pipeline-mark-robustness.md)
+本轮提出的空间索引、空串口读和两级轮廓扫描当时搁置，先落地透视归一粗检。空读随后在第五轮的第一步处理，工作图扫描已确认下一步的上游构建方案。 [透视归一粗检实施](../../implementation/pipeline-mark-robustness.md) · [第五轮第一步实施](../../implementation/maixcam-pro-poll-contour-move.md)
 
 ### 1. 先削掉粗匹配的秒级长尾
 

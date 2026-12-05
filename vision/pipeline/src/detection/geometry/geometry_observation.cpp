@@ -1,5 +1,6 @@
 // 从工作图分割白片，只提取外轮廓。
 #include "geometry/geometry_observation.hpp"
+#include <utility>
 #include <opencv2/imgproc.hpp>
 
 namespace mark::detector
@@ -15,21 +16,17 @@ namespace mark::detector
         cv::findContours(binary, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
         std::vector<WhiteComponent> components;
-        for (const auto &contour : contours)
+        components.reserve(contours.size());
+        for (auto &contour : contours)
         {
-            WhiteComponent component;
-            component.contour_ = contour;
-
             // 保存轴对齐外接矩形。右、下坐标为开边界。
-            component.bounding_box_ = cv::boundingRect(contour);
-
-            const auto &box = component.bounding_box_;
+            const auto box = cv::boundingRect(contour);
 
             // 接触工作图边缘的白片可能不完整。
-            component.touches_border_ = box.x <= 0 || box.y <= 0 ||
+            const bool touches_border = box.x <= 0 || box.y <= 0 ||
                                         box.br().x >= frame.image_.cols ||
                                         box.br().y >= frame.image_.rows;
-            components.push_back(component);
+            components.push_back({std::move(contour), box, touches_border});
         }
         return components;
     }

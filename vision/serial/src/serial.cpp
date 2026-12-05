@@ -5,6 +5,7 @@
 
 #include "serial/codec.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <exception>
@@ -148,9 +149,14 @@ namespace serial
             return msg;
         }
 
-        // 零超时读串口，SDK 在缓冲区读空时仍可短暂等待。有字节就喂给 Parser。
-        uint8_t buf[256]; // 常用默认（一帧最多 73 字节 速率30Hz）
-        const int n = impl_->uart_->read(buf, static_cast<int>(sizeof(buf)));
+        // 反馈名义速率为 30 Hz。一帧最多 73 字节，一次读取最多 256 字节。
+        constexpr int capacity = 256;
+        uint8_t buf[capacity];
+        auto &uart = *impl_->uart_;
+        // 仅读取已到达的字节，跳过 SDK 默认读空后的等待。
+        const int available = uart.available(0);
+        const int n = available > 0 ? uart.read(buf, capacity, std::min(available, capacity), 0)
+                                    : available;
         if (n < 0)
             throw std::runtime_error("uart read failed: " +
                                      maix::err::to_str(static_cast<maix::err::Err>(-n)));

@@ -30,7 +30,7 @@ namespace serial
         // 发 0x0002 动作指令，启动可靠发送（等 ACK，重发由 update() 驱动）。
         void send_action(Action action);
 
-        // 零超时轮询一条消息，SDK 仍可能短暂等待。无消息返回 std::nullopt。
+        // 轮询一条消息。串口无待收字节时直接处理缓存，无消息返回 std::nullopt。
         // 收到 0x0011 / 0x0013 时自动回 0x0003 ACK。
         std::optional<Message> poll();
 

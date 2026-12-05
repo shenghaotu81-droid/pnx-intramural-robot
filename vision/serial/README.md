@@ -95,7 +95,7 @@ public:
     // 发 0x0002 动作指令，启动可靠发送（等 ACK，重发由 update() 驱动）。
     void send_action(Action action);
 
-    // 零超时轮询一条消息，SDK 仍可能短暂等待。无消息返回 std::nullopt。
+    // 轮询一条消息。串口无待收字节时直接处理缓存，无消息返回 std::nullopt。
     // 收到 0x0011 / 0x0013 时自动回 0x0003 ACK。
     std::optional<Message> poll();
 
@@ -120,7 +120,7 @@ private:
 
 **update()。**每主循环调用一次，只做一件事：检查待确认的 0x0002 是否超时（`ack_timeout_ms`，未收到 ACK）。超时则重发同一 seq 的帧；初次发送后 50 ms 未收到 ACK 重发，最多重发 3 次（共最多发 4 次）；3 次重发后仍无 ACK，按失败处理，下次 `poll()` 返回 `ActionFailed`。`update()` 不读串口，不发速度。
 
-**poll()。**使用 SDK 的零超时读接口，从 UART 读取字节并喂给解析器。当前 Linux 后端在缓冲区读空时仍会短暂等待。每次调用最多返回一条消息，没有完整消息返回 `std::nullopt`。
+**poll()。**先交付已排队的消息，再用 `available(0)` 查 UART 待收字节。有数据时按已到达字节数读取，单次最多 256 字节。空接收跳过 SDK 读取，解析器继续处理缓存中的连包或等待下次收到剩余字节。每次调用最多返回一条消息，没有完整消息返回 `std::nullopt`。 [空读优化及环回验证](../docs/performance/implementation/maixcam-pro-poll-contour-move.md)
 
 - 收到 0x0011 → 回 0x0003 ACK，返回 `ModeChanged`。
 - 收到 0x0013 → 回 0x0003 ACK，返回 `EventReported`。
