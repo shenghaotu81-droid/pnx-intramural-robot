@@ -101,7 +101,7 @@ Profile5 的应用有上述 C906 编译参数，`CONFIG_OPENCV_COMPILE_FROM_SOUR
 
 ## 实施顺序与验收
 
-第五轮的两项基础优化已完成。换库后补做的预算和回放将下一次改动收敛为候选排名，文字长尾随后分开处理。下面的分组对照保留双索引原型，后续实施以新方案验证过的单索引为准。 [换库后的实施方案](../../implementation/maixcam-pro-next-performance-plan.md)
+第五轮的两项基础优化已完成。换库后已完成候选排名的积分图优化，下一项处理文字长尾的邻接分组。下面的分组对照保留双索引原型，后续实施以新方案验证过的单索引为准。 [候选排名实施与下一步](../../implementation/maixcam-pro-layout-rank-integral.md)
 
 
 1. **空读和轮廓转存已落地。** 使用已有板端配置。UART 有字节才读取，轮廓点数组移动入表。主机回放和串口伪终端已验收，板端增益待量。 [第一步实施报告](../../implementation/maixcam-pro-poll-contour-move.md)

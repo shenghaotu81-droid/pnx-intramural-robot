@@ -31,5 +31,6 @@
 | 第一步空读与轮廓转存 | [实施报告](implementation/maixcam-pro-poll-contour-move.md)。移除 SDK 空读等待与两次轮廓点深拷贝，逐帧回放一致。第二步的上游 OpenCV 4.10 RVV 扫描已通过交叉构建，后续实机对照与换库见下一行。 | [回放校验值](implementation/data/maixcam-pro-poll-contour-replay.csv) · [第二步构建与验收](implementation/maixcam-pro-poll-contour-move.md#第二步构建与原验收方案) |
 | OpenCV 4.10 RVV 换库 | [第二步实施报告](implementation/maixcam-pro-opencv-rvv-deployment.md)。7409 帧同帧回归的检测和跟踪状态一致。开显示实测 21.90 Hz，部署 App 随包带库。 | [7409 帧回放](implementation/data/maixcam-pro-opencv-rvv-replay.csv) · [板测实时](implementation/data/maixcam-pro-opencv-rvv-live.csv) · [板端等价对照](implementation/data/maixcam-pro-opencv-rvv-board-compare.txt) |
 | 换库后下一步方案 | [实施方案](implementation/maixcam-pro-next-performance-plan.md)。先用积分图计算候选排名，空间索引与第四片搜索后续单独推进。两级裁白区域的试验保住点列，但主机耗时增加。 | [实机预算](implementation/data/next-performance/rvv-live-budget.csv) · [排名同帧耗时](implementation/data/next-performance/layout-rank-ab.csv) · [11490 帧回放](implementation/data/next-performance/prototype-replay.csv) |
+| 候选排名积分图落地 | [实施报告](implementation/maixcam-pro-layout-rank-integral.md)。原评分及同分顺序保持一致，下一步只改邻接分组。 | [实现版计时](implementation/data/layout-rank-integral/score-ab.csv) · [11490 帧回放](implementation/data/layout-rank-integral/replay.csv) |
 
 原始大视频、PGM 和运行日志仍按各轮报告中的回传路径查找。图片索引内的相对路径以原回传目录为起点。

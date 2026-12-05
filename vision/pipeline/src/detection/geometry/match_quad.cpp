@@ -120,32 +120,46 @@ namespace mark::detector
             return projection;
         }
 
-        double layout_contrast(const cv::Mat &work_gray, const cv::Matx33d &projection, cv::Mat &layout)
+        double layout_contrast(const cv::Mat &work_gray, const cv::Matx33d &projection,
+                               cv::Mat &layout, cv::Mat &integral)
         {
-            // MARK 规则图的亮区掩模包含三长 L、短 M 和两块 S，端点计入掩模。
-            static const auto masks = []
+            // MARK 规则图的亮区包含三长 L、短 M 和两块 S，按互不重叠的矩形保存。
+            static const auto bright_regions = []
             {
-                std::array<cv::Mat, 4> result;
-                auto &shape = result[0];
-                shape = cv::Mat::zeros(layout_size, layout_size, CV_8UC1);
-                for (const auto &region : {cv::Rect{0, 0, 31, 9}, {0, 0, 9, 31},
-                                           {0, 72, 31, 9}, {0, 50, 9, 31},
-                                           {50, 72, 31, 9}, {72, 50, 9, 31},
-                                           {66, 0, 15, 9}, {72, 0, 9, 15}, {50, 0, 9, 9}, {72, 22, 9, 9}})
-                    shape(region).setTo(255);
-                cv::rotate(shape, result[1], cv::ROTATE_90_CLOCKWISE);
-                cv::rotate(shape, result[2], cv::ROTATE_180);
-                cv::rotate(shape, result[3], cv::ROTATE_90_COUNTERCLOCKWISE);
+                std::array<std::array<cv::Rect, 10>, 4> result;
+                result[0] = {{{0, 0, 31, 9}, {0, 9, 9, 22},
+                              {0, 72, 31, 9}, {0, 50, 9, 22},
+                              {50, 72, 31, 9}, {72, 50, 9, 22},
+                              {66, 0, 15, 9}, {72, 9, 9, 6}, {50, 0, 9, 9}, {72, 22, 9, 9}}};
+                for (size_t rotation = 1; rotation < result.size(); ++rotation)
+                    for (size_t i = 0; i < result[rotation].size(); ++i)
+                    {
+                        const auto &region = result[rotation - 1][i];
+                        result[rotation][i] = {layout_size - region.br().y, region.x, region.height, region.width};
+                    }
                 return result;
             }();
-            static const int light_area = cv::countNonZero(masks[0]);
+            static const int light_area = std::accumulate(bright_regions[0].begin(), bright_regions[0].end(), 0,
+                [](int area, const cv::Rect &region) { return area + region.area(); });
             constexpr int area = layout_size * layout_size;
             cv::warpPerspective(work_gray, layout, projection, {layout_size, layout_size},
                                 cv::INTER_LINEAR | cv::WARP_INVERSE_MAP);
-            const double sum = cv::sum(layout)[0];
+            cv::integral(layout, integral, CV_32S);
+            const double sum = integral.at<int>(layout_size, layout_size);
+
+            // 积分图的零边界使矩形右下开边界可直接用于求和。
             double best_light = 0;
-            for (const auto &mask : masks)
-                best_light = std::max(best_light, cv::mean(layout, mask)[0]);
+            for (const auto &regions : bright_regions)
+            {
+                int light_sum = 0;
+                for (const auto &region : regions)
+                {
+                    const auto end = region.br();
+                    const auto *top = integral.ptr<int>(region.y), *bottom = integral.ptr<int>(end.y);
+                    light_sum += bottom[end.x] - bottom[region.x] - top[end.x] + top[region.x];
+                }
+                best_light = std::max(best_light, light_sum * (1.0 / light_area));
+            }
             return best_light - (sum - best_light * light_area) / (area - light_area);
         }
 
@@ -230,6 +244,7 @@ namespace mark::detector
         std::vector<int> hull_indices;
         std::vector<cv::Point> pixels, hull, quad;
         std::vector<std::array<size_t, 3>> triples;
+        cv::Mat integral;
         const auto &epsilon = config.approximation_epsilon_;
         const auto box = [&](size_t id) -> const cv::Rect & { return components[id].bounding_box_; };
         const auto nearby = [&](size_t i, size_t j)
@@ -357,8 +372,8 @@ namespace mark::detector
                 if (best_quad)
                 {
                     if (!best_score)
-                        best_score = layout_contrast(frame.image_, first_projection, layout);
-                    const auto score = layout_contrast(frame.image_, *projection, layout);
+                        best_score = layout_contrast(frame.image_, first_projection, layout, integral);
+                    const auto score = layout_contrast(frame.image_, *projection, layout, integral);
                     if (score <= *best_score)
                         return;
                     best_score = score;
