@@ -40,8 +40,14 @@ namespace mark
             output.poses.push_back(solver_.estimate_mark(last_detection_, i, size, stamp));
 
         if (tag_detector_)
-            for (const auto &tag : tag_detector_->detect(original_gray, stamp))
-                output.poses.push_back(pose::estimate_exit(tag, size, solver_));
+        {
+            last_tags_ = tag_detector_->detect(original_gray, stamp);
+            for (size_t i = 0; i < last_tags_.size(); ++i)
+            {
+                auto &observation = output.poses.emplace_back(pose::estimate_exit(last_tags_[i], size, solver_));
+                observation.detection_index_ = i;
+            }
+        }
 
         output.tracking = tracker_.step({stamp, output.poses});
         return output;

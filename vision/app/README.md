@@ -8,4 +8,4 @@ MaixCAM 上的应用层：状态机（G3） + 串口。
 
 ## 状态
 
-MARK 跟随入口已用于全链路板测，含超过 500 ms 无新位置量测时发送零平移的临时保护。正式 G3 待实现。 [测试入口](tools/app-test/README.md) · [FOLLOW 实施报告](../docs/performance/implementation/follow-translation-freshness.md)
+`app-test` 已用于 MARK 跟随的全链路板测。当前入口优先跟随 500 ms 内有位置量测的 MARK，并支持在 MARK 未建轨或量测超时后跟随 AprilTag。Auto 下，两种目标都没有可用位置时发送零平移。正式 G3 待实现。 [测试入口](tools/app-test/README.md) · [MARK 平移保护回放](../docs/performance/implementation/follow-translation-freshness.md)

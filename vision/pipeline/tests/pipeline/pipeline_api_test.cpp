@@ -8,16 +8,20 @@ namespace
 {
     using test_support::check;
 
-    // tag36h11 ID 0 的八格图案（含黑边），外围留白。消费者只链接 vision_pipeline。
+    // tag36h11 ID 0、1 的八格图案（含黑边），外围留白。消费者只链接 vision_pipeline。
     cv::Mat tag_image(cv::Size size)
     {
-        const char *rows[]{"00000000", "01101010", "00111010", "00110000",
-                           "01010000", "00101100", "00001000", "00000000"};
+        const char *rows[][8]{
+            {"00000000", "01101010", "00111010", "00110000",
+             "01010000", "00101100", "00001000", "00000000"},
+            {"00000000", "01101100", "00101110", "01111000",
+             "00110000", "01011010", "00010010", "00000000"}};
         cv::Mat image(size, CV_8UC3, cv::Scalar::all(255));
-        for (int y = 0; y < 8; ++y)
-            for (int x = 0; x < 8; ++x)
-                if (rows[y][x] == '0')
-                    image(cv::Rect(80 + 20 * x, 80 + 20 * y, 20, 20)).setTo(cv::Scalar::all(0));
+        for (int tag = 0; tag < 2; ++tag)
+            for (int y = 0; y < 8; ++y)
+                for (int x = 0; x < 8; ++x)
+                    if (rows[tag][y][x] == '0')
+                        image(cv::Rect(80 + 240 * tag + 20 * x, 80 + 20 * y, 20, 20)).setTo(cv::Scalar::all(0));
         return image;
     }
 
@@ -46,6 +50,7 @@ namespace
         auto first = process(pipeline, mark_image, 10);
         check(first.poses.size() == 1 && first.poses[0].estimate_ &&
               first.poses[0].source_ == "MARK", "first MARK missing");
+        check(pipeline.last_tag_detection().empty(), "disabled tag detector populated cache");
         check(first.tracking.events_ == std::vector<std::string>{"TRACK_CREATED"} &&
               first.tracking.tracks_.size() == 1, "track creation missing");
 
@@ -69,12 +74,25 @@ namespace
               mark.tracking.tracks_.empty(), "empty profile should keep MARK pose only");
 
         auto out = process(pipeline, tag_image(mark_image.size()), 21);
-        check(out.poses.size() == 2 && out.poses[0].source_ == "MARK" &&
+        check(out.poses.size() == 3 && out.poses[0].source_ == "MARK" &&
               !out.poses[0].estimate_, "expected empty MARK before tag");
-        const auto &tag = out.poses[1];
-        check(tag.source_ == "APRILTAG" && !tag.estimate_ &&
-              tag.reason_ == "METRIC_SIZE_MISSING_OR_INVALID", "nonmetric tag missing");
+        const auto &detections = pipeline.last_tag_detection();
+        check(detections.size() == 2, "missing current tag detections");
+        for (size_t i = 0; i < detections.size(); ++i)
+        {
+            const auto &tag = out.poses[i + 1];
+            const auto &detection = detections[i];
+            check(tag.source_ == "APRILTAG" && tag.detection_index_ == i &&
+                  detection.stamp_.frame_id_ == 21, "tag pose did not reference current detection");
+            if (detection.id_ == 0)
+                check(!tag.estimate_ && tag.reason_ == "METRIC_SIZE_MISSING_OR_INVALID", "nonmetric tag missing");
+            else
+                check(detection.id_ == 1 && tag.estimate_, "metric tag missing");
+        }
         check(out.tracking.tracks_.empty(), "empty profile produced track");
+
+        process(pipeline, cv::Mat::zeros(mark_image.size(), mark_image.type()), 22);
+        check(pipeline.last_tag_detection().empty(), "tag detection survived a miss");
     }
 }
 

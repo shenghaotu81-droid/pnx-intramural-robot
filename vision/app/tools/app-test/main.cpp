@@ -1,12 +1,14 @@
-// 跟踪mark单逻辑测试程序
-// app-test：只跟 MARK，全链路验证（相机 → 管线 → 适配 → 控制 → 串口 → 显示），无状态机。
+// MARK / TAG 跟随测试：相机 → 管线 → 适配 → 控制 → 串口 → 显示。
+#include <array>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
 #include <variant>
-#include <cstdio>
 
 #include <opencv2/core.hpp>
 
@@ -38,11 +40,13 @@ int main()
     // 循环外的状态
     serial::Mode mode = serial::Mode::Manual;         // 默认
     serial::VelocityFeedback feedback{};              // 最新一帧 0x0014 车速
-    bool has_feedback = false;                        // 标记有没有收到过
+    bool has_feedback = false;                        // 标记本帧有没有收到反馈
     serial::VelocityCommand last_sent{0.0, 0.0, 0.0}; // 上次发出去的目标速度
     int consecutive_failures = 0;                     // 记连续读帧失败
     double loop_hz = 0.0;                             // 算主循环频率
     auto last_tick = std::chrono::steady_clock::now();
+    cv::Vec3d last_tag_position{};                // 上次跟随的 TAG 位置（相机系）
+    std::optional<std::int64_t> last_tag_stamp_us; // 有位姿后才记时戳
 
     while (true)
     {
@@ -72,7 +76,7 @@ int main()
         const mark::PipelineOutput out = pipeline.process(frame.work_gray, frame.original_gray,
                                                           {frame.frame_id, frame.timestamp_us});
         has_feedback = false; // 本帧先清零，收到反馈再置 true
-        
+
         // 收串口：把 poll() 队列排空
         // 收到 ModeChanged 就更新 mode；收到 VelocityFeedback 就更新 feedback，并把 has_feedback 置 true（其他暂不处理）
         while (std::optional<serial::Message> msg = link.poll())
@@ -91,27 +95,55 @@ int main()
 
         // 组 adapter 输入
         adapter::AdapterInput input;
-        input.target = adapter::Target::Mark; // 标固定 Mark，模式固定 Follow
+        input.target = adapter::Target::Mark; // 默认 Mark
         input.mode = adapter::Mode::Follow;
         input.car_velocity = has_feedback ? controller::Vec2{feedback.vx, feedback.vy} : controller::Vec2{last_sent.vx, last_sent.vy};
         input.car_angular_velocity = has_feedback ? feedback.omega : last_sent.omega;
-        bool translation_fresh = false;
-        if (!out.tracking.tracks_.empty())
+        const auto position_is_fresh = [stamp_us = frame.timestamp_us](std::int64_t measurement_us)
         {
-            const auto &track = out.tracking.tracks_.front();
-            input.position_camera = track.position_m_;
-            input.velocity_camera = track.velocity_mps_;
-            // 测试入口以 G4 位置量测年龄限制平移输出。
-            const std::chrono::microseconds measurement_age{
-                frame.timestamp_us - track.last_measurement_stamp_.received_us_};
-            translation_fresh = measurement_age <= std::chrono::milliseconds{500};
-        }
-        for (const auto &pose : out.poses)
+            return std::chrono::microseconds{stamp_us - measurement_us} <= std::chrono::milliseconds{500};
+        };
+        const auto &tracks = out.tracking.tracks_;
+        const auto *track = tracks.empty() ? nullptr : &tracks.front();
+        const bool mark_fresh = track && position_is_fresh(track->last_measurement_stamp_.received_us_);
+        const mark::pose::PoseObservation *tag_pose = nullptr;
+
+        // MARK 的 COAST 轨迹在超时后仍会发布。按最后量测年龄决定是否让 TAG 接管。
+        if (!mark_fresh)
         {
-            if (pose.source_ == "MARK" && pose.estimate_)
+            for (const auto &pose : out.poses)
             {
-                input.rvec = pose.estimate_->pose_.rvec_;
-                break;
+                if (pose.source_ == "APRILTAG" && pose.estimate_)
+                {
+                    tag_pose = &pose;
+                    input.rvec = pose.estimate_->pose_.rvec_;
+                    last_tag_position = pose.estimate_->pose_.t_m_;
+                    last_tag_stamp_us = pose.stamp_.received_us_;
+                    break;
+                }
+            }
+            // 丢失后只短暂保留位置，以最后一次 TAG 位姿的时戳为准。
+            if (last_tag_stamp_us && position_is_fresh(*last_tag_stamp_us))
+            {
+                input.target = adapter::Target::Tag;
+                input.position_camera = last_tag_position;
+            }
+        }
+
+        if (input.target == adapter::Target::Mark)
+        {
+            if (track)
+            {
+                input.position_camera = track->position_m_;
+                input.velocity_camera = track->velocity_mps_;
+            }
+            for (const auto &pose : out.poses)
+            {
+                if (pose.source_ == "MARK" && pose.estimate_)
+                {
+                    input.rvec = pose.estimate_->pose_.rvec_;
+                    break;
+                }
             }
         }
 
@@ -120,7 +152,8 @@ int main()
         // 航向量测时刻使用本帧图像的单调时戳。
         const controller::Command command = ctrl.update(adapted.current, adapted.desired, frame.timestamp_us);
 
-        // Auto 用位置量测年龄限制平移，航向继续使用控制器输出。其他模式发零速。
+        // Auto 仅在 MARK 量测或 TAG 缓存有效时发送平移，航向继续使用控制器输出。
+        const bool translation_fresh = mark_fresh || input.target == adapter::Target::Tag;
         const auto linear = translation_fresh ? command.velocity : controller::Vec2{};
         const serial::VelocityCommand sent = mode == serial::Mode::Auto
                                                  ? serial::VelocityCommand{linear.x, linear.y, command.angular_velocity}
@@ -136,21 +169,29 @@ int main()
         view.mode = "FOLLOW";
         view.command = display::Velocity{cv::Vec2d(sent.vx, sent.vy), sent.omega};
         view.loop_hz = loop_hz;
-        // 检到 MARK 就填目标四边形
-        const auto &detection = pipeline.last_detection();
-        if (detection.status_ == mark::detector::Status::DETECTED && !detection.detections_.empty())
-            view.target_quad = detection.detections_.front().corners_;
-        // 有轨迹就填跟踪态（MEASURED/COAST）和目标位置/速度
-        if (!out.tracking.tracks_.empty())
+        if (input.target == adapter::Target::Mark)
         {
-            const auto &track = out.tracking.tracks_.front();
-            view.track_state = track.state_ == mark::tracking::TrackState::Measured ? "MEASURED" : "COAST";
-            if (adapted.current.target_position)
-                view.target_position = cv::Vec2d(adapted.current.target_position->x, adapted.current.target_position->y);
-            if (adapted.current.target_velocity)
-                view.target_velocity = cv::Vec2d(adapted.current.target_velocity->x, adapted.current.target_velocity->y);
+            const auto &detection = pipeline.last_detection();
+            if (detection.status_ == mark::detector::Status::DETECTED && !detection.detections_.empty())
+                view.target_quad = detection.detections_.front().corners_;
+            if (track)
+                view.track_state = track->state_ == mark::tracking::TrackState::Measured ? "MEASURED" : "COAST";
         }
-        // 收到过反馈才填实测速度 actual
+        else if (tag_pose)
+        {
+            // 用本次位姿对应的检测画框。仅保留 TAG 位置时没有框。
+            const auto &tag_corners = pipeline.last_tag_detection()[tag_pose->detection_index_].corners_;
+            std::array<cv::Point2f, 4> quad;
+            for (std::size_t i = 0; i < quad.size(); ++i)
+                quad[i] = cv::Point2f(tag_corners[i]);
+            view.target_quad = quad;
+        }
+        // 目标位置/速度跟当前目标走（MARK 或 TAG），不依赖跟踪器。
+        if (adapted.current.target_position)
+            view.target_position = cv::Vec2d(adapted.current.target_position->x, adapted.current.target_position->y);
+        if (adapted.current.target_velocity)
+            view.target_velocity = cv::Vec2d(adapted.current.target_velocity->x, adapted.current.target_velocity->y);
+        // 本帧收到反馈才填实测速度 actual
         if (has_feedback)
             view.actual = display::Velocity{cv::Vec2d(feedback.vx, feedback.vy), feedback.omega};
         // 推屏

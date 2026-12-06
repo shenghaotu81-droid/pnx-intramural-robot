@@ -40,11 +40,13 @@ namespace mark
         PipelineOutput process(const cv::Mat &work_gray, const cv::Mat &original_gray,
                                const pose::CaptureStamp &stamp);
 
-        // 两个引用都借自本实例。配置中的 Mat 及其共享数据只供读取。
+        // 配置借自本实例，其中的 Mat 及其共享数据只供读取。
         const pose::PoseConfig &pose_config() const { return pose_config_; }
 
-        // process 正常返回后读取本帧结果。下一次调用覆盖缓存，跨帧保留请复制。
+        // 两个检测接口都借用本帧缓存。process 正常返回后读取，跨帧保留请复制。
         const detector::FrameResult &last_detection() const { return last_detection_; }
+        // APRILTAG 位姿观测的 detection_index_ 对应此处的原图角点检测。未启用时为空。
+        const std::vector<pose::TagObservation> &last_tag_detection() const { return last_tags_; }
 
       private:
         detector::Detector detector_;
@@ -53,6 +55,7 @@ namespace mark
         std::unique_ptr<pose::TagDetector> tag_detector_;
         tracking::TargetTracker tracker_;
         detector::FrameResult last_detection_;
+        std::vector<pose::TagObservation> last_tags_;
     };
 
 } // namespace mark

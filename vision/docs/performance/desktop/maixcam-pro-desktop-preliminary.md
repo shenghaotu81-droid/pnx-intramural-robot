@@ -8,18 +8,18 @@
 - **同时定位常驻开销。** 现场有 MARK 约 3 Hz、未检出时最高约 10 Hz，对应约 333 ms 和 100 ms 一轮。目标 20 Hz 以上，每轮平均要压到 50 ms 以内。即使省掉命中后多出来的全部处理，未检出时的现场速度也还有一倍差距。首轮板测应单独量相机阻塞读取、工作图缩放与分割、串口轮询、绘制和 SDK 推屏。
 - **优先保留 1440×1080 原图和现有标定。** 直接缩小工作图在桌面能省 CPU，但有实际漏检和位姿偏移。板端如果证实像素搬运昂贵，先试 RGB888 采集到 RGB888 推屏，或试原生灰度取帧。PnP、卡尔曼和控制律留在原位。桌面结果给出了优化顺序，MaixCAM-Pro 上各阶段的毫秒数、最终能否到 20 Hz 以上仍需实测。
 
-现场帧率来自首版视觉 App 的屏幕观察。本次基于分支 `fix/vision-performance` 的 `9d052bf` 和 MaixCDK `83f8b8d456813932526601a40757bdafe452e718`，用固定部署仓库中当前打包的参数复现桌面算法路径。MaixCAM-Pro 的 Linux 主核为 1 GHz RISC-V C906，内存 256 MB，屏幕为 640×480。桌面 CPU 耗时与板端墙钟耗时的口径不同。 [首版主循环](../../../app/tools/app-test/main.cpp#L47) · [Sipeed 硬件规格](https://wiki.sipeed.com/hardware/en/maixcam/maixcam_pro.html#51-maixcam-pro-hardware-specifications)
+现场帧率来自首版视觉 App 的屏幕观察。本次基于分支 `fix/vision-performance` 的 `9d052bf` 和 MaixCDK `83f8b8d456813932526601a40757bdafe452e718`，用固定部署仓库中当前打包的参数复现桌面算法路径。MaixCAM-Pro 的 Linux 主核为 1 GHz RISC-V C906，内存 256 MB，屏幕为 640×480。桌面 CPU 耗时与板端墙钟耗时的口径不同。 [首版主循环](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/9d052bf/vision/app/tools/app-test/main.cpp#L47) · [Sipeed 硬件规格](https://wiki.sipeed.com/hardware/en/maixcam/maixcam_pro.html#51-maixcam-pro-hardware-specifications)
 
 ## 1. 现有路径为何会随 MARK 入画变慢
 
-主循环依次读帧、跑管线、轮询串口、算并发速度、绘制和推屏。`loop_hz` 在两次读帧成功返回之间取间隔，对其倒数做指数平滑并取整显示。它包含上一帧的计算、串口和推屏，加上下一帧的读取时间。观察到的 3 Hz 因此可以暴露整轮变慢，仍需拆开计时来定位具体调用。各场景的光照、曝光和背景也可能不同，约 233 ms 的表面差值只能作为配对测试的线索。 [循环计时](../../../app/tools/app-test/main.cpp#L64) · [屏显取整](../../../display/src/render.cpp#L89)
+主循环依次读帧、跑管线、轮询串口、算并发速度、绘制和推屏。`loop_hz` 在两次读帧成功返回之间取间隔，对其倒数做指数平滑并取整显示。它包含上一帧的计算、串口和推屏，加上下一帧的读取时间。观察到的 3 Hz 因此可以暴露整轮变慢，仍需拆开计时来定位具体调用。各场景的光照、曝光和背景也可能不同，约 233 ms 的表面差值只能作为配对测试的线索。 [循环计时](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/9d052bf/vision/app/tools/app-test/main.cpp#L64) · [屏显取整](../../../display/src/render.cpp#L89)
 
 | 阶段 | 源码与开销 |
 | --- | --- |
 | 工作图粗检，每帧执行 | 本地首版包是 1440×1080 BGR888 输入、832×624 工作图，先将三通道缩小，再转灰度、阈值 232、找外轮廓，然后以三 L 加一短 M 匹配。分组循环最坏为二次复杂度，亮斑很多时应记录工作图连通片数。 [缩放](../../../pipeline/src/detection/preprocess/preprocess.cpp#L7) · [工作图分割](../../../pipeline/src/detection/geometry/geometry_observation.cpp#L7) · [现行分组](../../../pipeline/src/detection/geometry/match_quad.cpp#L217) |
 | 原图精修，有粗匹配才执行 | `OriginalContourIndex` 初次被查询时才将整张原图转灰度，以阈值 175 二值化，再用 `RETR_EXTERNAL + CHAIN_APPROX_NONE` 保存完整边界。一次分割由整帧共享，但每个粗角仍以 `pointPolygonTest(..., true)` 查所有合格轮廓，再在选中角片的两条边上拟合直线。开销随原图像素数、阈值后的总轮廓长度及粗角个数增加。 [原图分割和最近轮廓](../../../pipeline/src/detection/corners/corner_observation.cpp#L12) · [直线拟合](../../../pipeline/src/detection/corners/corner_edge_fit.cpp#L35) · [OpenCV 轮廓距离实现](https://github.com/opencv/opencv/blob/4.9.0/modules/imgproc/src/geometry.cpp#L97) |
 | 位姿、跟踪和控制 | 无检出时 PnP 入口直接返回空观测。检出后每个候选用四点 IPPE 并复核候选位姿，跟踪随帧推进。板端配置的 Tag 白名单为空，AprilTag 检测器未创建。 [管线调用](../../../pipeline/src/pipeline/pipeline.cpp#L18) · [PnP](../../../pipeline/src/pose/estimation/pose_estimator.cpp#L17) |
-| 相机、串口和显示，每帧执行 | 当前配置请求 30 fps、单缓冲。相机阻塞读帧。串口在视觉处理之后反复 `poll()`，再发送一次速度。显示用原图另做一次缩放至 640×480，画叠加、转换格式后同步调用 SDK 推屏。 [相机封装](../../../camera/src/camera.cpp#L72) · [串口调用](../../../app/tools/app-test/main.cpp#L75) · [显示调用](../../../display/src/display.cpp#L41) |
+| 相机、串口和显示，每帧执行 | 当前配置请求 30 fps、单缓冲。相机阻塞读帧。串口在视觉处理之后反复 `poll()`，再发送一次速度。显示用原图另做一次缩放至 640×480，画叠加、转换格式后同步调用 SDK 推屏。 [相机封装](../../../camera/src/camera.cpp#L72) · [串口调用](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/9d052bf/vision/app/tools/app-test/main.cpp#L75) · [显示调用](../../../display/src/display.cpp#L41) |
 
 ## 2. 桌面回放的证据和初步改法
 

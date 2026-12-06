@@ -16,7 +16,8 @@
 - **更新到 OpenCV 4.10 RVV 时**，更新部署仓后按下方原命令打包。编译时自动使用随仓提供的头文件和库，安装包带齐八个 `.so.410`，沿用板上的 `/root/config`。保留上一版 ZIP 以便回退。 [换库验证](performance/implementation/maixcam-pro-opencv-rvv-deployment.md) · [回退步骤](#4-回退)
 - **更新候选积分图排名时**，用含这项改动的视觉源码递增版本并重新打包，沿用当前的部署依赖和 YAML。 [排名实施](performance/implementation/maixcam-pro-layout-rank-integral.md)
 - **更新到航向有界重捕时**，可沿用板上的 `controller.yaml`，缺少 `yaw_filter.reacquire_spread_rad` 时使用默认的 `0.05`。需要调整一致性阈值时，在现有配置的 `yaw_filter` 下写入该字段并同步到板上。 [航向实施与验收](performance/implementation/controller-yaw-reacquisition.md)
-- **更新 FOLLOW 平移保护时**，重新打包并沿用板端配置。室内可先测稳定检出和无 MARK 的帧率，连接 C 板后再验遮挡、平移归零与重检恢复。 [板测步骤](performance/implementation/follow-translation-freshness.md#下一轮板测)
+- **更新 FOLLOW 平移保护时**，重新打包并沿用板端配置。室内可先测稳定检出和无 MARK 的帧率，连接 C 板后再用 MARK 单目标配置验遮挡、平移归零与重检恢复。 [板测步骤](performance/implementation/follow-translation-freshness.md#下一轮板测)
+- **启用 TAG 跟随时**，把已标定的板端 `pose.yaml` 补上 AprilTag ID 和实际尺寸，更新部署仓与板上的 `/root/config/pose.yaml`。用同时可见的 MARK 和 TAG 验证 MARK 优先，再分别遮挡两个目标，核对 MARK 超时后接管、TAG 超时后归零以及 MARK 重检当帧恢复。 [配置与切换规则](../app/tools/app-test/README.md)
 - **准备升级**，沿用 `app.yaml` 的 `id`，把 `version` 增到新版本，例如 `'0.1.1'`。需要让试验版和正式状态机版共存时，给它们不同的 App ID 和板端配置目录。
 
 ## 2. 打包并安装
@@ -50,7 +51,7 @@ ssh root@192.168.1.50 'app_store_cli install /root/pnx_vision_v0.1.1.zip'
 cp /maixapp/apps/pnx_vision/config/detector.yaml /root/config/
 ```
 
-按 `app.yaml` 中的显示名称从板上启动器打开视觉 App，复测这次改动。新增状态机流程时，测一次 Auto 进入、对应的状态转换和 Manual/Fault 退出。若加入投放，联调事件、动作 ACK 和超时重发。启动报错时查看入口定义的板端日志，复现后先保存再重启。 [运行日志定义](../app/tools/app-test/main.cpp#L27) · [串口协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md)
+按 `app.yaml` 中的显示名称从板上启动器打开视觉 App，复测这次改动。新增状态机流程时，测一次 Auto 进入、对应的状态转换和 Manual/Fault 退出。若加入投放，联调事件、动作 ACK 和超时重发。启动报错时查看入口定义的板端日志，复现后先保存再重启。 [运行日志定义](../app/tools/app-test/main.cpp#L29) · [串口协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md)
 
 ## 4. 回退
 

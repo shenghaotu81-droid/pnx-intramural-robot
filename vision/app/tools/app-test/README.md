@@ -1,30 +1,40 @@
-# 板端视觉 App 的 MARK 跟随入口
+# 板端视觉 App 的 MARK / TAG 跟随测试
 
-跟 MARK 测试程序：相机 → 管线 → 适配 → 控制 → 串口，全链路验证（含显示）。
+相机 → 管线 → 适配 → 控制 → 串口 → 显示。
 
 ## 作用
 
-当前入口只跟 MARK，供板上验证帧率、延迟、串口收发和跟随输出。正式 G3 可复用这些库的调用顺序，并接管 FOLLOW 的退出与恢复策略。
+`app-test` 固定以 `FOLLOW` 模式验证板上帧率、延迟、串口收发和跟随输出。正式 G3 待实现，可复用这些库的调用顺序，并接管目标选择和 FOLLOW 的退出与恢复策略。
 
 ## 链路
 
-相机每帧读 VPSS 双灰度，pipeline 处理后由 adapter 转车体系并组装 CurrentState/DesiredState。controller 算出速度，经应用层平移保护后用串口 0x0001 发给控制板。display 通过硬件缩放显示原生 NV21，并叠加屏幕像素坐标下的文字和框。
+相机每帧读同帧 VPSS 双灰度图。Pipeline 输出位姿和 G4 轨迹，应用按下面的优先级选目标。Adapter 转到车体系并组装 `CurrentState` / `DesiredState`，Controller 算出速度，经应用层平移保护后以 `0x0001` 发给控制板。Display 通过硬件缩放显示原生 NV21，并叠加文字和框。
 
-串口走通 4 条消息：0x0001 速度指令、0x0014 速度反馈、0x0011 模式、0x0003 ACK。投放相关的 0x0002、0x0012、0x0013 不在这里测，等做到投放那步再测。
+每帧先排空串口消息队列。`0x0011` 更新 Manual / Auto / Fault，串口库自动回 `0x0003` ACK。本帧收到 `0x0014` 时使用最新一条自车速度反馈，否则使用上帧实际发送的指令。`0x0002`、`0x0012`、`0x0013` 留到投放联调。连续读帧失败时跳过该轮，达到 30 次后退出。
+
+## 目标选择
+
+1. **优先跟 MARK。** 只要 G4 轨迹的最近一次位置量测距本帧不超过 500 ms，就用 G4 的位置和可选速度。短时丢检仍用 `COAST` 预测。航向取本帧可用的 MARK 位姿，期望位置取 `adapter.yaml` 的 `follow_target_position`。
+2. **MARK 未建轨或量测超过 500 ms 时，尝试跟 TAG。** 按管线输出顺序取第一个有米制位姿的 AprilTag，用它的位置和航向，期望位置取 `approach_target_position`。TAG 的平移走位置环，目标速度前馈为零。两种目标共用 `follow_target_heading`。
+3. **TAG 丢失时短暂保持位置。** 距上次选中 TAG 位姿不超过 500 ms 时，沿用其相机系位置。本帧缺少 TAG 位姿时按控制器的航向缺测逻辑处理。MARK 一旦重新获得 G4 位置量测，当帧恢复优先。
 
 ## 平移保护
 
-Auto 下，有轨迹且最近一次 G4 位置量测在 500 ms 内时，发送控制器的平移指令。超过 500 ms 或无轨迹时发送零平移，有新位置量测时恢复。角速度仍取控制器输出，Manual 和 Fault 发全零。屏幕的 `cmd` 显示实际发送值。500 ms 是测试入口的临时门槛，沿用原板端配置。 [实地回放与板测步骤](../../../docs/performance/implementation/follow-translation-freshness.md)
+Auto 下，有符合上述条件的 MARK 或 TAG 才发送控制器的平移指令，否则发零平移。角速度继续取控制器输出。启动默认 Manual，Manual 和 Fault 均发全零。两处 500 ms 都以相机帧的单调时戳计算，等于 500 ms 的帧仍可用。门槛写在测试入口中。帧完全中断时由控制板的串口收包超时规则清零。 [MARK 实地回放](../../../docs/performance/implementation/follow-translation-freshness.md) · [协议 v0.5](../../../../protocol/Serial-Communication-Protocol-v0.5.md#5-规则)
+
+## 屏显
+
+`FOLLOW` 是固定的适配模式。`cmd` 显示实际发送值，`act` 在本帧收到反馈时显示。MARK 路径显示检测框、G4 的 `MEASURED` / `COAST` 与可用的位置、速度。TAG 路径显示当前目标位置，只有本帧位姿有效时才画对应的 TAG 框。仅沿用上次位置时，框和跟踪态留空。显示库把原图坐标的框映射到屏幕。屏显 Hz 取相邻两次成功读帧间隔的倒数，做指数平滑后取整。
 
 ## 构建
 
-正式应用用 MaixCAM 工具链交叉编译。
+用 MaixCAM 工具链交叉编译。 [首装与构建](../../../docs/maixcam-app-first-build.md) · [版本更新](../../../docs/maixcam-app-update.md)
 
 ## 运行
 
-板上启动时从 `/root/config` 读取各库配置。
+板上启动时从 `/root/config` 读取各库配置，标准错误写入 `/root/app_test.log`。`tracking.yaml` 的 G4 `source` 使用 `MARK`，并配置跟踪 profile。启用 TAG 时，在 `pose.yaml` 的 `tag.allowed_ids` 加入实物 ID，并在 `tag.sizes` 为对应 ID 设置 `side_m`（米，按标记黑色边框的外边长填写）。默认白名单为空，运行 MARK 跟随。只有像素角点的 TAG 不参与跟随。 [位姿配置示例](../../../pipeline/config/pose.yaml)
 
 ## 文件
 
-- `main.cpp`：组装相机、视觉管线、控制、串口和显示。
-- `CMakeLists.txt`：构建此入口。板上安装名称由部署工程的 `app.yaml` 决定。
+- `main.cpp` 组装相机、视觉管线、控制、串口和显示，并选择跟随目标。
+- `CMakeLists.txt` 构建此入口。板上安装名称由部署工程的 `app.yaml` 决定。

@@ -172,7 +172,7 @@ maixcdk release -p maixcam --toolchain-id default
 maixtool deploy --pkg dist/pnx_vision_v0.1.0.zip
 ```
 
-当前入口读取 `/root/config`。装好后，首次在**板上的 SSH 终端**执行下列命令。如该目录已有板端参数，先保留已有标定，再按需复制。退出正在占用相机的应用，然后按 `app.yaml` 中的显示名称从启动器打开视觉 App。 [配置入口](../app/tools/app-test/main.cpp#L28)
+当前入口读取 `/root/config`。装好后，首次在**板上的 SSH 终端**执行下列命令。如该目录已有板端参数，先保留已有标定，再按需复制。退出正在占用相机的应用，然后按 `app.yaml` 中的显示名称从启动器打开视觉 App。 [配置入口](../app/tools/app-test/main.cpp#L30)
 
 ```bash
 mkdir -p /root/config
@@ -180,6 +180,7 @@ cp /maixapp/apps/pnx_vision/config/*.yaml /root/config/
 ```
 
 - **视觉冒烟。** C 板可先不接线，MaixCAM 的 `/dev/ttyS1` 仍需能打开。观察画面、MARK 四角、`MEASURED` 和目标位置。此时指令速度为零，实测速度留空。
+- **TAG 冒烟。** 启用 TAG 配置后，将带已知尺寸的白名单 TAG 放入画面。MARK 无轨迹或量测超过 500 ms 时，应显示所选 TAG 的位置与框。MARK 重检并更新 G4 后，应在同一帧恢复 MARK 跟随。 [TAG 配置与目标选择](../app/tools/app-test/README.md#运行)
 - **C 板联调。** UART1 的 A18 为 RX，A19 为 TX，交叉接收发并共地，默认 115200、8N1。首测先让轮子离地。C 板触发 Auto 后看 `0x0003` ACK、`0x0001` 指令与 `0x0014` 反馈，切回 Manual 或 Fault 后看零速。屏幕固定显示 `FOLLOW`，接管状态以串口为准。速度帧至少 20 Hz，控制侧超过 100 ms 未收包会清零。 [串口说明](../serial/README.md) · [协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md#5-规则)
 
-点屏幕启动也会把标准错误写入入口定义的日志文件，下次启动会覆盖。App 点开就退时，可在板上通过 SSH 运行应用目录里的同名可执行文件，例如 `/maixapp/apps/pnx_vision/pnx_vision`。需要结束进程时可用 `killall pnx_vision`，命令中的名称使用实际 App ID。 [运行日志定义](../app/tools/app-test/main.cpp#L27)
+点屏幕启动也会把标准错误写入入口定义的日志文件，下次启动会覆盖。App 点开就退时，可在板上通过 SSH 运行应用目录里的同名可执行文件，例如 `/maixapp/apps/pnx_vision/pnx_vision`。需要结束进程时可用 `killall pnx_vision`，命令中的名称使用实际 App ID。 [运行日志定义](../app/tools/app-test/main.cpp#L29)

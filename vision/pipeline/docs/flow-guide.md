@@ -113,7 +113,7 @@ P0、P2、P3 分别取模型左上、右下、左下 L 片的外侧边交点。P
 
 一个合法解时 S=0，两支平移相同时也可为零；它不是唯一性证明、完整 SE3 协方差或标定后验概率。候选和选支只在求解器内部。状态由 estimate 是否有值生成 `ESTIMATED / UNAVAILABLE`，故障可附 reason。
 
-退出 Tag 直接使用灰度原图，通过 AprilTag 后端独立解码，检查白名单、重复身份、图像/轮廓和 C 句柄；没有实际边长时仍可返回像素角，米制估计为空。Tag 出现不代表控制权或兑换完成。
+退出 Tag 直接使用灰度原图，通过 AprilTag 后端独立解码，检查白名单、重复身份、图像、轮廓和 C 句柄。没有实际边长时仍可返回像素角，米制估计为空。`Pipeline::last_tag_detection()` 保留本帧检测，`APRILTAG` 位姿观测的 `detection_index_` 指向对应的原图角点。测试入口据此画框，并按 FOLLOW 规则选择目标。Tag 出现本身不代表控制权或兑换完成。 [目标选择](../../app/tools/app-test/README.md#目标选择)
 
 ## 4. Tracking：R＋位置分歧与 CV 滤波
 

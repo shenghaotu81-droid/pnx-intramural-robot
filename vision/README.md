@@ -12,7 +12,7 @@
 - `camera/`：相机库。MaixCDK 相机 → 管线帧，无缓冲读。
 - `display/`：显示库。纯渲染器，把算好的东西画出来再上屏。
 - `serial/`：串口库。MaixCam 与控制板之间的串口通信（协议 v0.5）。
-- `app/`：应用层，状态机 + 串口，用 pipeline、adapter 和 controller 做决策并发速度指令。
+- `app/`：应用层，用 pipeline、adapter 和 controller 选目标并发速度指令。当前 `app-test` 验证 MARK 优先、TAG 接管的 FOLLOW 链路，正式 G3 待实现。 [应用入口](app/tools/app-test/README.md)
 
 ## G1–G5 是什么
 
@@ -27,7 +27,7 @@ G1–G5 是管线里五个环节的代号：
 ## pipeline 对外输出
 
 - 朝向由 G2 名义解的 `rvec` 给出。adapter 用安装外参把板面法线转到车体系，计算正对为 0、俯视逆时针为正的 yaw。[变换公式](adapter/README.md#做法)
-- 位置 / 速度 / P：卡尔曼滤波后的值。
+- G4 轨迹给出滤波后的位置、速度与 P，板端配置使用 MARK 量测。`app-test` 跟 TAG 时直接使用 G2 的米制位置。 [管线接口](pipeline/README.md#按帧调用库接口)
 
 ## 构建
 
