@@ -29,7 +29,16 @@ namespace mark
     PipelineOutput Pipeline::process(const cv::Mat &work_gray, const cv::Mat &original_gray,
                                      const pose::CaptureStamp &stamp)
     {
-        last_detection_ = detector_.process({work_gray, original_gray, stamp.frame_id_, stamp.received_us_});
+        if (mark_enabled_)
+        {
+            last_detection_ = detector_.process({work_gray, original_gray, stamp.frame_id_, stamp.received_us_});
+        }
+        else
+        {
+            // MARK 关：清空，不用旧数据喂跟踪器。跟踪器收到空观测会 coast。
+            last_detection_ = detector::FrameResult{};
+        }
+
         // 发布的四角用原图坐标，MARK 和 Tag 都按原图尺寸匹配标定。
         const auto size = original_gray.size();
 
@@ -39,7 +48,7 @@ namespace mark
         for (size_t i = 0; i < count; ++i)
             output.poses.push_back(solver_.estimate_mark(last_detection_, i, size, stamp));
 
-        if (tag_detector_)
+        if (tag_detector_ && tag_enabled_)
         {
             last_tags_ = tag_detector_->detect(original_gray, stamp);
             for (size_t i = 0; i < last_tags_.size(); ++i)
@@ -47,6 +56,11 @@ namespace mark
                 auto &observation = output.poses.emplace_back(pose::estimate_exit(last_tags_[i], size, solver_));
                 observation.detection_index_ = i;
             }
+        }
+        else
+        {
+            // TAG 关：清空，last_tag_detection() 返回空。
+            last_tags_.clear();
         }
 
         output.tracking = tracker_.step({stamp, output.poses});

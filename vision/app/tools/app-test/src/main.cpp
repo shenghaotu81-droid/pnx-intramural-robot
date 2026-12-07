@@ -22,6 +22,7 @@
 #include "serial/config_loader.hpp"
 #include "serial/serial.hpp"
 #include "vision/pipeline.hpp"
+#include "config_loader.hpp"
 
 int main()
 {
@@ -36,6 +37,11 @@ int main()
     controller::Controller ctrl(controller::load_controller_config(config_dir / "controller.yaml"));
     serial::Serial link(serial::load_serial_config(config_dir / "serial.yaml"));
     display::Display screen;
+
+    // 读取 app_test.yaml 配置，设置管线的 MARK / TAG 开关
+    app_test::App_testConfig app_test_config = app_test::load_app_test_config(config_dir / "app_test.yaml");
+    pipeline.set_mark_detection(app_test_config.mark_enabled_);
+    pipeline.set_tag_detection(app_test_config.tag_enabled_);
 
     // 循环外的状态
     serial::Mode mode = serial::Mode::Manual;         // 默认

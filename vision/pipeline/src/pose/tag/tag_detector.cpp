@@ -28,7 +28,7 @@ namespace mark::pose
                 throw std::runtime_error("TAG_ALLOCATION_FAILED");
 
             detector_->nthreads = 1;
-            detector_->quad_decimate = 1;
+            detector_->quad_decimate = 8; // 出于性能考虑
             detector_->quad_sigma = 0;
             // quad_decimate 为 1 时，refine_edges 不起作用。
             detector_->refine_edges = true;

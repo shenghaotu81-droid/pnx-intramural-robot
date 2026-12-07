@@ -40,6 +40,11 @@ namespace mark
         PipelineOutput process(const cv::Mat &work_gray, const cv::Mat &original_gray,
                                const pose::CaptureStamp &stamp);
 
+        // 检测开关：G3/app 按状态控制。默认全开。
+        // MARK 关时 pipeline 不跑检测器，跟踪器 coast；TAG 关时不跑 AprilTag。
+        void set_mark_detection(bool enabled) { mark_enabled_ = enabled; }
+        void set_tag_detection(bool enabled) { tag_enabled_ = enabled; }
+
         // 配置借自本实例，其中的 Mat 及其共享数据只供读取。
         const pose::PoseConfig &pose_config() const { return pose_config_; }
 
@@ -56,6 +61,8 @@ namespace mark
         tracking::TargetTracker tracker_;
         detector::FrameResult last_detection_;
         std::vector<pose::TagObservation> last_tags_;
+        bool mark_enabled_ = true;
+        bool tag_enabled_ = true;
     };
 
 } // namespace mark
