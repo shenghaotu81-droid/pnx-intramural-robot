@@ -68,6 +68,8 @@ P0、P2、P3 分别取模型左上、右下、左下 L 片的外侧边交点。P
 
 `run_offline` 打开视频，保留 `INPUT_OPEN_FAILED` 与 `INPUT_FPS_INVALID`：FPS 必须有限且为正，才能生成时间戳及跟踪 dt。录像名义时间为 `llround(frame_id × 1e6 / fps)`，写入 `CaptureStamp.received_us_`。runner 将 BGR 原图转灰度，同时先缩放 BGR 再转出工作灰度图，把两图和帧戳交给 `Pipeline::process`。Pipeline 用输入帧戳串联检测、MARK 位姿、可选 Tag 位姿与跟踪，缺检帧继续推进跟踪。runner 用同一输入帧戳写观测文件，从返回值写位姿、完整跟踪结果并汇总。它在下一帧前读取 `last_detection()` 的检测状态和角点，叠加投影使用 `pose_config()`。
 
+离线入口沿用管线默认开关。板端入口可在处理帧前分别设置 MARK 和 TAG 检测。跳过 MARK 检测时仍发布当前帧号、时间戳及一条空 MARK 位姿观测。跳过 TAG 检测时清空角点缓存，省略 APRILTAG 观测。跟踪器仍收到本帧时戳，并按配置来源更新或预测。 [按帧库接口](../README.md#按帧调用库接口)
+
 ## 2. Detection：从当前帧得到真实四角
 
 `src/detection/` 按步骤保留一级子目录：`preprocess/` → `geometry/` → `corners/` → `pipeline/`，各子目录内直接放实现与声明，不再嵌套。目录层级与 pose/tracking 一致，命名空间为 `mark::detector`。
@@ -113,7 +115,7 @@ P0、P2、P3 分别取模型左上、右下、左下 L 片的外侧边交点。P
 
 一个合法解时 S=0，两支平移相同时也可为零；它不是唯一性证明、完整 SE3 协方差或标定后验概率。候选和选支只在求解器内部。状态由 estimate 是否有值生成 `ESTIMATED / UNAVAILABLE`，故障可附 reason。
 
-退出 Tag 直接使用灰度原图，通过 AprilTag 后端独立解码，检查白名单、重复身份、图像、轮廓和 C 句柄。没有实际边长时仍可返回像素角，米制估计为空。`Pipeline::last_tag_detection()` 保留本帧检测，`APRILTAG` 位姿观测的 `detection_index_` 指向对应的原图角点。测试入口据此画框，并按 FOLLOW 规则选择目标。Tag 出现本身不代表控制权或兑换完成。 [目标选择](../../app/tools/app-test/README.md#目标选择)
+退出 Tag 直接使用灰度原图，通过 AprilTag 后端在 `quad_decimate=8` 的降采样图上提取四边形，再用原图精修边缘和解码。管线检查白名单、重复身份、图像、轮廓和 C 句柄。没有实际边长时仍可返回像素角，米制估计为空。`Pipeline::last_tag_detection()` 保留本帧检测，`APRILTAG` 位姿观测的 `detection_index_` 指向对应的原图角点。板端视觉 App 据此画框，并按 FOLLOW 规则选择目标。控制权和兑换完成由应用状态决定。 [应用配置](../../app/README.md#板端部署配置)
 
 ## 4. Tracking：R＋位置分歧与 CV 滤波
 

@@ -1,5 +1,5 @@
 %YAML:1.0
 ---
-# 控制检测开关
-mark_enabled_: true;
-tag_enabled_: true;
+# 控制检测开关：1 启用，0 关闭。
+mark_enabled: 1
+tag_enabled: 1

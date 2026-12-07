@@ -38,8 +38,8 @@ int main()
     serial::Serial link(serial::load_serial_config(config_dir / "serial.yaml"));
     display::Display screen;
 
-    // 读取 app_test.yaml 配置，设置管线的 MARK / TAG 开关
-    app_test::App_testConfig app_test_config = app_test::load_app_test_config(config_dir / "app_test.yaml");
+    // 读取 app-test.yaml 配置，设置管线的 MARK / TAG 开关
+    app_test::App_testConfig app_test_config = app_test::load_app_test_config(config_dir / "app-test.yaml");
     pipeline.set_mark_detection(app_test_config.mark_enabled_);
     pipeline.set_tag_detection(app_test_config.tag_enabled_);
 

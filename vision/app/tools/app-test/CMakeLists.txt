@@ -12,4 +12,5 @@ target_link_libraries(app_test PRIVATE
     controller
     serial
     display
+    opencv_core
 )

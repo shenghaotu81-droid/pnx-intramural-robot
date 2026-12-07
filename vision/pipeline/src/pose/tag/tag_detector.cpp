@@ -28,9 +28,9 @@ namespace mark::pose
                 throw std::runtime_error("TAG_ALLOCATION_FAILED");
 
             detector_->nthreads = 1;
-            detector_->quad_decimate = 8; // 出于性能考虑
+            detector_->quad_decimate = 8; // 在降采样图上提取四边形，解码仍用原图。
             detector_->quad_sigma = 0;
-            // quad_decimate 为 1 时，refine_edges 不起作用。
+            // 启用降采样时，沿原图的边缘精修四边形。
             detector_->refine_edges = true;
             detector_->decode_sharpening = 0.25;
 

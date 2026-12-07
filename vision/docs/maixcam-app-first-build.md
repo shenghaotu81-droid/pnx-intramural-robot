@@ -45,7 +45,7 @@ pip install -r "$MAIXCDK_PATH/requirements.txt"
 
 ### AprilTag 3.4.5
 
-首版用空的 `tag.allowed_ids` 只运行 MARK 检测。管线仍链接 AprilTag，使用同一 MaixCAM 工具链编译静态库即可。 `--compile-no-warning-as-error` 让这版 GCC 的上游分配大小提示保留为警告。 [管线构造](../pipeline/src/pipeline/pipeline.cpp#L18) · [AprilTag 构建选项](https://github.com/AprilRobotics/apriltag/blob/v3.4.5/CMakeLists.txt)
+默认配置开启 MARK 和 TAG 开关，`tag.allowed_ids` 为空时只运行 MARK 检测。管线仍链接 AprilTag，使用同一 MaixCAM 工具链编译静态库即可。 `--compile-no-warning-as-error` 让这版 GCC 的上游分配大小提示保留为警告。 [管线构造](../pipeline/src/pipeline/pipeline.cpp#L18) · [AprilTag 构建选项](https://github.com/AprilRobotics/apriltag/blob/v3.4.5/CMakeLists.txt)
 
 ```bash
 toolchain="$MAIXCDK_PATH/dl/extracted/toolchains/maixcam"
@@ -95,32 +95,7 @@ endif()
 
 ### `main/CMakeLists.txt`
 
-```cmake
-set(vision_dir "$ENV{PNX_VISION_DIR}")
-set(deps_dir "${CMAKE_CURRENT_LIST_DIR}/../deps")
-
-list(APPEND ADD_SRCS "${vision_dir}/app/tools/app-test/main.cpp")
-foreach(module IN ITEMS camera controller adapter serial display)
-    file(GLOB sources CONFIGURE_DEPENDS "${vision_dir}/${module}/src/*.cpp")
-    list(APPEND ADD_SRCS ${sources})
-    list(APPEND ADD_INCLUDE "${vision_dir}/${module}/include")
-endforeach()
-foreach(module IN ITEMS config detection pose tracking pipeline)
-    file(GLOB_RECURSE sources CONFIGURE_DEPENDS
-        "${vision_dir}/pipeline/src/${module}/*.cpp")
-    list(APPEND ADD_SRCS ${sources})
-    list(APPEND ADD_PRIVATE_INCLUDE "${vision_dir}/pipeline/src/${module}")
-endforeach()
-list(APPEND ADD_INCLUDE
-    "${vision_dir}/pipeline/include"
-    "${deps_dir}/apriltag/include"
-)
-list(APPEND ADD_STATIC_LIB "${deps_dir}/apriltag/lib/libapriltag.a")
-list(APPEND ADD_REQUIREMENTS vision opencv FFmpeg sophgo-middleware pthread m)
-
-register_component()
-target_compile_features(main PRIVATE cxx_std_17)
-```
+直接使用部署仓的定义。主组件以 C++17 编译比赛仓库中的板端入口、检测配置加载器、视觉管线和五个外围模块，并链接 AprilTag 静态库和 MaixCDK 的 OpenCV 等组件。 [主组件构建文件](https://github.com/shenghaotu81-droid/pnx-maixcam-app/blob/main/main/CMakeLists.txt)
 
 ### `app.yaml`
 
@@ -130,7 +105,7 @@ name: PNX Vision
 name[zh]: PNX 视觉
 version: '0.1.0'
 author: PNX Intramural Robot
-desc: MARK detection, tracking, chassis commands and preview.
+desc: Test MARK and AprilTag following, chassis commands and preview.
 files:
   app.yaml: app.yaml
   config: config
@@ -148,7 +123,7 @@ dist/
 
 ## 4. 准备配置并打包
 
-首次从比赛仓库复制九份配置，再放入这台相机的标定和调试参数。 `pose.yaml` 引用同目录的 `calibration.yaml`，`tracking.yaml` 引用 `tracking_profile.yaml`。当前相机用 1440×1080 原图与 832×624 工作图，VPSS 双路 NV21，默认单缓冲。 [相机配置](../camera/config/camera.yaml) · [标定说明](resolution-change-impact.md#比赛标定的适用条件)
+首次从比赛仓库复制十份配置，再放入这台相机的标定和调试参数。 `pose.yaml` 引用同目录的 `calibration.yaml`，`tracking.yaml` 引用 `tracking_profile.yaml`。下列命令复制九份模块配置，再按应用配置说明复制控制 MARK 和 TAG 开关的第十份。当前相机用 1440×1080 原图与 832×624 工作图，VPSS 双路 NV21，默认单缓冲。 [应用配置](../app/README.md#板端部署配置) · [相机配置](../camera/config/camera.yaml) · [标定说明](resolution-change-impact.md#比赛标定的适用条件)
 
 ```bash
 mkdir -p config
@@ -158,7 +133,7 @@ done
 cp "$PNX_VISION_DIR"/pipeline/config/{detector,pose,calibration,tracking,tracking_profile}.yaml config/
 ```
 
-配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，包内有 RISC-V musl 程序、九份配置、八个 OpenCV 共享库和许可证。
+配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，包内有 RISC-V musl 程序、十份配置、八个 OpenCV 共享库和许可证。
 
 ```bash
 maixcdk release -p maixcam --toolchain-id default
@@ -172,7 +147,7 @@ maixcdk release -p maixcam --toolchain-id default
 maixtool deploy --pkg dist/pnx_vision_v0.1.0.zip
 ```
 
-当前入口读取 `/root/config`。装好后，首次在**板上的 SSH 终端**执行下列命令。如该目录已有板端参数，先保留已有标定，再按需复制。退出正在占用相机的应用，然后按 `app.yaml` 中的显示名称从启动器打开视觉 App。 [配置入口](../app/tools/app-test/main.cpp#L30)
+板端视觉 App 读取 `/root/config`。装好后，首次在**板上的 SSH 终端**执行下列命令，确认应用检测配置已同步。如该目录已有板端参数，先保留已有标定，再按需复制。退出正在占用相机的应用，然后按 `app.yaml` 中的显示名称从启动器打开视觉 App。 [应用配置](../app/README.md#板端部署配置)
 
 ```bash
 mkdir -p /root/config
@@ -180,7 +155,7 @@ cp /maixapp/apps/pnx_vision/config/*.yaml /root/config/
 ```
 
 - **视觉冒烟。** C 板可先不接线，MaixCAM 的 `/dev/ttyS1` 仍需能打开。观察画面、MARK 四角、`MEASURED` 和目标位置。此时指令速度为零，实测速度留空。
-- **TAG 冒烟。** 启用 TAG 配置后，将带已知尺寸的白名单 TAG 放入画面。MARK 无轨迹或量测超过 500 ms 时，应显示所选 TAG 的位置与框。MARK 重检并更新 G4 后，应在同一帧恢复 MARK 跟随。 [TAG 配置与目标选择](../app/tools/app-test/README.md#运行)
+- **TAG 冒烟。** 两路开关均设为 `1`，将带已知尺寸的白名单 TAG 放入画面。MARK 无轨迹或量测超过 500 ms 时，应显示所选 TAG 的位置与框。MARK 重检并更新 G4 后，应在同一帧恢复 MARK 跟随。将任一路设为 `0` 并重启可单独检查另一路。 [应用配置](../app/README.md#板端部署配置)
 - **C 板联调。** UART1 的 A18 为 RX，A19 为 TX，交叉接收发并共地，默认 115200、8N1。首测先让轮子离地。C 板触发 Auto 后看 `0x0003` ACK、`0x0001` 指令与 `0x0014` 反馈，切回 Manual 或 Fault 后看零速。屏幕固定显示 `FOLLOW`，接管状态以串口为准。速度帧至少 20 Hz，控制侧超过 100 ms 未收包会清零。 [串口说明](../serial/README.md) · [协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md#5-规则)
 
-点屏幕启动也会把标准错误写入入口定义的日志文件，下次启动会覆盖。App 点开就退时，可在板上通过 SSH 运行应用目录里的同名可执行文件，例如 `/maixapp/apps/pnx_vision/pnx_vision`。需要结束进程时可用 `killall pnx_vision`，命令中的名称使用实际 App ID。 [运行日志定义](../app/tools/app-test/main.cpp#L29)
+点屏幕启动也会把标准错误写入应用日志，下次启动会覆盖。App 点开就退时，可在板上通过 SSH 运行应用目录里的同名可执行文件，例如 `/maixapp/apps/pnx_vision/pnx_vision`。需要结束进程时可用 `killall pnx_vision`，命令中的名称使用实际 App ID。 [配置与日志](../app/README.md#板端部署配置)

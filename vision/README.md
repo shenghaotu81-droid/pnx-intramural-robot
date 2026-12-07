@@ -12,13 +12,13 @@
 - `camera/`：相机库。MaixCDK 相机 → 管线帧，无缓冲读。
 - `display/`：显示库。纯渲染器，把算好的东西画出来再上屏。
 - `serial/`：串口库。MaixCam 与控制板之间的串口通信（协议 v0.5）。
-- `app/`：应用层，用 pipeline、adapter 和 controller 选目标并发速度指令。当前 `app-test` 验证 MARK 优先、TAG 接管的 FOLLOW 链路，正式 G3 待实现。 [应用入口](app/tools/app-test/README.md)
+- `app/`：应用层，用 pipeline、adapter 和 controller 选目标并发速度指令。板端视觉 App 支持分别启用 MARK 和 TAG 检测。两路可用时，FOLLOW 优先跟随 MARK，MARK 超时后由 TAG 接管。正式 G3 待实现。 [应用说明](app/README.md)
 
 ## G1–G5 是什么
 
 G1–G5 是管线里五个环节的代号：
 
-- **G1 检测**：从图像里找出 MARK/TAG 的四个角点。链路：二值化 → 轮廓 → 多边形近似 → 角点拟合 → 排序 → 几何验证 → 发布。
+- **G1 检测**：从图像里找出 MARK 和 TAG 的四个角点。MARK 走二值化、轮廓、多边形近似、角点拟合、排序和几何验证，TAG 由 AprilTag 后端检测并解码。
 - **G2 位姿**：用 PnP（IPPE）从角点算目标在相机系下的位姿。IPPE 给出两个解，取 RMSE 最小的当名义值，另一个解与名义值的差距记成 S，加进不确定度。输出的 `rvec` 来自名义解。
 - **G3 状态机**：决策层，在 `app/` 里。决定现在该干什么（跟 MARK、找 TAG、对准、后退、退出），发动作指令，等 RFID、卡 1 分钟时限。自己不算速度，调 G5 算。
 - **G4 跟踪**：卡尔曼滤波，在 `pipeline/` 里。对 G2 的位置做滤波，给出滤波后的位置、表观速度和协方差 P；检测丢帧时靠预测续着。只管位置和速度，不管朝向。
@@ -27,7 +27,7 @@ G1–G5 是管线里五个环节的代号：
 ## pipeline 对外输出
 
 - 朝向由 G2 名义解的 `rvec` 给出。adapter 用安装外参把板面法线转到车体系，计算正对为 0、俯视逆时针为正的 yaw。[变换公式](adapter/README.md#做法)
-- G4 轨迹给出滤波后的位置、速度与 P，板端配置使用 MARK 量测。`app-test` 跟 TAG 时直接使用 G2 的米制位置。 [管线接口](pipeline/README.md#按帧调用库接口)
+- G4 轨迹给出滤波后的位置、速度与 P，板端配置使用 MARK 量测。板端视觉 App 跟 TAG 时直接使用 G2 的米制位置。 [管线接口](pipeline/README.md#按帧调用库接口)
 
 ## 构建
 

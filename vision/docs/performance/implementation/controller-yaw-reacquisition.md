@@ -8,7 +8,7 @@
 
 `controller.yaml` 仅新增 `yaw_filter.reacquire_spread_rad: 0.05`，单位为 rad。旧配置缺少该键时使用同一默认值，保留板上已有增益与门控配置。三帧确认和步长公式固定在算法内。 [配置模板](../../../controller/config/controller.yaml) · [应用更新说明](../../maixcam-app-update.md)
 
-应用把相机读帧的单调微秒时戳传给 `Controller::update`，与同帧传给 Pipeline 的时戳一致。`YawFilter` 在采用量测时保存该时刻，包括初始化、门内 EMA 和有界重捕。拒收或缺测保留旧时刻，`reset()` 清空。`Controller::last_accepted_yaw_us()` 返回可选时刻，原调用仍可省略时戳，未初始化或最近一次采用的量测未带时戳时返回空值。以后 G3 可用同一时钟计算航向年龄。 [控制器接口](../../../controller/include/controller/controller.hpp) · [应用入口](../../../app/tools/app-test/main.cpp)
+应用把相机读帧的单调微秒时戳传给 `Controller::update`，与同帧传给 Pipeline 的时戳一致。`YawFilter` 在采用量测时保存该时刻，包括初始化、门内 EMA 和有界重捕。拒收或缺测保留旧时刻，`reset()` 清空。`Controller::last_accepted_yaw_us()` 返回可选时刻，原调用仍可省略时戳，未初始化或最近一次采用的量测未带时戳时返回空值。以后 G3 可用同一时钟计算航向年龄。 [控制器接口](../../../controller/include/controller/controller.hpp) · [应用入口](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/363acff/vision/app/tools/app-test/main.cpp#L116)
 
 ## 验证结果
 

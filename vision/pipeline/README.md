@@ -49,6 +49,8 @@ for (uint64_t id = 0; capture.read(image); ++id)
 
 两张输入均为同帧、同视野的 CV_8UC1 灰度 Mat。工作图用于粗检，原图尺寸保留用于精修、标定和可选 AprilTag，帧戳的时间单位为微秒。离线调用方保留解码的 BGR 原帧作叠加和导出，并按上例准备灰度图。板上视觉 App 直接使用相机 VPSS 两个 NV21 输出的 Y 平面，使用捕获时刻调用同一接口。每帧先返回 MARK 观测（缺检也有一条空观测），再追加检测到的 APRILTAG。跟踪器按配置筛选观测来源，当前 `tracking.yaml` 选择 MARK。
 
+`set_mark_detection()` 和 `set_tag_detection()` 分别控制对应检测，从下一次 `process()` 起生效。两路开关默认开启，TAG 还要求 `pose.yaml` 中的 `tag.allowed_ids` 非空。关闭 MARK 后，检测缓存为带本帧帧号和时间戳的 `NOT_DETECTED`，并发布一条空 MARK 位姿观测。关闭 TAG 后，角点缓存为空，本帧无 APRILTAG 位姿观测。跟踪仍逐帧推进，当前来源缺少有效位置量测时，已建轨按原规则预测和超时。
+
 `process()` 正常返回后，离线渲染和汇总可从 `last_detection()` 读取本帧 MARK 检测。板端 App 可从 `last_tag_detection()` 读取本帧 AprilTag 检测，含 ID、帧戳与原图角点。由实际检测生成的位姿观测，其 `detection_index_` 是该检测在同源列表中的下标。TAG 未配置尺寸时仍可有检测和角点，位姿估计为空。未启用 TAG 或本帧未检出时，TAG 列表为空。
 
 两个检测接口都借用本帧缓存，下次调用会覆盖内容，跨帧保存请复制。`pose_config()` 借用构造时加载的只读配置，复制其中的 `cv::Mat` 头仍共享矩阵数据，请保持只读。引用随 Pipeline 销毁而失效，读取与处理帧应串行。

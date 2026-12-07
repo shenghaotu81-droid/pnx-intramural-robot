@@ -58,13 +58,31 @@ namespace
         check(next.tracking.association_nis_.has_value() && next.tracking.tracks_.size() == 1 &&
               next.tracking.tracks_[0].velocity_mps_.has_value(), "second measurement lost");
 
+        pipeline.set_mark_detection(false);
+        auto disabled = process(pipeline, mark_image, 12);
+        const auto &raw = pipeline.last_detection();
+        check(raw.status_ == mark::detector::Status::NOT_DETECTED && raw.detections_.empty() &&
+              disabled.poses.size() == 1 && disabled.poses[0].source_ == "MARK" &&
+              !disabled.poses[0].estimate_, "disabled MARK produced a detection");
+        check(disabled.tracking.tracks_.size() == 1 &&
+              disabled.tracking.tracks_[0].state_ == mark::tracking::TrackState::Coasting &&
+              disabled.tracking.tracks_[0].last_measurement_stamp_.frame_id_ == 11,
+              "disabled MARK refreshed the track");
+
+        pipeline.set_mark_detection(true);
+        auto resumed = process(pipeline, mark_image, 13);
+        check(resumed.poses.size() == 1 && resumed.poses[0].estimate_ &&
+              resumed.tracking.tracks_.size() == 1 &&
+              resumed.tracking.tracks_[0].last_measurement_stamp_.frame_id_ == 13,
+              "re-enabled MARK did not refresh the track");
+
         cv::Mat blank = cv::Mat::zeros(mark_image.size(), mark_image.type());
-        auto coast = process(pipeline, blank, 12);
+        auto coast = process(pipeline, blank, 14);
         check(pipeline.last_detection().detections_.empty() && coast.poses.size() == 1 &&
               coast.poses[0].source_ == "MARK" && !coast.poses[0].estimate_, "empty MARK missing");
         check(coast.tracking.tracks_.size() == 1 &&
               coast.tracking.tracks_[0].state_ == mark::tracking::TrackState::Coasting &&
-              coast.tracking.tracks_[0].last_measurement_stamp_.frame_id_ == 11, "coast missing");
+              coast.tracking.tracks_[0].last_measurement_stamp_.frame_id_ == 13, "coast missing");
     }
 
     void tag_no_profile(mark::Pipeline &pipeline, const cv::Mat &mark_image)
@@ -73,7 +91,8 @@ namespace
         check(mark.poses.size() == 1 && mark.poses[0].estimate_ &&
               mark.tracking.tracks_.empty(), "empty profile should keep MARK pose only");
 
-        auto out = process(pipeline, tag_image(mark_image.size()), 21);
+        const auto tags = tag_image(mark_image.size());
+        auto out = process(pipeline, tags, 21);
         check(out.poses.size() == 3 && out.poses[0].source_ == "MARK" &&
               !out.poses[0].estimate_, "expected empty MARK before tag");
         const auto &detections = pipeline.last_tag_detection();
@@ -91,7 +110,21 @@ namespace
         }
         check(out.tracking.tracks_.empty(), "empty profile produced track");
 
-        process(pipeline, cv::Mat::zeros(mark_image.size(), mark_image.type()), 22);
+        pipeline.set_tag_detection(false);
+        auto disabled = process(pipeline, tags, 22);
+        check(disabled.poses.size() == 1 && disabled.poses[0].source_ == "MARK" &&
+              pipeline.last_tag_detection().empty(), "disabled TAG produced a detection");
+        auto mark_only = process(pipeline, mark_image, 23);
+        check(mark_only.poses.size() == 1 && mark_only.poses[0].estimate_, "disabled TAG blocked MARK");
+
+        pipeline.set_tag_detection(true);
+        pipeline.set_mark_detection(false);
+        auto tag_only = process(pipeline, tags, 24);
+        check(tag_only.poses.size() == 3 && tag_only.poses[0].source_ == "MARK" &&
+              !tag_only.poses[0].estimate_ && pipeline.last_tag_detection().size() == 2,
+              "re-enabled TAG did not detect with MARK disabled");
+
+        process(pipeline, cv::Mat::zeros(mark_image.size(), mark_image.type()), 25);
         check(pipeline.last_tag_detection().empty(), "tag detection survived a miss");
     }
 }

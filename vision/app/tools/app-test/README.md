@@ -32,9 +32,33 @@ Auto 下，有符合上述条件的 MARK 或 TAG 才发送控制器的平移指�
 
 ## 运行
 
-板上启动时从 `/root/config` 读取各库配置，标准错误写入 `/root/app_test.log`。`tracking.yaml` 的 G4 `source` 使用 `MARK`，并配置跟踪 profile。启用 TAG 时，在 `pose.yaml` 的 `tag.allowed_ids` 加入实物 ID，并在 `tag.sizes` 为对应 ID 设置 `side_m`（米，按标记黑色边框的外边长填写）。默认白名单为空，运行 MARK 跟随。只有像素角点的 TAG 不参与跟随。 [位姿配置示例](../../../pipeline/config/pose.yaml)
+板上启动时从 `/root/config` 读取各库配置及 `app-test.yaml`，标准错误写入 `/root/app_test.log`。`app-test.yaml` 必须存在，省略任一开关键时该路默认开启。应用启动时读取一次，修改后重启。 [开关配置示例](config/app-test.yaml)
+
+首次配置或从没有检测开关的版本升级时，在部署工程根目录复制检测配置。
+
+```bash
+mkdir -p config
+cp "$PNX_VISION_DIR/app/tools/app-test/config/app-test.yaml" config/
+```
+
+安装后，在板上的 SSH 终端同步该文件。`APP_ID` 使用部署工程 `app.yaml` 中的 `id`。旧环境已有配置时按需合并开关值。
+
+```bash
+cp "/maixapp/apps/$APP_ID/config/app-test.yaml" /root/config/
+```
+
+| `mark_enabled` | `tag_enabled` | 跟随目标 |
+| ---: | ---: | --- |
+| `1` | `1` | MARK 优先，超时后由可用的 TAG 接管 |
+| `1` | `0` | 仅 MARK |
+| `0` | `1` | 仅 TAG |
+| `0` | `0` | 无跟随目标，Auto 下平移为零 |
+
+MARK 跟随要求 `tracking.yaml` 的 G4 `source` 使用 `MARK`，并配置跟踪 profile。TAG 跟随要求在 `pose.yaml` 的 `tag.allowed_ids` 加入实物 ID，并在 `tag.sizes` 为对应 ID 设置 `side_m`（米，按标记黑色边框的外边长填写）。默认白名单为空，默认开关配置下只运行 MARK 跟随。只有像素角点的 TAG 不参与跟随。 [位姿配置示例](../../../pipeline/config/pose.yaml)
 
 ## 文件
 
-- `main.cpp` 组装相机、视觉管线、控制、串口和显示，并选择跟随目标。
-- `CMakeLists.txt` 构建此入口。板上安装名称由部署工程的 `app.yaml` 决定。
+- `src/main.cpp` 组装相机、视觉管线、控制、串口和显示，并选择跟随目标。
+- `include/config.hpp` 和 `include/config_loader.hpp` 声明开关配置及加载接口。`src/config_loader.cpp` 用 OpenCV `FileStorage` 读取 `config/app-test.yaml` 的键，板上从 `/root/config` 加载同名文件。
+- `CMakeLists.txt` 构建此入口及配置加载器。板上安装名称由部署工程的 `app.yaml` 决定。
+- [检测开关修订和验证报告](docs/detection-switches-report.md)

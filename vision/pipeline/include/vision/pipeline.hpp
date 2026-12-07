@@ -40,8 +40,9 @@ namespace mark
         PipelineOutput process(const cv::Mat &work_gray, const cv::Mat &original_gray,
                                const pose::CaptureStamp &stamp);
 
-        // 检测开关：G3/app 按状态控制。默认全开。
-        // MARK 关时 pipeline 不跑检测器，跟踪器 coast；TAG 关时不跑 AprilTag。
+        // 两个开关默认开启，从下一次 process 生效；TAG 还需要配置白名单。
+        // 关闭 MARK 时发布带本帧帧戳的空 MARK 观测，关闭 TAG 时不发布 APRILTAG 观测。
+        // 跟踪器仍按配置的来源逐帧推进。
         void set_mark_detection(bool enabled) { mark_enabled_ = enabled; }
         void set_tag_detection(bool enabled) { tag_enabled_ = enabled; }
 

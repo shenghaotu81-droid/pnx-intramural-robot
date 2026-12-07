@@ -35,8 +35,8 @@ namespace mark
         }
         else
         {
-            // MARK 关：清空，不用旧数据喂跟踪器。跟踪器收到空观测会 coast。
-            last_detection_ = detector::FrameResult{};
+            // 跳过 MARK 检测，发布带本帧帧戳的空结果。
+            last_detection_ = {stamp.frame_id_, stamp.received_us_, detector::Status::NOT_DETECTED, {}, {}};
         }
 
         // 发布的四角用原图坐标，MARK 和 Tag 都按原图尺寸匹配标定。
@@ -59,7 +59,7 @@ namespace mark
         }
         else
         {
-            // TAG 关：清空，last_tag_detection() 返回空。
+            // 跳过 TAG 检测，清空上一帧的角点缓存。
             last_tags_.clear();
         }
 
