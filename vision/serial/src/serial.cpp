@@ -236,7 +236,7 @@ namespace serial
 
             // 统一交付口每次 poll() 最多返回一条消息，便于 G3 逐条处理。反馈和主循环都约 30 Hz 时，
             // 每轮只取一条恰好跟上反馈，突发事件可能让后面的 ACK 多等一轮（约 33 ms）或更久。
-            // app-test 每轮轮询至空再调 update()。G3 联调时仍需核对轮询频率和 ACK 处理延迟。
+            // 当前应用每轮轮询至空再调 update()。G3 联调时仍需核对轮询频率和 ACK 处理延迟。
             if (!impl_->message_queue_.empty())
             {
                 Message out = std::move(impl_->message_queue_.front());
