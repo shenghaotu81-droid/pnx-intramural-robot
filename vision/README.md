@@ -8,6 +8,7 @@
 - 历轮板测、实现对照和实地 FOLLOW 数据见[性能报告与数据索引](docs/performance/README.md)。
 - `pipeline/`：视觉管线库，密封。检测 → 位姿 → 跟踪，内部不动。
 - `controller/`：通用控制器库。根据当前状态和期望状态算速度，可读取平滑 yaw 和最后采用的量测时刻。[控制器接口](controller/README.md#航向量测时刻)
+- `localization/`：定位状态库。用量测锚定相对参照的朝向角和有符号垂直距离，量测间按车体系速度推算。[定位接口](localization/README.md#接口)
 - `adapter/`：适配层库。把 pipeline 的相机系输出转成车体系，按 mode 拼出 G5 要的 CurrentState/DesiredState，只做几何 + 语义，不做判断。
 - `camera/`：相机库。MaixCDK 相机 → 管线帧，无缓冲读。
 - `display/`：显示库。纯渲染器，把算好的东西画出来再上屏。
@@ -31,6 +32,6 @@ G1–G5 是管线里五个环节的代号：
 
 ## 构建
 
-`vision/CMakeLists.txt` 可一起构建 pipeline、controller 和 adapter。运行三个模块的测试时，分别从各模块目录独立构建并执行 CTest。例如 pipeline 使用 `cmake -S vision/pipeline -B build/pipeline-test && cmake --build build/pipeline-test && ctest --test-dir build/pipeline-test --output-on-failure`。
+`vision/CMakeLists.txt` 已接入 pipeline、controller、adapter、localization 及板端相关模块。运行主机测试时，按各模块说明独立构建并执行 CTest。例如 pipeline 使用 `cmake -S vision/pipeline -B build/pipeline-test && cmake --build build/pipeline-test && ctest --test-dir build/pipeline-test --output-on-failure`。
 
 当前结果可视化呈现（来自 pipeline）：[outputs](pipeline/docs/homework-setup/outputs/marker/overlay.avi)
