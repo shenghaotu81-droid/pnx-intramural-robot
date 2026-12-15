@@ -40,7 +40,7 @@ yaw_filter:
 
 三帧确认固定在算法内，用于拒绝单帧和两帧异常。最大步长从 `alpha * gate_threshold` 得出。窗口重启取当前样本，门内 EMA 和缺测都清窗。这些行为由算法定义，配置沿用现有位置环和航向环增益。
 
-`Controller::update` 与 `YawFilter::update` 支持可选量测时戳，原来的调用形式仍可用。生产入口把本帧读图的单调微秒时戳传给控制器，Adapter 继续提供同一可选 yaw。初始化、门内 EMA 和有界重捕都会把本帧时戳记为最后采用时刻，拒收和缺测时保留旧值。`Controller::last_accepted_yaw_us()` 暴露该时刻供后续 G3 读取，复位或最近一次采用的量测缺少时戳时返回空值。 [控制器接口](../README.md#航向量测时刻) · [版本更新说明](../../docs/maixcam-app-update.md)
+`Controller::update` 与 `YawFilter::update` 支持可选量测时戳，原来的调用形式仍可用。生产入口把本帧读图的单调微秒时戳传给控制器，Adapter 继续提供同一可选 yaw。初始化、门内 EMA 和有界重捕都会把本帧时戳记为最后采用时刻，拒收和缺测时保留旧值。G3 可用 `Controller::smoothed_yaw()` 直接读取平滑值，用 `Controller::last_accepted_yaw_us()` 读取最后采用时刻。复位后平滑值为 0、时戳为空。采用无时戳量测时，平滑值照常更新，时戳为空。 [控制器接口](../README.md#航向量测时刻) · [版本更新说明](../../docs/maixcam-app-update.md)
 
 ## 回放与验收
 

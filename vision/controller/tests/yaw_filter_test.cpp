@@ -76,21 +76,25 @@ namespace
         desired.target_heading = 0.0;
         controller.update(current, desired, 100);
         check(!controller.last_accepted_yaw_us(), "startup without yaw has a timestamp");
+        check(controller.smoothed_yaw() == 0.0, "startup without yaw has a nonzero estimate");
 
         current.target_heading = 0.10;
         controller.update(current, desired, 101);
+        check(controller.smoothed_yaw() == 0.10, "first yaw was not exposed");
         current.target_heading = 0.45;
         controller.update(current, desired, 102);
         controller.update(current, desired, 103);
         current.target_heading.reset();
         controller.update(current, desired, 104);
         check(controller.last_accepted_yaw_us() == 101, "rejection or missing yaw refreshed timestamp");
+        check(controller.smoothed_yaw() == 0.10, "rejection or missing yaw changed estimate");
 
         current.target_heading = 0.45;
         controller.update(current, desired, 105);
         controller.update(current, desired, 106);
         check(controller.last_accepted_yaw_us() == 101, "missing yaw did not interrupt confirmation");
         const auto command = controller.update(current, desired, 107);
+        check(std::abs(controller.smoothed_yaw() - 0.185) < 1e-12, "expected bounded reacquisition step");
         check(controller.last_accepted_yaw_us() == 107 && std::abs(command.angular_velocity - 0.555) < 1e-12,
               "reacquired yaw did not update timestamp and command together");
 
@@ -104,14 +108,19 @@ namespace
         current.target_heading = 0.185;
         controller.update(current, desired, 111);
         check(controller.last_accepted_yaw_us() == 111, "accepted unchanged yaw did not refresh timestamp");
+        current.target_heading = 0.085;
+        desired.angular_velocity = 0.6;
         controller.update(current, desired);
         check(!controller.last_accepted_yaw_us(), "untimed update retained an unrelated timestamp");
+        check(std::abs(controller.smoothed_yaw() - 0.135) < 1e-12, "angular override hid untimed EMA estimate");
+        desired.angular_velocity.reset();
         controller.update(current, desired, 112);
         controller.reset();
         check(!controller.last_accepted_yaw_us(), "reset retained the timestamp");
+        check(controller.smoothed_yaw() == 0.0, "reset retained the yaw estimate");
         current.target_heading = -0.70;
         check(std::abs(controller.update(current, desired, 113).angular_velocity + 2.1) < 1e-12 &&
-                  controller.last_accepted_yaw_us() == 113,
+                  controller.last_accepted_yaw_us() == 113 && controller.smoothed_yaw() == -0.70,
               "first yaw after reset did not initialize");
     }
 }

@@ -12,6 +12,8 @@
 namespace serial
 {
 
+    // 同一实例的四个公开方法可跨线程调用，每次调用持有同一把锁，包括 UART 读写。
+    // 调用方须在构造完成后开始调用，析构前结束所有调用。
     class Serial
     {
       public:
@@ -28,13 +30,15 @@ namespace serial
         void send_velocity(const VelocityCommand &command);
 
         // 发 0x0002 动作指令，启动可靠发送（等 ACK，重发由 update() 驱动）。
+        // 只跟踪一个待确认动作，调用方须等上一个动作确认或失败后再发下一个。
         void send_action(Action action);
 
         // 轮询一条消息。串口无待收字节时直接处理缓存，无消息返回 std::nullopt。
         // 收到 0x0011 / 0x0013 时自动回 0x0003 ACK。
         std::optional<Message> poll();
 
-        // 每主循环调用一次，驱动 0x0002 的重发定时器（默认 50 ms 超时，最多重发 3 次，可配）。
+        // 建议每轮先用 poll() 处理已到的 ACK，再调用 update() 驱动 0x0002 重发。
+        // 默认 50 ms 超时，最多重发 3 次，可配。
         void update();
 
       private:

@@ -7,11 +7,11 @@
 - 板端照片、静态内参与动态 q 标定素材的采集和导出见[采集工具](tools/README.md)。
 - 历轮板测、实现对照和实地 FOLLOW 数据见[性能报告与数据索引](docs/performance/README.md)。
 - `pipeline/`：视觉管线库，密封。检测 → 位姿 → 跟踪，内部不动。
-- `controller/`：通用控制器库。给定期望状态算速度，与系和语义无关。
+- `controller/`：通用控制器库。根据当前状态和期望状态算速度，可读取平滑 yaw 和最后采用的量测时刻。[控制器接口](controller/README.md#航向量测时刻)
 - `adapter/`：适配层库。把 pipeline 的相机系输出转成车体系，按 mode 拼出 G5 要的 CurrentState/DesiredState，只做几何 + 语义，不做判断。
 - `camera/`：相机库。MaixCDK 相机 → 管线帧，无缓冲读。
 - `display/`：显示库。纯渲染器，把算好的东西画出来再上屏。
-- `serial/`：串口库。MaixCam 与控制板之间的串口通信（协议 v0.5）。
+- `serial/`：串口库。MaixCAM 与控制板之间的串口通信（协议 v0.5）。同一实例的收发、轮询和重发可跨线程调用。[串口调用约定](serial/README.md#行为)
 - `app/`：应用层，用 pipeline、adapter 和 controller 选目标并发速度指令。板端视觉 App 支持分别启用 MARK 和 TAG 检测。两路可用时，FOLLOW 优先跟随 MARK，MARK 超时后由 TAG 接管。正式 G3 待实现。 [应用说明](app/README.md)
 
 ## G1–G5 是什么

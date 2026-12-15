@@ -4,7 +4,7 @@
 
 ## 第一阶段改动与验证
 
-- **串口。** 先交付队列，再用 `available(0)` 查询待收字节。正数时以已到达字节数读取，最多 256 字节。零字节继续处理 Parser 的缓存，负值沿用读错误处理。拆包、连包、ACK、去重和重发仍走原逻辑。SDK 在有数据但实际短读时仍可能等待。 [串口入口](../../../serial/src/serial.cpp#L142) · [SDK 读取实现](https://github.com/sipeed/MaixCDK/blob/83f8b8d456813932526601a40757bdafe452e718/components/peripheral/port/linux_common/maix_uart.cpp#L450-L584)
+- **串口。** 先交付队列，再用 `available(0)` 查询待收字节。正数时以已到达字节数读取，最多 256 字节。零字节继续处理 Parser 的缓存，负值沿用读错误处理。拆包、连包、ACK、去重和重发仍走原逻辑。SDK 在有数据但实际短读时仍可能等待。 [串口入口](https://github.com/shenghaotu81-droid/pnx-intramural-robot/blob/50a8b81/vision/serial/src/serial.cpp#L142) · [SDK 读取实现](https://github.com/sipeed/MaixCDK/blob/83f8b8d456813932526601a40757bdafe452e718/components/peripheral/port/linux_common/maix_uart.cpp#L450-L584)
 - **轮廓。** 按外轮廓数预留组件容量，先算框和接边状态，再把点数组移动入表。原先从轮廓到组件和组件入表各拷贝一次；两处深拷贝都去掉。继续使用 `RETR_EXTERNAL + CHAIN_APPROX_SIMPLE`。 [工作图轮廓](../../../pipeline/src/detection/geometry/geometry_observation.cpp)
 - **主机回放。** 改前 `0ed5d5f` 与改后同机回放，16 份输入共 **11479 帧**，分别比较检出、角点、位姿和跟踪的逐帧 CSV，全部逐字节一致。作业 **1088/1676**、C3 **835/1356**。覆盖八段实地、两种屏摄缩放、Profile4 的实地与文字双 Y、Profile5 的两轮双 Y。132 个合成对照样本的粗框及精修输出也逐字节一致。视觉测试 **13/13**、串口测试 **4/4**。 [回放与校验值](data/maixcam-pro-poll-contour-replay.csv)
 - **串口伪终端。** 主机运行实际 MaixCDK Linux UART 后端，替代硬件引脚复用。改前 40 次空轮询触发 40 次短睡眠，P50 **2.96 ms**，改后触发 **0** 次。拆包、连包、跨 256 字节边界、同序号去重、ACK 和重发的交付结果一致。MaixCAM 部署入口已用固定 SDK 交叉构建，临时目录中的打包前置产物已生成。 [串口行为说明](../../../serial/README.md#行为)

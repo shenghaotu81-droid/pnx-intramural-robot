@@ -20,7 +20,7 @@ struct CurrentState {
 };
 ```
 
-- `car_velocity` / `car_angular_velocity`：车子自己的运动。来源：C 板速度回馈 0x0015，或上一次发出的速度指令值。
+- `car_velocity` / `car_angular_velocity`：板端视觉 App 优先使用本轮收到的最新一帧 C 板速度反馈 `0x0014`，本轮没有反馈时沿用上一次实际发送的速度指令。
 - `target_position`：目标在车体系的实测位置（MARK/TAG 从 pipeline 来）。没有目标时（转着扫）留空。
 - `target_velocity`：目标在车体系的表观速度，即目标位置在车体系里的变化率，G4 量出来的值。**注意：这是表观速度，不是目标相对地面的速度。** G5 内部用它 + ω × p + 车速算出目标相对地面的速度做前馈。MARK 有；TAG 没有（TAG 静止且无速度量测）；转着扫没有。
 - `target_heading` 表示目标相对车头的实测 yaw。adapter 用安装外参将 G2 名义位姿的板面法线（模型 `+z`，朝板背）转到车体系，再取水平投影的方位角。正对为 0，法线偏向车左为正，缺少姿态观测时留空。[adapter 计算说明](../adapter/README.md#做法)
@@ -50,11 +50,16 @@ struct Command {
 };
 ```
 
-直接发串口 0x0001。
+应用层按模式和位置量测时效决定实际发送值，再将线速度和角速度填入 `serial::VelocityCommand`，通过 `0x0001` 发送。 [板端入口](../app/tools/app-test/src/main.cpp)
 
 ### 航向量测时刻
 
-`Controller::update(current, desired, heading_measurement_us)` 的第三个参数接收可选的单调微秒时戳。当前应用传入相机读帧时戳，与 Pipeline 使用同一时间基准。`Controller::last_accepted_yaw_us()` 返回最近一次被滤波器采用的航向量测时刻。拒收和缺 yaw 保留旧时戳，`reset()` 清空它。原调用可省略时戳，最近一次采用的量测缺少时戳时 getter 返回空值。G3 可用同一时钟的当前时刻减去该值，计算航向量测年龄。 [有界重捕方案](docs/yaw-reacquisition-plan.md)
+`Controller::update(current, desired, heading_measurement_us)` 的第三个参数接收可选的单调微秒时戳。板端视觉 App 传入与 Pipeline 相同的相机读帧时戳。调用后可读取两个值。
+
+- `Controller::smoothed_yaw() const` 返回航向 P 环使用的平滑 yaw（`double`，rad）。正对为 0，俯视逆时针为正。指定角速度覆盖输出时，仍可直接读取滤波值。
+- `Controller::last_accepted_yaw_us() const` 返回最近一次采用的航向量测时刻。若该次量测未带时戳，返回 `std::nullopt`，平滑值仍会更新。
+
+首次采用量测前和 `reset()` 后，平滑值为 0，时戳为空。拒收或缺测时，两者保持原值。单凭 0 无法判断目标是否正对。每帧都传时戳时，G3 可用同一单调时钟的当前时刻减去最后采用时刻，判断航向量测是否仍然有效。 [有界重捕方案](docs/yaw-reacquisition-plan.md)
 
 ### 与规则文档（V1.0.4 §3.3）的对应
 
@@ -84,8 +89,8 @@ struct Command {
 
 ## 状态
 
-- 生产控制器实现前馈、位置 P、航向 P，以及带有界重捕的 yaw 门控 EMA。量测采用时刻已通过 getter 暴露。 [有界重捕实施报告](../docs/performance/implementation/controller-yaw-reacquisition.md)
+- 生产控制器实现前馈、位置 P、航向 P，以及带有界重捕的 yaw 门控 EMA。可直接读取平滑 yaw 和量测采用时刻。 [有界重捕实施报告](../docs/performance/implementation/controller-yaw-reacquisition.md)
 - 仿真：harness 已接入 CTest，6 项全过；推荐 Kp=3 /s、Kh=3 /s，见 [仿真报告](docs/sim-report.md)。
-- 待建：串口 0x0001 输出、G3。增益为仿真推荐值，上车后复核。
+- [板端视觉 App](../app/README.md) 已接入串口 `0x0001` 输出。正式 G3 待实现，仿真推荐增益仍需实车复核。
 
 独立构建控制器后可用 CTest 运行仿真 harness，构建命令与场景说明见 [tests/README.md](tests/README.md)。

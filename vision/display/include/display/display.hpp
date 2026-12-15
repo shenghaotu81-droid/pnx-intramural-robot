@@ -17,7 +17,7 @@ namespace display
 {
 
     // 线速度 + 角速度。cmd 和 act 共用这个形状。
-    // 与控制器 Command（vx、vy、ω）和 0x0015 回传（vx、vy、ω）一致。
+    // 实际发送的速度指令和 0x0014 解码后的反馈共用单位（m/s、rad/s）。
     struct Velocity
     {
         cv::Vec2d linear; // vx, vy
@@ -40,7 +40,7 @@ namespace display
         std::optional<std::string> track_state;                // "MEASURED" 或 "COAST"
         std::optional<cv::Vec2d> target_position;              // 车体系目标位置 x, y，米
         std::optional<cv::Vec2d> target_velocity;              // 车体系目标速度 vx, vy，米/秒
-        std::optional<Velocity> actual;                        // C 板实际速度（vx, vy, ω），0x0015 回传
+        std::optional<Velocity> actual;                        // C 板实际速度（vx, vy, ω），0x0014 回传
     };
 
     class Display

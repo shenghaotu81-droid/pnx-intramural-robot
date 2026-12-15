@@ -24,7 +24,7 @@ namespace controller
         // reset 清空估计、重捕窗口和量测时刻，下一次有效量测重新初始化。
         void reset();
 
-        // smoothed_yaw 返回当前平滑值。
+        // 返回当前平滑值（rad）。初始化前和 reset() 后返回 0。
         double smoothed_yaw() const;
 
         // 时刻使用调用方的单调时钟和微秒单位，未采用量测或该量测未带时戳时为空。

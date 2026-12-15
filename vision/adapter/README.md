@@ -23,7 +23,7 @@ struct AdapterInput {
 - `target`：`Mark` 或 `Tag`。MARK 的位姿来自 G4（滤波过、有速度），TAG 的位姿来自 G2（原始、没速度）；FOLLOW 跟 MARK 和跟 TAG 的期望距离可能不一样，adapter 靠 target 取对的期望值。TAG 只指 exit 的 end TAG，全场只有一个 TAG，exchange 区只有 MARK。
 - `position_camera` / `velocity_camera`：目标位置 / 表观速度，相机系。目标丢了就是 nullopt，原样透传，不编值。
 - `rvec`：G2 最新 rvec，相机系，用来算 yaw。G2 丢了就是 nullopt。
-- `car_velocity` / `car_angular_velocity`：车速和车角速度，车体系，来自 0x0015 或指令值，由 app 提供。
+- `car_velocity` / `car_angular_velocity`：车速和车角速度，车体系，由 app 提供。本轮收到 C 板速度反馈 `0x0014` 时用最新一帧，否则用上一次实际发送的指令值。
 - `mode`：G3 决定的模式，adapter 只执行，不决策。
 
 ### AdapterOutput

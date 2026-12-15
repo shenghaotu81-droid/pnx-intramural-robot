@@ -93,13 +93,15 @@ public:
     void send_velocity(const VelocityCommand& command);
 
     // 发 0x0002 动作指令，启动可靠发送（等 ACK，重发由 update() 驱动）。
+    // 只跟踪一个待确认动作，调用方须等上一个动作确认或失败后再发下一个。
     void send_action(Action action);
 
     // 轮询一条消息。串口无待收字节时直接处理缓存，无消息返回 std::nullopt。
     // 收到 0x0011 / 0x0013 时自动回 0x0003 ACK。
     std::optional<Message> poll();
 
-    // 每主循环调用一次，驱动 0x0002 的重发定时器（默认 50 ms 超时，最多重发 3 次，可配）。
+    // 建议每轮先用 poll() 处理已到的 ACK，再调用 update() 驱动 0x0002 重发。
+    // 默认 50 ms 超时，最多重发 3 次，可配。
     void update();
 
 private:
@@ -114,11 +116,15 @@ private:
 
 **构造。**先把 A18、A19 的引脚功能切到 UART1_RX、UART1_TX（SDK 默认记录为 GPIO / UART1_RTS），再用配置的 device 和 baudrate 打开 UART（8N1，无流控）。pinmap API 报错、打开失败和空 device 均抛 `std::runtime_error`。MaixCDK 的 UART 只出现在 serial.cpp，头文件不 include MaixCDK。
 
+**跨线程调用。** 同一实例的 `send_velocity()`、`send_action()`、`poll()` 和 `update()` 可从不同线程调用。每次调用持有同一把互斥锁，覆盖 UART 读写、解析、消息队列、发送序号、动作确认和去重状态。调用方应在构造完成后再共享实例，析构前先结束所有调用。
+
+锁只保证单次调用互斥。UART 读写期间其他调用可能等待，多次调用的先后顺序由调用方协调。若要先处理到达的 ACK 再判断重发，可像[板端视觉 App](../app/tools/app-test/src/main.cpp#L86-L100) 一样，在同一线程反复调用 `poll()` 直到返回空值，再调用 `update()`。
+
 **send_velocity。**把 `VelocityCommand` 按 §4.1 编成 0x0001 帧（vx、vy、ω 转 float32，小端），写 UART。无 ACK，不等回包。写失败抛 `std::runtime_error`。当前 SDK 的 Linux 后端会返回正错误码，详见 [板端审核报告](docs/serial-review.md)。调用方保证发送频率不低于 20 Hz（协议约束；控制侧 100 ms 收不到速度帧就清零、进入 relax）。
 
-**send_action。**把 action 编成 0x0002 帧，记下 seq，发一帧，开始等 ACK。重发不由 `send_action` 做，由 `update()` 做。库内只跟踪一个待确认的动作；G3 一次只发一个动作，等 ACK/事件回来再发下一个。
+**send_action。**把 action 编成 0x0002 帧，记下 seq，发一帧，开始等 ACK。重发不由 `send_action` 做，由 `update()` 做。库内只跟踪一个待确认动作。新动作发送成功会覆盖原来的待确认记录。即使分线程发送，也要等 `poll()` 交付 `ActionAcked` 或 `ActionFailed` 后再发下一个动作。
 
-**update()。**每主循环调用一次，只做一件事：检查待确认的 0x0002 是否超时（`ack_timeout_ms`，未收到 ACK）。超时则重发同一 seq 的帧；初次发送后 50 ms 未收到 ACK 重发，最多重发 3 次（共最多发 4 次）；3 次重发后仍无 ACK，按失败处理，下次 `poll()` 返回 `ActionFailed`。`update()` 不读串口，不发速度。
+**update()。** 每轮检查待确认的 0x0002 是否超时。默认每隔至少 50 ms（`ack_timeout_ms`）仍未匹配 ACK 时，按原 seq 重发原帧，最多重发 3 次（`max_retries`）。最后一次重发后再超时，`update()` 将 `ActionFailed` 放进队列，交给 `poll()` 返回。`update()` 不读串口，不发速度。
 
 **poll()。**先交付已排队的消息，再用 `available(0)` 查 UART 待收字节。有数据时按已到达字节数读取，单次最多 256 字节。空接收跳过 SDK 读取，解析器继续处理缓存中的连包或等待下次收到剩余字节。每次调用最多返回一条消息，没有完整消息返回 `std::nullopt`。 [空读优化及环回验证](../docs/performance/implementation/maixcam-pro-poll-contour-move.md)
 
@@ -133,7 +139,7 @@ private:
 
 **错误。**构造、UART 读写失败和配置文件无法打开时抛 `std::runtime_error`，由 app 接住处理。OpenCV 解析配置失败时可直接抛 `cv::Exception`。坏帧不抛（协议层已定义丢弃行为）。
 
-**调用方责任。**主循环每迭代调一次 `update()` 和 `poll()`；`send_velocity` 的频率不低于 20 Hz；动作一次只发一个；`VelocityCommand` 从 `controller::Command` 换算（G3 的胶水，见下）。
+**调用方责任。**应用负责及时轮询、每轮驱动重发、维持至少 20 Hz 的速度发送频率，并保证同时最多有一个待确认动作。应用根据控制器输出、模式和量测时效组装 `VelocityCommand`。
 
 ## 配置 serial.yaml
 
@@ -188,7 +194,7 @@ uint16_t crc16(const uint8_t* data, std::size_t len);
 
 ## 与其他类型的对应
 
-- `VelocityCommand` ↔ `controller::Command`：vx = velocity.x，vy = velocity.y，omega = angular_velocity；换算在 G3（三行，胶水在 app）。
+- `VelocityCommand` ↔ `controller::Command`：vx = velocity.x，vy = velocity.y，omega = angular_velocity；字段映射由 app 完成，实际发送值受模式和位置量测时效约束。
 - `VelocityCommand` ↔ 控制侧 `velocity_cmd_t`：字段名/顺序/含义 1:1。
 - `VelocityFeedback` ↔ `display::Velocity` / `controller::CurrentState` 的车速：vx、vy、omega，单位已换算（m/s、rad/s），app 直接传。
 - `Ack` ↔ 控制侧 `ack_t`。
@@ -202,15 +208,15 @@ uint16_t crc16(const uint8_t* data, std::size_t len);
 
 ## 构建
 
-独立 project，有自己的 `CMakeLists.txt`，不进 `vision/CMakeLists.txt`（跟 camera/display 一样，移植时再接）。
+串口库有独立的 `CMakeLists.txt`，未接入 `vision/CMakeLists.txt`。板端视觉 App 由部署工程编译串口库源码。
 
-只编给板子用：笔记本上交叉编译（`maixcdk build`），出板子用的 RISC-V 可执行文件，检查就是交叉编译能不能通过。不编 x86 给笔记本跑的那份。MaixCDK 的调用只出现在实现文件里，app 和其他库不 include MaixCDK 头文件。
+部署时用 MaixCDK 交叉编译（`maixcdk build`）生成 RISC-V 可执行文件。UART 和 pinmap 的 SDK 依赖封装在 `serial.cpp` 中。
 
-笔记本测试：只测纯的部分（CRC、编解码、解析器、配置加载），不编 `serial.cpp`。[测试说明与运行命令](tests/README.md)
+笔记本上的 `serial_tests` 包含 CRC、编解码、解析器、配置加载和并发测试。只有并发测试用模拟 UART 和引脚接口编译 `serial.cpp`。[测试说明与运行命令](tests/README.md)
 
 板端联调计划使用 `serial_link_test`。[联调说明](tools/README.md)
 
 ## 状态
 
-- 接口已定（2026-11-29），库已实现。笔记本测试和板端源码审核已完成。[测试报告](docs/test-report.md) · [板端审核报告](docs/serial-review.md)
+- 初版接口于 2026-11-29 确定，当前四个公开方法支持跨线程调用。笔记本测试和板端源码审核见下。[测试报告](docs/test-report.md) · [板端审核报告](docs/serial-review.md)
 - 协议 v0.5。[协议正文](../../protocol/Serial-Communication-Protocol-v0.5.md)

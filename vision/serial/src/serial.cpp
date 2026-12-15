@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <exception>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <queue>
 #include <stdexcept>
@@ -65,6 +66,7 @@ namespace serial
         Parser parser_; // 拼帧
         // 消息按处理顺序排队，update() 产生的 ActionFailed 等下次 poll() 交出去
         std::queue<Message> message_queue_; // 已解析的消息 + ActionAcked / ActionFailed，按入队顺序
+        std::mutex mutex_; // 四个公开方法共用，保护 UART、解析器、消息队列、发送序号、待确认动作和去重记录
         uint8_t next_seq_ = 0;              // 下一帧的 seq，每发一帧 +1，所有发出的帧共用一个计数器（接收方按 cmd_id 分别去重）
 
         // 0x0002 动作的“可靠发送”状态（发出去的动作有没有被对方确认（等 ACK、超时重发、失败上报））
@@ -119,6 +121,7 @@ namespace serial
     // 发送 0x0001 帧，失败抛异常。
     void Serial::send_velocity(const VelocityCommand &command)
     {
+        std::lock_guard<std::mutex> lock(impl_->mutex_);
         const std::vector<uint8_t> frame = encode_velocity(command, impl_->next_seq_++);
         write_all(*impl_->uart_, frame.data(), frame.size());
     }
@@ -126,6 +129,7 @@ namespace serial
     // 发送 0x0002 帧，启动可靠发送（等 ACK、超时重发、失败上报），失败抛异常。
     void Serial::send_action(Action action)
     {
+        std::lock_guard<std::mutex> lock(impl_->mutex_);
         const uint8_t seq = impl_->next_seq_++;
         std::vector<uint8_t> frame = encode_action(action, seq);
         write_all(*impl_->uart_, frame.data(), frame.size());
@@ -141,6 +145,7 @@ namespace serial
     // 轮询：有消息就返回，没有消息就返回 std::nullopt。失败抛异常。
     std::optional<Message> Serial::poll()
     {
+        std::lock_guard<std::mutex> lock(impl_->mutex_);
         // 先把队列里已到的消息按顺序交出去（update() 产生的 ActionFailed 走这里）。
         if (!impl_->message_queue_.empty())
         {
@@ -229,11 +234,9 @@ namespace serial
                     impl_->message_queue_.push(std::move(*msg));
             }
 
-            // 统一交付口：一次 poll() 调用最多返回一条消息
-            // 一次只取一条：消息速率（约 30Hz）与主循环速率相当，队不会攒长；
-            // 晚一轮（约 33ms）对各消息都可忽略；G3 每轮只判一条，简单。
-            // 一次只取一条，便于 G3 每轮处理一条。反馈约 30Hz，事件突发可能导致积压。
-            // G3 需在联调时核对轮询频率和 ACK 处理延迟。
+            // 统一交付口每次 poll() 最多返回一条消息，便于 G3 逐条处理。反馈和主循环都约 30 Hz 时，
+            // 每轮只取一条恰好跟上反馈，突发事件可能让后面的 ACK 多等一轮（约 33 ms）或更久。
+            // app-test 每轮轮询至空再调 update()。G3 联调时仍需核对轮询频率和 ACK 处理延迟。
             if (!impl_->message_queue_.empty())
             {
                 Message out = std::move(impl_->message_queue_.front());
@@ -248,6 +251,7 @@ namespace serial
     // 超时先看重发次数，没用完就重发并刷新时间戳，用完了就推 ActionFailed 进队列，清待确认。
     void Serial::update()
     {
+        std::lock_guard<std::mutex> lock(impl_->mutex_);
         if (!impl_->has_pending_action_)
             return;
         const int64_t elapsed_ms = now_ms() - impl_->last_send_ms_;

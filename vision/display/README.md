@@ -9,7 +9,7 @@ display 库是一个纯画画的渲染器：把 app 给的数据画到屏幕像�
 
 ## 输入
 
-`DisplayInput` 的字段与 app 传入的数据一一对应。`Velocity` 的形状与控制器 `Command`（vx、vy、ω）和 0x0015 回传（vx、vy、ω）一致，app 直接传，不用换算。
+`DisplayInput` 的字段与 app 传入的数据一一对应。app 把实际发送的速度指令填入 `command`，本轮收到 C 板 `0x0014` 速度反馈时才填 `actual`。串口库已将反馈换算成 m/s 和 rad/s。
 
 ```cpp
 namespace display
@@ -38,7 +38,7 @@ namespace display
         std::optional<std::string> track_state;                 // "MEASURED" 或 "COAST"
         std::optional<cv::Vec2d> target_position;               // 车体系目标位置 x, y，米
         std::optional<cv::Vec2d> target_velocity;               // 车体系目标速度 vx, vy，米/秒
-        std::optional<Velocity> actual;                         // C 板实际速度（vx, vy, ω），0x0015 回传
+        std::optional<Velocity> actual;                         // C 板实际速度（vx, vy, ω），0x0014 回传
     };
 
     class Display

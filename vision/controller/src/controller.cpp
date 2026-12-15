@@ -46,7 +46,7 @@ namespace controller
         total_command.x = position_p.x + feedforward_velocity.x;
         total_command.y = position_p.y + feedforward_velocity.y;
 
-        // 4. 航向 P（期望朝向和平滑后的 yaw 都有）；search 时期望角速度直接输出。
+        // 4. 有期望朝向时，用当前平滑 yaw 算航向 P。指定期望角速度时直接输出该值。
         double heading_error = 0.0;
         if (desired.target_heading.has_value())
         {
@@ -67,6 +67,11 @@ namespace controller
     std::optional<std::int64_t> Controller::last_accepted_yaw_us() const
     {
         return yaw_filter_.last_accepted_yaw_us();
+    }
+
+    double Controller::smoothed_yaw() const
+    {
+        return yaw_filter_.smoothed_yaw();
     }
 
     void Controller::reset()
