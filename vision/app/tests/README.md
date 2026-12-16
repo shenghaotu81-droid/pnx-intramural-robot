@@ -19,9 +19,9 @@
 在项目根目录构建主机测试目标。
 
 ```sh
-cmake -S vision/app -B /tmp/app-test -DCMAKE_BUILD_TYPE=Release
-cmake --build /tmp/app-test --target speed_sender_test
-ctest --test-dir /tmp/app-test --output-on-failure
+cmake -S vision/app -B /tmp/speed-sender-test -DCMAKE_BUILD_TYPE=Release
+cmake --build /tmp/speed-sender-test --target speed_sender_test
+ctest --test-dir /tmp/speed-sender-test --output-on-failure
 ```
 
 测试实现待补，由 codex 补全/扩充具体测试内容及检查。
