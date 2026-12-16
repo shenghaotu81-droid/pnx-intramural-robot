@@ -16,7 +16,8 @@ namespace app
       public:
         using SendFunction = std::function<void(const serial::VelocityCommand &)>;
 
-        // send 为发送一帧速度的函数；period 为发送周期，默认 33 ms（约 30 Hz）。
+        // send 发送一帧速度，调用方保证 period > 0，默认 33 ms（约 30 Hz）。
+        // 回调引用的对象须存活至线程退出。回调内不得停止或销毁本对象。
         explicit SpeedSender(SendFunction send,
                              std::chrono::milliseconds period = std::chrono::milliseconds(33));
         ~SpeedSender();
@@ -24,13 +25,14 @@ namespace app
         SpeedSender(const SpeedSender &) = delete;
         SpeedSender &operator=(const SpeedSender &) = delete;
 
-        // 启动发送线程。重复调用无副作用。
+        // 由调用方串行管理启停和析构。运行中重复启动无副作用。
+        // 创建线程失败时等待 50 ms 重试一次。再次失败时恢复停止状态并抛出异常。
         void start();
 
-        // 停止发送线程并等待退出。重复调用无副作用。
+        // 等待发送线程退出，包括尚未返回的回调。重复停止无副作用，保留当前速度。
         void stop();
 
-        // 更新当前速度，下一帧生效。任意线程可调用。
+        // 任意线程可更新整组速度。发送线程每次取最新值，已取出的帧不受影响。
         void set_velocity(const serial::VelocityCommand &velocity);
 
       private:

@@ -13,7 +13,7 @@
 - `camera/`：相机库。MaixCDK 相机 → 管线帧，无缓冲读。
 - `display/`：显示库。纯渲染器，把算好的东西画出来再上屏。
 - `serial/`：串口库。MaixCAM 与控制板之间的串口通信（协议 v0.5）。同一实例的收发、轮询和重发可跨线程调用。[串口调用约定](serial/README.md#行为)
-- `app/`：应用层，用 pipeline、adapter 和 controller 选目标并发速度指令。正式 app 逐步搭建中，速度发送线程骨架已建；板端暂仍运行板端视觉 App，支持分别启用 MARK 和 TAG 检测，两路可用时 FOLLOW 优先跟随 MARK，MARK 超时后由 TAG 接管。[应用说明](app/README.md)
+- `app/`：应用层，用 pipeline、adapter 和 controller 选目标并发速度指令。速度发送线程已实现，待与状态机组装。当前板端视觉 App 支持分别启用 MARK 和 TAG 检测，两路可用时 FOLLOW 优先跟随 MARK，MARK 超时后由 TAG 接管。[应用说明](app/README.md)
 
 ## G1–G5 是什么
 

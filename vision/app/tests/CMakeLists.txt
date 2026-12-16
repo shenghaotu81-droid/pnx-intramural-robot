@@ -5,4 +5,13 @@ target_link_libraries(speed_sender_test PRIVATE app)
 
 add_test(NAME speed_sender_test COMMAND speed_sender_test
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
-    
+
+set_tests_properties(speed_sender_test PROPERTIES TIMEOUT 20)
+
+# 仅 Linux 主机用系统动态链接接口注入线程创建错误，不影响生产库和通用测试。
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(speed_sender_start_test speed_sender_start_test.cpp)
+    target_link_libraries(speed_sender_start_test PRIVATE app ${CMAKE_DL_LIBS})
+    add_test(NAME speed_sender_start_test COMMAND speed_sender_start_test)
+    set_tests_properties(speed_sender_start_test PROPERTIES TIMEOUT 10)
+endif()

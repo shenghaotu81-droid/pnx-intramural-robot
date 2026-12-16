@@ -21,7 +21,25 @@ namespace app
         {
             return;
         }
-        thread_ = std::thread(&SpeedSender::run, this);
+
+        constexpr int max_attempts = 2;
+        for (int attempt = 1; attempt <= max_attempts; ++attempt)
+        {
+            try
+            {
+                thread_ = std::thread(&SpeedSender::run, this);
+                return;
+            }
+            catch (...)
+            {
+                if (attempt == max_attempts)
+                {
+                    running_.store(false);  // 创建失败，允许调用方再次启动。
+                    throw;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+        }
     }
 
     void SpeedSender::stop()
@@ -57,7 +75,7 @@ namespace app
             {
                 // 发送失败等下一拍重试，速度是状态不是事件。
             }
-            
+
             next += period_;
             const auto now = std::chrono::steady_clock::now();
             if (next < now)
