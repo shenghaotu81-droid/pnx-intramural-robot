@@ -1,0 +1,9 @@
+id: serial_test
+name: Serial Test
+name[zh]: 串口测试
+version: '0.1.0'
+author: PNX Intramural Robot
+desc: Test serial communication with the control board.
+files:
+  app.yaml: app.yaml
+  
