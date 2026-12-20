@@ -21,6 +21,7 @@
 #include "display/display.hpp"
 #include "serial/config_loader.hpp"
 #include "serial/serial.hpp"
+#include "speed_sender.hpp"
 #include "vision/pipeline.hpp"
 #include "config_loader.hpp"
 
@@ -30,12 +31,18 @@ int main()
     std::freopen("/root/app_test.log", "w", stderr); // 重定向 stderr 到日志文件
     const std::filesystem::path config_dir("/root/config");
 
-    // 按依赖顺序构造六个对象
+    // 按依赖顺序构造七个对象
     camera::Camera cam(camera::load_camera_config(config_dir / "camera.yaml"));
     mark::Pipeline pipeline(config_dir);
     adapter::Adapter adp(adapter::load_adapter_config(config_dir / "adapter.yaml"));
     controller::Controller ctrl(controller::load_controller_config(config_dir / "controller.yaml"));
     serial::Serial link(serial::load_serial_config(config_dir / "serial.yaml"));
+    app::SpeedSender sender(
+        [&link](const serial::VelocityCommand &command)
+        {
+            link.send_velocity(command);
+        });
+    sender.start();
     display::Display screen;
 
     // 读取 app-test.yaml 配置，设置管线的 MARK / TAG 开关
@@ -65,6 +72,8 @@ int main()
         catch (const std::runtime_error &e)
         {
             std::cerr << "相机读帧失败：" << e.what() << '\n';
+            sender.set_velocity({0.0, 0.0, 0.0});
+            last_sent = {0.0, 0.0, 0.0};
             if (++consecutive_failures >= 30)
                 return 1;
             continue;
@@ -164,7 +173,7 @@ int main()
         const serial::VelocityCommand sent = mode == serial::Mode::Auto
                                                  ? serial::VelocityCommand{linear.x, linear.y, command.angular_velocity}
                                                  : serial::VelocityCommand{0.0, 0.0, 0.0};
-        link.send_velocity(sent);
+        sender.set_velocity(sent);
         last_sent = sent; // 保存本帧实际发送的指令，供下一帧无反馈时使用。
 
         // 组显示输入

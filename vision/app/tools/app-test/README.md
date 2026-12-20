@@ -8,7 +8,7 @@
 
 ## 链路
 
-相机每帧读同帧 VPSS 双灰度图。Pipeline 输出位姿和 G4 轨迹，应用按下面的优先级选目标。Adapter 转到车体系并组装 `CurrentState` / `DesiredState`，Controller 算出速度，经应用层平移保护后以 `0x0001` 发给控制板。Display 通过硬件缩放显示原生 NV21，并叠加文字和框。
+相机每帧读同帧 VPSS 双灰度图。Pipeline 输出位姿和 G4 轨迹，应用按下面的优先级选目标。Adapter 转到车体系并组装 `CurrentState` / `DesiredState`，Controller 算出速度，经应用层平移保护后交给速度发送线程，以约 30 Hz 定拍以 `0x0001` 发给控制板。Display 通过硬件缩放显示原生 NV21，并叠加文字和框。
 
 每帧先排空串口消息队列。`0x0011` 更新 Manual / Auto / Fault，串口库自动回 `0x0003` ACK。本帧收到 `0x0014` 时使用最新一条自车速度反馈，否则使用上帧实际发送的指令。`0x0002`、`0x0012`、`0x0013` 留到投放联调。连续读帧失败时跳过该轮，达到 30 次后退出。
 
@@ -20,7 +20,7 @@
 
 ## 平移保护
 
-Auto 下，有符合上述条件的 MARK 或 TAG 才发送控制器的平移指令，否则发零平移。角速度继续取控制器输出。启动默认 Manual，Manual 和 Fault 均发全零。两处 500 ms 都以相机帧的单调时戳计算，等于 500 ms 的帧仍可用。门槛写在测试入口中。帧完全中断时由控制板的串口收包超时规则清零。 [MARK 实地回放](../../../docs/performance/implementation/follow-translation-freshness.md) · [协议 v0.5](../../../../protocol/Serial-Communication-Protocol-v0.5.md#5-规则)
+Auto 下，有符合上述条件的 MARK 或 TAG 才发送控制器的平移指令，否则发零平移。角速度继续取控制器输出。启动默认 Manual，Manual 和 Fault 均发全零。两处 500 ms 都以相机帧的单调时戳计算，等于 500 ms 的帧仍可用。门槛写在测试入口中。读帧失败时置零速。 [MARK 实地回放](../../../docs/performance/implementation/follow-translation-freshness.md) · [协议 v0.5](../../../../protocol/Serial-Communication-Protocol-v0.5.md#5-规则)
 
 ## 屏显
 
