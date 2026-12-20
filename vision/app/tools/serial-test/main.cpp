@@ -161,10 +161,18 @@ int main(int argc, char *argv[])
     std::signal(SIGTERM, on_signal);
 
     // 点图标启动没有终端，打印重定向到日志文件；SSH 运行时不重定向。
-    if (!isatty(STDOUT_FILENO) && !isatty(STDIN_FILENO))
+    const bool icon_launch = !isatty(STDOUT_FILENO) && !isatty(STDIN_FILENO);
+    if (icon_launch)
     {
         std::freopen("/root/serial-test.log", "w", stdout);
         std::freopen("/root/serial-test.log", "a", stderr);
+        std::setvbuf(stdout, nullptr, _IOLBF, 0);
+        std::printf("argc=%d", argc);
+        for (int i = 1; i < argc; ++i)
+        {
+            std::printf(" argv[%d]=%s", i, argv[i]);
+        }
+        std::printf("\n");
     }
 
     // 解析参数，决定这次测什么。无参数是只监听，点图标启动也安全。
@@ -207,7 +215,7 @@ int main(int argc, char *argv[])
         action = std::strcmp(argv[2], "deliver") == 0 ? serial::Action::Deliver
                                                        : serial::Action::Stop;
     }
-    else if (argc >= 2)
+    else if (argc >= 2 && !icon_launch)
     {
         print_usage(argv[0]);
         return 1;

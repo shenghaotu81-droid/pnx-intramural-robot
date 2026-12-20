@@ -60,9 +60,9 @@ ps | grep launcher
 /maixapp/apps/serial_test/serial_test 2>&1 | tee /root/serial-test.log
 ```
 
-直接点图标启动等于无参数运行：只监听，收到模式和事件正常回 ACK，
-但不发送速度和动作，打印写入 `/root/serial-test.log`。测内容对不对用 SSH，测通不通点开也行。
-注意点开后占着串口，SSH 测试前先关掉它。
+点图标启动目前不可用：启动器会传未知参数，且 stdin 仍是终端，
+程序的图标启动判断不成立，会报用法退出、日志为空。统一用 SSH 运行，
+图标启动以后再修。
 
 ## 配置
 
