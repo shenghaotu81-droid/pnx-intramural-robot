@@ -161,7 +161,7 @@ int main(int argc, char *argv[])
     std::signal(SIGTERM, on_signal);
 
     // 点图标启动没有终端，打印重定向到日志文件；SSH 运行时不重定向。
-    if (!isatty(STDOUT_FILENO))
+    if (!isatty(STDOUT_FILENO) && !isatty(STDIN_FILENO))
     {
         std::freopen("/root/serial-test.log", "w", stdout);
         std::freopen("/root/serial-test.log", "a", stderr);
