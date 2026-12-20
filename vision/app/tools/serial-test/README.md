@@ -56,9 +56,9 @@ ps | grep launcher
 
 想留档时用 tee 同时写文件：
 
-​```bash
+```bash
 /maixapp/apps/serial_test/serial_test 2>&1 | tee /root/serial-test.log
-​```
+```
 
 直接点图标启动等于无参数运行：只监听，收到模式和事件正常回 ACK，
 但不发送速度和动作，打印写入 `/root/serial-test.log`。测内容对不对用 SSH，测通不通点开也行。
