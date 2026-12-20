@@ -1,7 +1,6 @@
 # serial-test
 
-串口通信测试工具。独立 MaixCAM app，只链接 serial 库与速度发送线程，
-不带相机、管线和 OpenCV。目录之外的文件不改动。
+串口通信测试工具。独立 MaixCAM app，只链接 serial 库与速度发送线程，不带相机和管线。目录之外的文件不改动。
 
 ## 构建
 
