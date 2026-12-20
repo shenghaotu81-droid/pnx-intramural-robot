@@ -60,8 +60,8 @@ ps | grep launcher
 /maixapp/apps/serial_test/serial_test 2>&1 | tee /root/serial-test.log
 ```
 
-点图标启动目前不可用：启动器会传未知参数，且 stdin 仍是终端，
-程序的图标启动判断不成立，会报用法退出、日志为空。统一用 SSH 运行，
+点图标启动目前不可用：启动器会传未知参数，图标启动判断不成立，
+会报用法退出、日志为空（推测 stdin 仍是终端，未实测确认）。统一用 SSH 运行，
 图标启动以后再修。
 
 ## 配置

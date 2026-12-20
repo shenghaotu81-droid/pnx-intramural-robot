@@ -175,7 +175,7 @@ int main(int argc, char *argv[])
         std::printf("\n");
     }
 
-    // 解析参数，决定这次测什么。无参数是只监听，点图标启动也安全。
+    // 解析参数，决定这次测什么。无参数是只监听。
     enum class TestMode
     {
         Listen,
