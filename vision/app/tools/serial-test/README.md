@@ -5,8 +5,7 @@
 
 ## 构建
 
-在 `vision/app/tools/serial-test` 目录执行。先激活已有的 MaixCDK
-Python 环境，再设置 SDK 路径：
+在 `vision/app/tools/serial-test` 目录执行。设置 SDK 路径后打包：
 
 ```bash
 export MAIXCDK_PATH="$HOME/projects/MaixCDK"
@@ -18,8 +17,7 @@ maixcdk release -p maixcam --toolchain-id default
 
 ## 部署
 
-板子 IP 为 `10.11.226.1`。先结束板上正在运行的 app_test，
-避免两个程序抢串口，再安装：
+板子 IP 为 `10.11.226.1`。上传安装包并安装：
 
 ```bash
 scp dist/serial_test_v0.1.0.zip root@10.11.226.1:/root/
@@ -28,12 +26,43 @@ ssh root@10.11.226.1 'app_store_cli install /root/serial_test_v0.1.0.zip'
 
 ## 运行
 
-SSH 登录板子后直接运行，命令行参数选测试内容：
+SSH 登录板子：
 
 ```bash
 ssh root@10.11.226.1
-/maixapp/apps/serial_test/serial_test
 ```
+
+运行前先结束桌面程序 `launcher_daemon`，否则程序跑起来
+没反应。两种杀法任选：
+
+```bash
+killall launcher_daemon
+```
+
+killall 无返回时 Ctrl+C 打断，改按 PID 杀：
+
+```bash
+kill -9 $(pidof launcher_daemon)
+ps | grep launcher
+```
+
+然后直接运行，命令行参数选测试内容：
+
+```bash
+/maixapp/apps/serial_test/serial_test
+/maixapp/apps/serial_test/serial_test velocity 0.2 0 0 5
+/maixapp/apps/serial_test/serial_test action deliver
+```
+
+想留档时用 tee 同时写文件：
+
+​```bash
+/maixapp/apps/serial_test/serial_test 2>&1 | tee /root/serial-test.log
+​```
+
+直接点图标启动等于无参数运行：只监听，收到模式和事件正常回 ACK，
+但不发送速度和动作，打印写入 `/root/serial-test.log`。测内容对不对用 SSH，测通不通点开也行。
+注意点开后占着串口，SSH 测试前先关掉它。
 
 ## 配置
 
