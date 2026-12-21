@@ -10,7 +10,7 @@
 | TAG 关闭 | 跳过检测，清空上一帧的 TAG 角点缓存，本帧无 APRILTAG 位姿观测。TAG 开启后仍需配置白名单，跟随还需要实际边长。 |
 | 构建依赖 | 比赛仓目标显式链接 OpenCV `core`。部署仓主组件编译 `src/main.cpp` 和 `src/config_loader.cpp`，并使用应用的 `include/`。 |
 
-跟踪器每帧按配置的来源消费观测。当前板端使用 MARK 量测，缺测时已建轨按原规则预测并在超时后失效。FOLLOW 仍优先使用 500 ms 内有位置量测的 MARK，随后才使用有米制位置的 TAG。 [管线接口](../../../../pipeline/README.md#按帧调用库接口) · [目标选择与平移保护](../README.md#目标选择)
+跟踪器每帧按配置的来源消费观测。当前板端使用 MARK 量测，缺测时已建轨继续预测，不按时间自动清轨。500 ms 是应用层的跟随门槛。FOLLOW 优先使用 500 ms 内有位置量测的 MARK，随后才使用有米制位置的 TAG。 [管线接口](../../../../pipeline/README.md#按帧调用库接口) · [目标选择与平移保护](../README.md#目标选择)
 
 AprilTag 使用 `quad_decimate=8` 提取四边形，沿原图精修边缘并解码。首装和升级指南已同步配置与构建步骤，对外统一称为「板端视觉 App」。开发者说明保留源码和配置路径，历史报告的入口引用固定到对应版本。 [AprilTag 实现](../../../../pipeline/src/pose/tag/tag_detector.cpp#L30) · [首装指南](../../../../docs/maixcam-app-first-build.md) · [升级指南](../../../../docs/maixcam-app-update.md)
 

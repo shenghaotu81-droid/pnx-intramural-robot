@@ -1,6 +1,6 @@
 # app
 
-MaixCAM 上的应用层：状态机 + 速度发送 + 串口。
+MaixCAM 上的应用层：状态机（动作库） + 速度发送 + 串口。
 
 - 用 pipeline 的输出（G2 名义姿态 `rvec` 和滤波后的位置 / 速度 / P）做决策。
 - 调 adapter 库计算车体系位置、速度和目标 yaw，并按模式给出期望状态。[adapter 计算说明](../adapter/README.md#做法)
@@ -9,7 +9,8 @@ MaixCAM 上的应用层：状态机 + 速度发送 + 串口。
 ## 组件
 
 - [速度发送线程](include/speed_sender.hpp) 按固定周期把最新速度交给调用方注入的发送函数。控制逻辑负责更新速度，发送线程只取值和发送。[多线程笔记](docs/speed-sender-notes.md) · [测试说明](tests/README.md) · [测试报告](docs/speed-sender-test-report.md)
-- 状态机与主程序待建，最后由主程序组装各组件。
+- 主程序选择动作和目标，[动作库](#动作库)维护定位状态并返回速度指令。[接口](include/state_machine.hpp) · [方案核对报告](docs/actions-plan-report.md)
+- 主程序待建，最后由主程序组装各组件。
 
 ## 速度发送线程
 
@@ -19,10 +20,135 @@ MaixCAM 上的应用层：状态机 + 速度发送 + 串口。
 - 调用方串行管理 `start()`、`stop()` 和析构。重复启动或停止均无副作用。`stop()` 和析构会等待线程退出，回调阻塞会延长等待。回调引用的对象须存活到线程退出，回调内不能停止或销毁发送器。
 - 停止时不会额外发送零速，重新启动会沿用保留的速度。主循环暂停更新时，发送线程会继续发送上次的值。速度是否过期、何时置零由调用方决定。
 
+## 动作库
+
+每帧只执行一个动作。主程序负责动作切换与组合、投放判断和 mode/event 处理。
+
+### 接口
+
+[动作类型](include/actions_types.hpp)和[状态机](include/state_machine.hpp)在 `app` 命名空间下。目标沿用 [adapter::Target](../adapter/include/adapter/types.hpp)。
+
+```cpp
+namespace app
+{
+    struct ActionsConfig;
+
+    enum class Action { Follow, SearchRotate, SearchLateral, Align, Backup };
+
+    struct TargetObservation
+    {
+        std::optional<cv::Vec3d> position_camera; // 目标位置，相机系，m
+        std::optional<cv::Vec3d> velocity_camera; // 目标表观速度，相机系，m/s，TAG 无
+        std::optional<cv::Vec3d> rvec;            // 目标 rvec，相机系
+        std::optional<std::int64_t> stamp_us;     // 检出时刻，单调微秒，无检出时为空
+    };
+
+    struct Input
+    {
+        TargetObservation mark;        // MARK 观测
+        TargetObservation tag;         // TAG 观测
+        controller::Vec2 car_velocity; // 车速，车体系，m/s
+        double car_angular_velocity;   // 车角速度，车体系，rad/s
+        std::int64_t now_us;           // 当前时刻，与 stamp_us 同一单调时钟，微秒
+    };
+
+    class StateMachine
+    {
+      public:
+        // 三份配置构造时传入：动作参数、adapter 期望值、控制器增益。
+        StateMachine(const ActionsConfig &config,
+                     const adapter::AdapterConfig &adapter_config,
+                     const controller::ControllerConfig &controller_config);
+
+        // 每帧先更新感知、车速和时间戳。
+        void update(const Input &input);
+
+        // 设置平移搜索速度（车体系 vy，m/s，向左为正）。换向时保持角不变。
+        void set_search_lateral_velocity(double velocity);
+
+        // 选动作和对象执行，返回命令速度。
+        controller::Command tick(Action action, adapter::Target target);
+
+        // 清定位锚定、航向滤波和内部状态。重新进入兑换区时调用。
+        void reset();
+
+        // 定位状态 θ+d，未锚定时为空。
+        std::optional<localization::State> state() const;
+
+        // 该目标距上次检出的秒数，从未检出为空。
+        std::optional<double> freshness(adapter::Target target) const;
+
+        // 该目标车体系位置，供显示。无量测为空。
+        std::optional<controller::Vec2> target_position(adapter::Target target) const;
+
+        // 该目标车体系表观速度，供显示。无量测为空。
+        std::optional<controller::Vec2> target_velocity(adapter::Target target) const;
+    };
+}  // namespace app
+```
+
+- 每帧先 `update(input)` 分别缓存 MARK 和 TAG 的观测，更新车速和时间戳。再 `tick(action, target)`，只用所选目标校正定位，执行动作并返回速度指令。backup 支持 MARK 和 TAG，当前退出流程只对 TAG 使用。
+- 平移搜索速度初值取 `ActionsConfig::search_lateral_velocity`。主程序需要调速或换向时，在 `tick()` 前调 `set_search_lateral_velocity(velocity)`。新值从下一次执行 search_lateral 起生效，沿用到再次设置，不改写 YAML。
+- `car_velocity` / `car_angular_velocity` 由主程序传入。本轮有速度反馈用最新反馈，否则用上一帧交给发送线程的最终命令。
+- `state()` 返回定位状态 θ 和 d，未锚定时为空。MARK 和 TAG 的法线同向，换目标保留 θ。新目标首次校正前，d 仍对应原参照线，不能用于新目标的 backup。
+- `freshness(target)` 返回距该目标上次检出的秒数，从未检出时为空。预测和沿用旧量测不刷新检出时刻。主程序据此判断量测时效，决定何时切换动作。
+- `target_position(target)` / `target_velocity(target)` 分别返回指定目标的车体系位置和表观速度，供显示。缺哪项就返回空。
+- 重新进入兑换区时调 `StateMachine::reset()`，换目标不调。复位清除定位锚定、航向滤波状态、转动搜索方向、平移保持角、上帧命令、两路新鲜度及去重和计时用的时戳。
+
+### 配置
+
+```cpp
+namespace app
+{
+    // 以下默认值待实车调。
+    struct ActionsConfig
+    {
+        double search_rotate_min_heading = -1.05; // 转动搜索左界，rad
+        double search_rotate_max_heading = 1.05;  // 转动搜索右界，rad
+        double search_lateral_velocity = -0.1;    // 平移搜索速度，m/s，向右为负
+        double heading_deadband = 0.05;           // 静态动作航向死区，rad
+    };
+}  // namespace app
+```
+
+[actions_config.hpp](include/actions_config.hpp) 定义配置，[actions_config_loader.hpp](include/actions_config_loader.hpp) 声明 `app::ActionsConfig app::load_actions_config(const std::filesystem::path &path)`。文件打不开时抛 `std::runtime_error`，省略字段保留默认值。配置文件为 [config/actions.yaml](config/actions.yaml)。
+
+### 做法
+
+- MARK 和 TAG 分别按 `stamp_us` 去重。时戳为空或未推进时不校正。同一量测最多参与一次航向滤波和一次定位校正。检出新鲜度独立计时。
+- 两个目标共用一个航向滤波器。切换目标时先调 `update_yaw(std::nullopt)` 清空重捕窗口，保留平滑 yaw 和最后采用时刻。再用新目标的量测调 `update_yaw(raw_yaw, stamp_us)`。缺测时只需传空。
+- 仅当所选目标有同帧位置且本帧 yaw 被滤波器采纳时，用平滑 yaw 作 θ，按车体系位置投影 `d = px·cosθ + py·sinθ`，一并校正[定位状态](../localization/README.md#接口)。其余帧按车速、角速度和 `dt` 积分。θ 与控制器角同一物理量且为其超集，统一作角度来源喂航向环。
+- `dt` 取相邻两次 `now_us` 之差换算为秒。首帧和 `reset()` 后首帧取零，积分步长上限为 0.2 s。新鲜度按实际时间差计算。
+- 定位更新后，航向环通过 [`compute(current, desired, θ)`](../controller/README.md#航向滤波与速度计算) 使用当帧 θ。同一帧不再调控制器的 `update()`。
+- follow 和 align 经 adapter 取期望状态，由控制器算速度。follow 边走边对，不加航向死区。align 只转不移。未锚定时，follow 有位置就只平移，无位置给零速，align 给零速。
+- search_rotate 未锚定时按 adapter 的 `scan_angular_velocity` 原地单向转，锚定后在左右界之间来回扫。左转时 θ 减小，到左界改右转。右转时 θ 增大，到右界改左转。
+- search_lateral 按当前设定的速度平移。已锚定时保持进入动作时的 θ。未锚定时角速度为零，平移中首次锚定就保持当时的 θ。换向时保持角不变。主程序负责计时、限距，决定何时换向或停止。
+- backup 双向调距并保角。没有当前目标的有效 d 时，线速度和角速度都为零。
+  - 纵向按 `vx = position.gain × (d - d_ref)` 调距，期望距离 `d_ref` 取 adapter 的 `backup_target_position.x`，增益取控制器的 `position.gain`。不加前馈，`vy` 为零。
+  - 航向 P 环用 θ 算角速度，期望航向取 adapter 的 `backup_target_heading`，默认 0 rad（正对）。
+- align、search_lateral 和 backup 共用航向死区。航向误差归一化到 [−π, π] 后，绝对值小于 `heading_deadband` 就给零角速度，平移不受影响。
+
+### 依赖与构建
+
+动作库依赖 adapter、controller、localization 和 OpenCV。调用方把 pipeline 结果转成 `Input`，动作库不依赖串口和 pipeline。[动作内部接口](src/actions.hpp)只在库内使用。
+
+动作库与速度发送线程编入同一个 [`app` 目标](CMakeLists.txt)。独立构建会引入 adapter、controller 和 localization，需要 C++17、OpenCV 和线程库。从仓库根目录执行以下命令。
+
+```sh
+cmake -S vision/app -B build/app -DCMAKE_BUILD_TYPE=Release
+cmake --build build/app --target app
+```
+
+## 换轮
+
+上一轮结束时，主程序用 `sender.set_velocity({0.0, 0.0, 0.0})` 置零，并清零用于车速回退的上帧命令。重新进入兑换区时，在处理首帧前分别调 [`pipeline.reset()`](../pipeline/README.md#换轮复位) 和 `StateMachine::reset()`，清除主程序保留的上轮观测、计时和事件标志。管线保留检测开关，由主程序选好本轮要开的检测。同一轮切换 MARK 和 TAG 时不做整轮复位。
+
 ## 状态
 
-速度发送线程已通过独立主机测试，尚未接入板端主循环。当前板端视觉 App 继续用于 MARK 跟随全链路板测。启动时由应用配置分别启用 MARK 和 TAG 检测，两路可用时入口优先跟随 500 ms 内有位置量测的 MARK，MARK 未建轨或量测超时后跟随 AprilTag；Auto 下两种目标都没有可用位置时发送零平移。[MARK 平移保护回放](../docs/performance/implementation/follow-translation-freshness.md)
+动作库已声明接口并接入构建，[配置加载器](src/actions_config_loader.cpp)已实现，五个动作和状态机的实现待补。
+
+速度发送线程已通过独立主机测试并接入[板端跟随测试](tools/app-test/README.md)。启动时由应用配置分别启用 MARK 和 TAG 检测，两路可用时入口优先跟随 500 ms 内有位置量测的 MARK，MARK 未建轨或量测超时后跟随 AprilTag。Auto 下两种目标都没有可用位置时发送零平移。[MARK 平移保护回放](../docs/performance/implementation/follow-translation-freshness.md)
 
 ## 板端部署配置
 
-构建前将应用检测配置复制到部署工程的 `config/`。安装后将该文件同步到板上的 `/root/config`，再启动应用。开发者说明提供复制命令、开关取值和板端日志路径。 [配置与日志](tools/app-test/README.md#运行)
+部署工程的 `config/` 随包安装。当前板端跟随测试从 `/root/config/app-test.yaml` 读取检测开关，修改后将该文件同步到板上再启动应用。[actions.yaml](config/actions.yaml) 是动作库的配置模板，跟随测试不读取它。[配置与日志](tools/app-test/README.md#运行)

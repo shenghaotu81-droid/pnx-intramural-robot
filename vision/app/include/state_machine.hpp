@@ -1,0 +1,71 @@
+// 动作库入口：维护观测、航向和定位状态，按调用方选定的动作和目标算速度。
+#pragma once
+
+#include "actions_config.hpp"
+#include "actions_types.hpp"
+#include "adapter/adapter.hpp"
+#include "controller/controller.hpp"
+#include "localization/localizer.hpp"
+
+#include <cstdint>
+#include <optional>
+
+namespace app
+{
+    class StateMachine
+    {
+      public:
+        // 构造时传入动作参数、适配层配置和控制器配置。
+        StateMachine(const ActionsConfig &config, const adapter::AdapterConfig &adapter_config,
+                     const controller::ControllerConfig &controller_config);
+
+        // 每帧先缓存两路观测、车速和时间戳，分别更新 MARK 和 TAG 的新鲜度。
+        void update(const Input &input);
+
+        // 设置平移搜索速度（车体系 vy，m/s，向左为正）。换向时保持角不变。
+        void set_search_lateral_velocity(double velocity);
+
+        // 每帧在 update 后调用一次。只用所选目标校正定位，执行动作并返回车体系速度指令。
+        // 同一量测只处理一次。同帧位置和已采纳的 yaw 齐全时校正 θ 和 d，其余帧按车速积分。
+        controller::Command tick(Action action, adapter::Target target);
+
+        // 重新进入兑换区时调用，换目标不调。清除定位锚定、航向滤波、搜索方向、保持角、
+        // 上帧命令、两路新鲜度及去重和计时用的时戳。
+        void reset();
+
+        // 返回定位状态 θ 和 d，未锚定时为空。换目标后首次校正前，d 仍对应原参照线。
+        std::optional<localization::State> state() const;
+
+        // 距指定目标上次检出的秒数，从未检出时为空。
+        std::optional<double> freshness(adapter::Target target) const;
+
+        // 指定目标的车体系位置（m），供显示。无位置时为空。
+        std::optional<controller::Vec2> target_position(adapter::Target target) const;
+
+        // 指定目标的车体系表观速度（m/s），供显示。无速度时为空。
+        std::optional<controller::Vec2> target_velocity(adapter::Target target) const;
+
+      private:
+        // 两路观测分别计时，检出和航向滤波各记一个时戳。
+        struct TargetHistory
+        {
+            std::optional<std::int64_t> last_detection_us; // 上次检出，用于计算新鲜度
+            std::optional<std::int64_t> last_processed_us; // 上次送入滤波器的量测，拒收也去重
+        };
+
+        ActionsConfig config_;              // 本实例的动作参数，含当前平移搜索速度
+        adapter::Adapter adapter_;          // 相机系转车体系，按目标和模式取期望状态
+        controller::Controller controller_; // 两个目标共用一个航向滤波器
+        localization::Localizer localizer_; // 维护 θ 和 d
+
+        Input input_{};                              // 本帧输入
+        TargetHistory mark_history_;                 // MARK 检出和去重时戳
+        TargetHistory tag_history_;                  // TAG 检出和去重时戳
+        std::optional<std::int64_t> previous_us_;    // 上帧时刻，首帧为空
+        std::optional<adapter::Target> last_target_; // 上帧目标，切换时打断航向重捕
+        bool distance_valid_ = false;                // 当前目标是否已校正过 d
+        bool scan_reversed_ = false;                 // 是否反向使用配置的扫描角速度
+        std::optional<double> held_heading_;         // 平移搜索保持角，rad，未锚定时为空
+        controller::Command last_command_{};         // 上帧 tick 返回的速度指令
+    };
+} // namespace app

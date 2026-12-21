@@ -19,6 +19,7 @@
 - **更新 FOLLOW 平移保护时**，重新打包并沿用板端配置。室内可先测稳定检出和无 MARK 的帧率，连接 C 板后再用 MARK 单目标配置验遮挡、平移归零与重检恢复。 [板测步骤](performance/implementation/follow-translation-freshness.md#下一轮板测)
 - **更新到带检测开关的版本时**，使用包含新入口与检测配置加载器的部署工程。在打包前加入应用检测配置，安装后将该文件同步到 `/root/config`。两个开关分别以 `1` 启用、`0` 关闭，重启后生效。 [应用配置](../app/README.md#板端部署配置) · [主组件构建文件](https://github.com/shenghaotu81-droid/pnx-maixcam-app/blob/main/main/CMakeLists.txt)
 - **启用 TAG 跟随时**，打开 TAG 开关，把已标定的板端 `pose.yaml` 补上 AprilTag ID 和实际尺寸，更新部署仓与板上的 `/root/config/pose.yaml`。用同时可见的 MARK 和 TAG 验证 MARK 优先，再分别遮挡两个目标，核对 MARK 超时后接管、TAG 超时后归零以及 MARK 重检当帧恢复。 [应用配置](../app/README.md#板端部署配置)
+- **接入动作库构建时**，部署仓的 `main/CMakeLists.txt` 需同时纳入 app 和 localization，`config/` 补上 [actions.yaml](../app/config/actions.yaml)。当前跟随测试仍用 `app-test.yaml`，不要求板上已有动作配置。
 - **准备升级**，沿用 `app.yaml` 的 `id`，把 `version` 增到新版本，例如 `'0.1.1'`。需要让试验版和正式状态机版共存时，给它们不同的 App ID 和板端配置目录。
 
 ## 2. 打包并安装

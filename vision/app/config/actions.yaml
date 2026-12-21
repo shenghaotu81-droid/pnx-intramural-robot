@@ -1,0 +1,7 @@
+%YAML:1.0
+---
+# 默认值待实车调。左右界和航向死区用 rad，平移速度用 m/s，向右为负。
+search_rotate_min_heading: -1.05
+search_rotate_max_heading: 1.05
+search_lateral_velocity: -0.1
+heading_deadband: 0.05

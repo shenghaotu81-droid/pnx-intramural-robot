@@ -95,7 +95,7 @@ endif()
 
 ### `main/CMakeLists.txt`
 
-直接使用部署仓的定义。主组件以 C++17 编译比赛仓库中的板端入口、检测配置加载器、视觉管线和五个外围模块，并链接 AprilTag 静态库和 MaixCDK 的 OpenCV 等组件。 [主组件构建文件](https://github.com/shenghaotu81-droid/pnx-maixcam-app/blob/main/main/CMakeLists.txt)
+直接使用部署仓的定义。主组件以 C++17 编译板端测试入口、检测配置加载器、视觉管线及 camera、controller、adapter、localization、serial、display、app，并链接 AprilTag 静态库和 MaixCDK 的 OpenCV 等组件。 [主组件构建文件](https://github.com/shenghaotu81-droid/pnx-maixcam-app/blob/main/main/CMakeLists.txt)
 
 ### `app.yaml`
 
@@ -116,14 +116,13 @@ files:
 
 ```gitignore
 deps/
-config/
 build/
 dist/
 ```
 
 ## 4. 准备配置并打包
 
-首次从比赛仓库复制十份配置，再放入这台相机的标定和调试参数。 `pose.yaml` 引用同目录的 `calibration.yaml`，`tracking.yaml` 引用 `tracking_profile.yaml`。下列命令复制九份模块配置，再按应用配置说明复制控制 MARK 和 TAG 开关的第十份。当前相机用 1440×1080 原图与 832×624 工作图，VPSS 双路 NV21，默认单缓冲。 [应用配置](../app/README.md#板端部署配置) · [相机配置](../camera/config/camera.yaml) · [标定说明](resolution-change-impact.md#比赛标定的适用条件)
+部署仓的 `config/` 已包含配置。手工创建工程时用下列命令复制模板，再放入这台相机的标定和调试参数。已有实车配置时只补缺少的文件。`pose.yaml` 引用同目录的 `calibration.yaml`，`tracking.yaml` 引用 `tracking_profile.yaml`。当前相机用 1440×1080 原图与 832×624 工作图，VPSS 双路 NV21，默认单缓冲。 [应用配置](../app/README.md#板端部署配置) · [相机配置](../camera/config/camera.yaml) · [标定说明](resolution-change-impact.md#比赛标定的适用条件)
 
 ```bash
 mkdir -p config
@@ -131,9 +130,11 @@ for module in camera adapter controller serial; do
   cp "$PNX_VISION_DIR/$module/config/$module.yaml" config/
 done
 cp "$PNX_VISION_DIR"/pipeline/config/{detector,pose,calibration,tracking,tracking_profile}.yaml config/
+cp "$PNX_VISION_DIR/app/tools/app-test/config/app-test.yaml" config/
+cp "$PNX_VISION_DIR/app/config/actions.yaml" config/
 ```
 
-配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，包内有 RISC-V musl 程序、十份配置、八个 OpenCV 共享库和许可证。
+配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，包内有 RISC-V musl 程序、十一份配置、八个 OpenCV 共享库和许可证。当前跟随测试使用 `app-test.yaml` 控制检测开关，随包的 `actions.yaml` 留给动作库。
 
 ```bash
 maixcdk release -p maixcam --toolchain-id default

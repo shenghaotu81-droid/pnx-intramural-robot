@@ -22,7 +22,7 @@
 
 ## 运行
 
-在仓库根目录独立构建。默认开启 `BUILD_TESTING`，构建全部测试目标后再运行 CTest。
+独立构建 `app` 需要 C++17、OpenCV 和线程库。在仓库根目录执行以下命令。默认开启 `BUILD_TESTING`，构建全部测试目标后再运行 CTest。
 
 ```sh
 cmake -S vision/app -B /tmp/speed-sender-test -DCMAKE_BUILD_TYPE=Release
