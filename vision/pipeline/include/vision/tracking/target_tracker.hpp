@@ -22,6 +22,9 @@ namespace mark::tracking
         // 实现是“先复制再提交”：先把当前状态拷一份给 candidate，在 candidate 上推进一帧；只有这一帧的输入被接受（input_accepted_ 为真）才把 candidate 移回 impl_->state_；失败或抛异常就丢弃 candidate、保留旧状态，并返回一个带 "TRACK_MATH_REJECTED_NO_COMMIT" 事件的结果（坏帧不会毒化 tracker）
         TrackingResult step(const TrackingFrame &);
 
+        // 清空轨迹和输入帧序，保留配置。下一次唯一有效量测重新建轨。
+        void reset() noexcept;
+
       private:
         // struct Impl; + std::unique_ptr<Impl> impl_;——和 Detector、TagDetector 一样的 pimpl 手法
         // Impl 内部：config_（TrackingConfig）和 state_（State——卡尔曼滤波器 + 轨迹状态：live_/confirmed_ 标志、帧号、last_input_、last_measurement_、seed_）

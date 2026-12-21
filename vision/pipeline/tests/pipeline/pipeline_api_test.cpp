@@ -83,6 +83,28 @@ namespace
         check(coast.tracking.tracks_.size() == 1 &&
               coast.tracking.tracks_[0].state_ == mark::tracking::TrackState::Coasting &&
               coast.tracking.tracks_[0].last_measurement_stamp_.frame_id_ == 13, "coast missing");
+
+        // 复位后空帧不续旧轨迹，新一轮可从帧号和时戳 0 开始。
+        pipeline.reset();
+        pipeline.reset();
+        auto first_blank = process(pipeline, blank, 0);
+        check(pipeline.last_detection().status_ == mark::detector::Status::NOT_DETECTED &&
+              first_blank.tracking.tracks_.empty(), "frame history or track survived reset");
+        auto restarted = process(pipeline, mark_image, 1);
+        check(restarted.tracking.events_ == std::vector<std::string>{"TRACK_CREATED"} &&
+              restarted.tracking.tracks_.size() == 1 && !restarted.tracking.association_nis_ &&
+              !restarted.tracking.tracks_[0].velocity_mps_, "first MARK inherited old state");
+        auto confirmed = process(pipeline, mark_image, 2);
+        check(confirmed.tracking.tracks_.size() == 1 && confirmed.tracking.tracks_[0].velocity_mps_,
+              "second MARK did not initialize velocity after reset");
+
+        // 相机帧号连续时也能换轮。关检测的设置保留，上一帧的检测结果清空。
+        pipeline.set_mark_detection(false);
+        pipeline.reset();
+        check(pipeline.last_detection().detections_.empty(), "MARK cache survived reset");
+        auto empty = process(pipeline, mark_image, 3);
+        check(!empty.poses.at(0).estimate_ && empty.tracking.tracks_.empty(),
+              "reset enabled MARK or retained the track");
     }
 
     void tag_no_profile(mark::Pipeline &pipeline, const cv::Mat &mark_image)
@@ -126,6 +148,21 @@ namespace
 
         process(pipeline, cv::Mat::zeros(mark_image.size(), mark_image.type()), 25);
         check(pipeline.last_tag_detection().empty(), "tag detection survived a miss");
+
+        // TAG 缓存随复位清空，检测器和空跟踪 profile 继续沿用。
+        process(pipeline, tags, 26);
+        check(pipeline.last_tag_detection().size() == 2, "missing TAG before reset");
+        pipeline.reset();
+        check(pipeline.last_tag_detection().empty(), "TAG cache survived reset");
+        pipeline.set_tag_detection(false);
+        pipeline.reset();
+        check(process(pipeline, tags, 27).poses.size() == 1, "reset enabled TAG");
+        pipeline.set_tag_detection(true);
+        check(process(pipeline, tags, 28).poses.size() == 3, "TAG lost after reset");
+        pipeline.set_mark_detection(true);
+        auto restarted = process(pipeline, mark_image, 29);
+        check(restarted.poses.at(0).estimate_ && restarted.tracking.tracks_.empty(),
+              "reset changed empty tracking profile");
     }
 }
 

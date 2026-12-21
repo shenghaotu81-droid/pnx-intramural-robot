@@ -40,6 +40,9 @@ namespace mark
         PipelineOutput process(const cv::Mat &work_gray, const cv::Mat &original_gray,
                                const pose::CaptureStamp &stamp);
 
+        // 新一轮首帧前调用。清空帧序、跟踪状态和两路检测结果，保留配置和检测开关。
+        void reset() noexcept;
+
         // 两个开关默认开启，从下一次 process 生效；TAG 还需要配置白名单。
         // 关闭 MARK 时发布带本帧帧戳的空 MARK 观测，关闭 TAG 时不发布 APRILTAG 观测。
         // 跟踪器仍按配置的来源逐帧推进。
@@ -49,7 +52,7 @@ namespace mark
         // 配置借自本实例，其中的 Mat 及其共享数据只供读取。
         const pose::PoseConfig &pose_config() const { return pose_config_; }
 
-        // 两个检测接口都借用本帧缓存。process 正常返回后读取，跨帧保留请复制。
+        // 两个检测接口都借用本帧缓存。process 正常返回后读取，跨帧或跨 reset 保留请复制。
         const detector::FrameResult &last_detection() const { return last_detection_; }
         // APRILTAG 位姿观测的 detection_index_ 对应此处的原图角点检测。未启用时为空。
         const std::vector<pose::TagObservation> &last_tag_detection() const { return last_tags_; }

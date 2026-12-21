@@ -6,7 +6,7 @@
 
 - 板端照片、静态内参与动态 q 标定素材的采集和导出见[采集工具](tools/README.md)。
 - 历轮板测、实现对照和实地 FOLLOW 数据见[性能报告与数据索引](docs/performance/README.md)。
-- `pipeline/`：视觉管线库，密封。检测 → 位姿 → 跟踪，内部不动。
+- `pipeline/`：视觉管线库，密封。检测 → 位姿 → 跟踪。新一轮开始前可调用 [`Pipeline::reset()`](pipeline/README.md#换轮复位) 清除上一轮的跟踪状态和检测结果。
 - `controller/`：通用控制器库。根据当前状态和期望状态算速度，可读取平滑 yaw 和最后采用的量测时刻。航向滤波与速度计算可分步调用，航向环可直接用定位角 θ。[控制器接口](controller/README.md#航向滤波与速度计算)
 - `localization/`：定位状态库。用量测锚定相对参照的朝向角和有符号垂直距离，量测间按车体系速度推算。[定位接口](localization/README.md#接口)
 - `adapter/`：适配层库。把 pipeline 的相机系输出转成车体系，按 mode 拼出 G5 要的 CurrentState/DesiredState，只做几何 + 语义，不做判断。

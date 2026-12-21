@@ -66,4 +66,12 @@ namespace mark
         output.tracking = tracker_.step({stamp, output.poses});
         return output;
     }
+
+    void Pipeline::reset() noexcept
+    {
+        detector_.reset();
+        tracker_.reset();
+        last_detection_ = {};
+        last_tags_.clear();
+    }
 }

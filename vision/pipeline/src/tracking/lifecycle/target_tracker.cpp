@@ -171,6 +171,11 @@ namespace mark::tracking
 
     TargetTracker::~TargetTracker() = default;
 
+    void TargetTracker::reset() noexcept
+    {
+        impl_->state_ = State{};
+    }
+
     TrackingResult TargetTracker::step(const TrackingFrame &f)
     {
         try
