@@ -6,6 +6,8 @@
 
 在仓库根目录执行。控制器独立构建需要 OpenCV core，默认启用 `BUILD_TESTING`。CTest 会运行六项仿真、配置加载和 yaw 滤波回归，共八项。配置加载测试覆盖重捕阈值的默认值和显式覆盖。`controller_yaw_filter_test` 覆盖三帧确认、逐帧限步、窗口走散、缺测和复位、跨 ±π、门限等号，以及 `Controller::smoothed_yaw()` 和 `last_accepted_yaw_us()` 在初始化、拒收、缺测、重捕和复位时的返回值。另检查未传时戳且指定角速度时，仍能读到 EMA 更新后的平滑 yaw。 [有界重捕实施报告](../../docs/performance/implementation/controller-yaw-reacquisition.md)
 
+`controller_yaw_filter_test` 还验证分步调用。缺测后重捕重新计数，`compute()` 使用外部朝向，保留角速度覆盖行为，多次计算不改变平滑值、采用时刻和重捕进度。[拆分与回归报告](../docs/controller-split-report.md)
+
 ```sh
 cmake -S vision/controller -B vision/controller/build
 cmake --build vision/controller/build

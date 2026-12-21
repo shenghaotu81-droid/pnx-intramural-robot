@@ -6,7 +6,7 @@
 
 坐标系：车体系（2D）。原点在车子中心，+x 为车头朝向（前进方向），+y 为车子左侧，+z 向上（右手系）。位置单位 m，速度单位 m/s，角度单位 rad（从 +x 轴起算，逆时针为正），角速度单位 rad/s。
 
-输入是两个 struct，输出是一个速度指令。所有量都在同一车体系内。
+`Controller::update()` 接收当前状态和期望状态，返回速度指令。需要在滤波后校正定位时，可分两步调用。所有量都在同一车体系内。
 
 ### 当前状态
 
@@ -52,11 +52,22 @@ struct Command {
 
 应用层按模式和位置量测时效决定实际发送值，再将线速度和角速度填入 `serial::VelocityCommand`，通过 `0x0001` 发送。 [板端入口](../app/tools/app-test/src/main.cpp)
 
+### 航向滤波与速度计算
+
+板端视觉 App 继续调用 `update(current, desired, heading_measurement_us)`。它先用 `current.target_heading` 调 `update_yaw()`，再将返回的平滑 yaw 传给 `compute()`。
+
+需要用定位角 θ 控制时，按以下顺序调用[控制器接口](include/controller/controller.hpp)。
+
+1. `update_yaw(raw_yaw, heading_measurement_us)` 只更新滤波器，返回平滑 yaw（rad）。缺测传 `std::nullopt`，清空重捕窗口，保留平滑值和最后采用时刻。
+2. 调用方校正或推算出 θ，再调 `compute(current, desired, θ)`。航向 P 环直接用 θ，忽略 `current.target_heading`。指定 `desired.angular_velocity` 时仍直接输出该角速度。`compute()` 不改变滤波状态。
+
+同一量测只滤一次。分步调用后无需再调 `update()`。[拆分与回归报告](docs/controller-split-report.md)
+
 ### 航向量测时刻
 
-`Controller::update(current, desired, heading_measurement_us)` 的第三个参数接收可选的单调微秒时戳。板端视觉 App 传入与 Pipeline 相同的相机读帧时戳。调用后可读取两个值。
+`update()` 的第三个参数和 `update_yaw()` 的第二个参数接收可选的单调微秒时戳。板端视觉 App 传入与 Pipeline 相同的相机读帧时戳。调用后可读取两个值。
 
-- `Controller::smoothed_yaw() const` 返回航向 P 环使用的平滑 yaw（`double`，rad）。正对为 0，俯视逆时针为正。指定角速度覆盖输出时，仍可直接读取滤波值。
+- `Controller::smoothed_yaw() const` 返回滤波器的平滑 yaw（`double`，rad）。正对为 0，俯视逆时针为正。指定角速度覆盖输出时，仍可直接读取滤波值。
 - `Controller::last_accepted_yaw_us() const` 返回最近一次采用的航向量测时刻。若该次量测未带时戳，返回 `std::nullopt`，平滑值仍会更新。
 
 首次采用量测前和 `reset()` 后，平滑值为 0，时戳为空。拒收或缺测时，两者保持原值。单凭 0 无法判断目标是否正对。每帧都传时戳时，G3 可用同一单调时钟的当前时刻减去最后采用时刻，判断航向量测是否仍然有效。 [有界重捕方案](docs/yaw-reacquisition-plan.md)

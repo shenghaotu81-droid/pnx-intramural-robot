@@ -68,6 +68,33 @@ namespace
         }
     }
 
+    // 切目标时只打断重捕。用外部朝向算速度不能改变滤波值、时戳或重捕进度。
+    void check_split_update()
+    {
+        Controller controller({});
+        controller.update_yaw(0.10, 100);
+        controller.update_yaw(0.45, 101);
+        controller.update_yaw(0.45, 102);
+        check(controller.update_yaw(std::nullopt) == 0.10, "missing yaw lost the estimate");
+        controller.update_yaw(0.45, 103);
+        controller.update_yaw(0.45, 104);
+        check(controller.last_accepted_yaw_us() == 100, "old samples entered the new window");
+
+        CurrentState current{};
+        current.target_heading = 0.45;
+        DesiredState desired{};
+        desired.target_heading = 0.05;
+        const auto command = controller.compute(current, desired, -0.15);
+        check(std::abs(command.angular_velocity + 0.60) < 1e-12, "external heading ignored");
+        desired.angular_velocity = 0.30;
+        check(controller.compute(current, desired, -0.15).angular_velocity == 0.30,
+              "angular override ignored");
+        check(controller.smoothed_yaw() == 0.10 && controller.last_accepted_yaw_us() == 100,
+              "compute changed the yaw estimate or timestamp");
+        check(std::abs(controller.update_yaw(0.45, 105) - 0.185) < 1e-12,
+              "compute interrupted reacquisition");
+    }
+
     void check_controller_freshness()
     {
         Controller controller({});
@@ -132,6 +159,7 @@ int main()
         check_reacquisition();
         check_window_and_equalities();
         check_wrapping();
+        check_split_update();
         check_controller_freshness();
     }
     catch (const std::exception &error)

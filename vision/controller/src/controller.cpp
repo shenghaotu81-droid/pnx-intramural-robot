@@ -13,12 +13,24 @@ namespace controller
     Command Controller::update(const CurrentState &current, const DesiredState &desired,
                                std::optional<std::int64_t> heading_measurement_us)
     {
-        // 1. 有量测时滤 yaw，缺测时打断重捕窗口。
-        if (current.target_heading)
-            yaw_filter_.update(*current.target_heading, heading_measurement_us);
-        else
-            yaw_filter_.miss_measurement();
+        const double yaw = update_yaw(current.target_heading, heading_measurement_us);
+        return compute(current, desired, yaw);
+    }
 
+    double Controller::update_yaw(std::optional<double> raw_yaw,
+                                  std::optional<std::int64_t> heading_measurement_us)
+    {
+        // 1. 有量测时滤 yaw，缺测时打断重捕窗口。
+        if (raw_yaw)
+            return yaw_filter_.update(*raw_yaw, heading_measurement_us);
+
+        yaw_filter_.miss_measurement();
+        return yaw_filter_.smoothed_yaw();
+    }
+
+    Command Controller::compute(const CurrentState &current, const DesiredState &desired,
+                                double heading) const
+    {
         // 2. 算前馈（有表观速度：表观 + ω×p + 车速（ω×p = ω·(-p.y, p.x)）；TAG 没表观速度，前馈就是 0）。
         Vec2 feedforward_velocity{0.0, 0.0};
         if (current.target_velocity.has_value() && current.target_position.has_value() && desired.target_position.has_value())
@@ -46,11 +58,11 @@ namespace controller
         total_command.x = position_p.x + feedforward_velocity.x;
         total_command.y = position_p.y + feedforward_velocity.y;
 
-        // 4. 有期望朝向时，用当前平滑 yaw 算航向 P。指定期望角速度时直接输出该值。
+        // 4. 有期望朝向时，用传入的当前朝向算航向 P。指定期望角速度时直接输出该值。
         double heading_error = 0.0;
         if (desired.target_heading.has_value())
         {
-            heading_error = desired.target_heading.value() - yaw_filter_.smoothed_yaw();
+            heading_error = desired.target_heading.value() - heading;
             // 航向误差统一使用 [-π, π] 内的包角。
             heading_error = wrap_angle(heading_error);
         }
