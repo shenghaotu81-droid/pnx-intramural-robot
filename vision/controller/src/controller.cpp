@@ -31,7 +31,7 @@ namespace controller
     Command Controller::compute(const CurrentState &current, const DesiredState &desired,
                                 double heading) const
     {
-        // 2. 算前馈（有表观速度：表观 + ω×p + 车速（ω×p = ω·(-p.y, p.x)）；TAG 没表观速度，前馈就是 0）。
+        // 2. 表观速度补偿自车转动和平移后，整体乘前馈系数。TAG 没有表观速度，前馈为 0。
         Vec2 feedforward_velocity{0.0, 0.0};
         if (current.target_velocity.has_value() && current.target_position.has_value() && desired.target_position.has_value())
         {
@@ -41,6 +41,8 @@ namespace controller
             feedforward_velocity.y += current.car_angular_velocity * (current.target_position->x);
             feedforward_velocity.x += current.car_velocity.x;
             feedforward_velocity.y += current.car_velocity.y;
+            feedforward_velocity.x *= config_.position.feedforward_gain;
+            feedforward_velocity.y *= config_.position.feedforward_gain;
         }
 
         // 3. 位置 P + 前馈（期望位置和实测位置都有）。
@@ -50,10 +52,10 @@ namespace controller
             position_error.x = desired.target_position->x - current.target_position->x;
             position_error.y = desired.target_position->y - current.target_position->y;
         }
-        // 位置环 P 增益，1/s
+        // 纵向和横向分别用各自的位置 P 增益，1/s。
         Vec2 position_p{0.0, 0.0};
-        position_p.x = config_.position.gain * -position_error.x;
-        position_p.y = config_.position.gain * -position_error.y;
+        position_p.x = config_.position.gain_x * -position_error.x;
+        position_p.y = config_.position.gain_y * -position_error.y;
         Vec2 total_command{0.0, 0.0};
         total_command.x = position_p.x + feedforward_velocity.x;
         total_command.y = position_p.y + feedforward_velocity.y;

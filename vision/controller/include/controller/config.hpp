@@ -1,14 +1,16 @@
-// ControllerConfig 包含位置、航向增益及 yaw 滤波参数。
+// ControllerConfig 包含位置、前馈、航向增益及 yaw 滤波参数。
 
 #pragma once
 
 namespace controller
 {
 
-    // 增益单位是 1/s（位置误差 m → 速度 m/s；航向误差 rad → 角速度 rad/s）
+    // 位置和航向 P 增益单位是 1/s（位置误差 m → 速度 m/s，航向误差 rad → 角速度 rad/s）。
     struct PositionConfig
     {
-        double gain = 3.0; // 位置环 P 增益，3/s
+        double gain_x = 3.0;           // 纵向位置 P 增益，1/s
+        double gain_y = 3.0;           // 横向位置 P 增益，1/s
+        double feedforward_gain = 1.0; // 速度前馈系数，无量纲，0 关闭，1 全量
     };
 
     struct HeadingConfig
@@ -25,7 +27,7 @@ namespace controller
 
     struct ControllerConfig
     {
-        PositionConfig position;    // 位置环参数
+        PositionConfig position;    // 位置环和速度前馈参数
         HeadingConfig heading;      // 航向环参数
         YawFilterConfig yaw_filter; // yaw 滤波参数
     };

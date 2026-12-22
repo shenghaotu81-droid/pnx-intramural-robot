@@ -9,7 +9,10 @@ namespace
     void check_config(const std::filesystem::path &path, const controller::ControllerConfig &expected)
     {
         const auto actual = controller::load_controller_config(path);
-        if (actual.position.gain != expected.position.gain || actual.heading.gain != expected.heading.gain)
+        if (actual.position.gain_x != expected.position.gain_x ||
+            actual.position.gain_y != expected.position.gain_y ||
+            actual.position.feedforward_gain != expected.position.feedforward_gain ||
+            actual.heading.gain != expected.heading.gain)
             throw std::runtime_error(path.string() + " gain mismatch");
         if (actual.yaw_filter.gate_threshold != expected.yaw_filter.gate_threshold ||
             actual.yaw_filter.alpha != expected.yaw_filter.alpha ||
@@ -45,11 +48,18 @@ int main()
         check_config("config/alpha_only.yaml", alpha_only);
 
         controller::ControllerConfig without_alpha;
-        without_alpha.position.gain = 4.0;
+        without_alpha.position.gain_x = 4.0;
+        without_alpha.position.gain_y = 1.5;
+        without_alpha.position.feedforward_gain = 0.5;
         without_alpha.heading.gain = 2.0;
         without_alpha.yaw_filter.gate_threshold = 0.25;
         without_alpha.yaw_filter.reacquire_spread_rad = 0.075;
         check_config("config/without_alpha.yaml", without_alpha);
+
+        // 显式写 0 关闭前馈，省略的两个位置增益仍取默认值。
+        controller::ControllerConfig feedforward_off;
+        feedforward_off.position.feedforward_gain = 0.0;
+        check_config("config/feedforward_off.yaml", feedforward_off);
         check_missing_file();
         return 0;
     }

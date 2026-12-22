@@ -192,7 +192,9 @@ namespace
     ControllerConfig gains(double position, double heading)
     {
         ControllerConfig config{};
-        config.position.gain = position;
+        // 原有仿真和扫描两轴取相同的 Kp，保留原来的 kp 输出列。
+        config.position.gain_x = position;
+        config.position.gain_y = position;
         config.heading.gain = heading;
         return config;
     }
@@ -316,7 +318,7 @@ namespace
     bool report_mark(const ControllerConfig &config)
     {
         const auto samples = simulate(Scenario::Mark, config);
-        std::cout << config.position.gain << ',' << config.heading.gain << ',';
+        std::cout << config.position.gain_x << ',' << config.heading.gain << ',';
         if (samples.size() != kMarkFrames)
         {
             std::cout << "diverged,,,,,,,,,,\n";
@@ -352,7 +354,7 @@ namespace
     {
         const auto samples = simulate(scenario, config);
         const int frames = settings(scenario).frames;
-        std::cout << config.position.gain << ',' << config.heading.gain << ',';
+        std::cout << config.position.gain_x << ',' << config.heading.gain << ',';
         if (static_cast<int>(samples.size()) != frames)
         {
             std::cout << "diverged,,,,,,,,,\n";
@@ -464,10 +466,42 @@ namespace
         std::cout << "measured_omega_radps,held_omega_radps,recovered_omega_radps,coast_vy_mps\n"
                   << measured.angular_velocity << ',' << extrapolated.angular_velocity << ','
                   << recovered.angular_velocity << ',' << extrapolated.velocity.y << '\n';
+        const double expected_vy = 0.5 + config.position.gain_y * 0.5 * kDt;
         return std::abs(measured.angular_velocity - config.heading.gain * 0.10) < 1e-12 &&
                extrapolated.angular_velocity == measured.angular_velocity &&
                std::abs(recovered.angular_velocity - config.heading.gain * 0.09) < 1e-12 &&
-               std::abs(extrapolated.velocity.y - (0.5 + config.position.gain * 0.5 * kDt)) < 1e-12;
+               std::abs(extrapolated.velocity.y - expected_vy) < 1e-12;
+    }
+
+    bool check_position_gains()
+    {
+        // 位置 P 为 (0.5, -1.0) m/s，表观速度加上 ω×p 和车速后为 (1.0, 0.5) m/s。
+        CurrentState current{{0.5, -0.25}, 0.5, Vec2{1.0, -0.5}, Vec2{0.25, 0.25}, 0.25};
+        DesiredState desired{Vec2{0.75, -0.25}, 0.0, {}};
+        ControllerConfig config{};
+        config.position.gain_x = 2.0;
+        config.position.gain_y = 4.0;
+        const auto check = [&](double gain, double vx, double vy)
+        {
+            config.position.feedforward_gain = gain;
+            const auto command = Controller(config).update(current, desired);
+            return command.velocity.x == vx && command.velocity.y == vy &&
+                   std::abs(command.angular_velocity - 0.75) < 1e-12;
+        };
+        if (!check(1.0, 1.5, -0.5) || !check(0.5, 1.0, -0.75) || !check(0.0, 0.5, -1.0))
+            return false;
+
+        // TAG 无表观速度，只保留位置 P。缺实测或期望位置时，两轴都不输出平移。
+        current.target_velocity.reset();
+        if (!check(0.5, 0.5, -1.0))
+            return false;
+        current.target_velocity = Vec2{0.25, 0.25};
+        desired.target_position.reset();
+        if (!check(0.5, 0.0, 0.0))
+            return false;
+        desired.target_position = Vec2{0.75, -0.25};
+        current.target_position.reset();
+        return check(0.5, 0.0, 0.0);
     }
 
     void sweep_gains()
@@ -530,6 +564,10 @@ int main(int argc, char **argv)
     {
         passed = report_bias();
     }
+    else if (mode == "position-gains")
+    {
+        passed = check_position_gains();
+    }
     else if (mode == "gain-sweep")
     {
         sweep_gains();
@@ -538,7 +576,8 @@ int main(int argc, char **argv)
     else
     {
         std::cerr << "Usage: controller_sim "
-                     "<mark|tag-align|tag-retreat|search|yaw-hold|feedforward-bias|gain-sweep>\n";
+                     "<mark|tag-align|tag-retreat|search|yaw-hold|feedforward-bias|"
+                     "position-gains|gain-sweep>\n";
         return 2;
     }
     if (!passed)

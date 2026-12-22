@@ -1,7 +1,9 @@
 %YAML:1.0
 ---
 position:
-  gain: 4.0
+  gain_x: 4.0
+  gain_y: 1.5
+  feedforward_gain: 0.5
 heading:
   gain: 2.0
 yaw_filter:

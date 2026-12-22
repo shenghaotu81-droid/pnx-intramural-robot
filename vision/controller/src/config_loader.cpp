@@ -13,8 +13,12 @@ namespace controller
 
         ControllerConfig config;
         const auto position = fs["position"], heading = fs["heading"], yaw = fs["yaw_filter"];
-        if (!position["gain"].empty())
-            position["gain"] >> config.position.gain;
+        if (!position["gain_x"].empty())
+            position["gain_x"] >> config.position.gain_x;
+        if (!position["gain_y"].empty())
+            position["gain_y"] >> config.position.gain_y;
+        if (!position["feedforward_gain"].empty())
+            position["feedforward_gain"] >> config.position.feedforward_gain;
         if (!heading["gain"].empty())
             heading["gain"] >> config.heading.gain;
         if (!yaw["gate_threshold"].empty())

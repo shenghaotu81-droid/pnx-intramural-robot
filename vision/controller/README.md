@@ -87,11 +87,21 @@ struct Command {
 
 加载器使用 OpenCV core 的 `FileStorage` 读取 YAML，库私有链接 `opencv_core`，公共头文件只用 C++17 标准库。部署时将模板复制到配置目录，修改增益或 yaw 滤波参数后重启生效。[配置模板](config/controller.yaml) · [加载器验证报告](docs/config-loader-report.md)
 
-`yaw_filter.reacquire_spread_rad` 默认 `0.05`，表示重捕窗口内允许的最大两两包角差，单位为 rad。缺少该键的原板端配置可直接使用。确认帧数固定为三，重捕单步上限由 `alpha * gate_threshold` 推得。 [配置模板](config/controller.yaml) · [有界重捕实施报告](../docs/performance/implementation/controller-yaw-reacquisition.md)
+| `position` 字段 | 默认值 | 作用 |
+| --- | --- | --- |
+| `gain_x` | 3.0 /s | 纵向位置 P 增益，车体 x 轴 |
+| `gain_y` | 3.0 /s | 横向位置 P 增益，车体 y 轴 |
+| `feedforward_gain` | 1.0 | 两轴共用的速度前馈系数，无量纲。0 关闭，1 全量 |
+
+旧键 `position.gain` 不再读取。已有调参时，把原值分别写入 `gain_x` 和 `gain_y`，删掉旧键。C++ 调用方也要分别设置两个成员并重新编译。[位置增益与前馈调整报告](../docs/controller-position-gains-report.md)
+
+`yaw_filter.reacquire_spread_rad` 默认 `0.05`，表示重捕窗口内允许的最大两两包角差，单位为 rad。缺少该键时沿用默认值。确认帧数固定为三，重捕单步上限由 `alpha * gate_threshold` 推得。 [配置模板](config/controller.yaml) · [有界重捕实施报告](../docs/performance/implementation/controller-yaw-reacquisition.md)
 
 ## 做法
 
-- 内部做旋转补偿（ω × p），再 P + 前馈。
+- 实测位置和期望位置齐全时，取 `e = 实测位置 − 期望位置`。缺任一位置时，平移指令为零。
+- 有表观速度时，`v_ff = feedforward_gain × (表观速度 + ω × p + 车速)`，其中 `ω × p = ω·(−p.y, p.x)`。缺表观速度时前馈为零。
+- 车体系速度为 `vx = gain_x × e.x + v_ff.x`、`vy = gain_y × e.y + v_ff.y`。航向环仍使用 `heading.gain`。
 - 不做坐标变换、不解释语义。变换和期望状态由调用方（adapter/ 库）给。
 
 ## 覆盖的动作
@@ -101,7 +111,7 @@ struct Command {
 ## 状态
 
 - 生产控制器实现前馈、位置 P、航向 P，以及带有界重捕的 yaw 门控 EMA。可直接读取平滑 yaw 和量测采用时刻。 [有界重捕实施报告](../docs/performance/implementation/controller-yaw-reacquisition.md)
-- 仿真：harness 已接入 CTest，6 项全过；推荐 Kp=3 /s、Kh=3 /s，见 [仿真报告](docs/sim-report.md)。
+- [仿真报告](docs/sim-report.md)中的 Kp 同时用于纵横两轴，前馈系数取 1。推荐起点为两轴位置增益和航向增益各 3 /s。
 - [板端视觉 App](../app/README.md) 已接入串口 `0x0001` 输出。正式 G3 待实现，仿真推荐增益仍需实车复核。
 
 独立构建控制器后可用 CTest 运行仿真 harness，构建命令与场景说明见 [tests/README.md](tests/README.md)。

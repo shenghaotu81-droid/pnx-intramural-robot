@@ -124,7 +124,7 @@ namespace app
 - search_rotate 未锚定时按 adapter 的 `scan_angular_velocity` 原地单向转，锚定后在左右界之间来回扫。左转时 θ 减小，到左界改右转。右转时 θ 增大，到右界改左转。
 - search_lateral 按当前设定的速度平移。已锚定时保持进入动作时的 θ。未锚定时角速度为零，平移中首次锚定就保持当时的 θ。换向时保持角不变。主程序负责计时、限距，决定何时换向或停止。
 - backup 双向调距并保角。没有当前目标的有效 d 时，线速度和角速度都为零。
-  - 纵向按 `vx = position.gain × (d - d_ref)` 调距，期望距离 `d_ref` 取 adapter 的 `backup_target_position.x`，增益取控制器的 `position.gain`。不加前馈，`vy` 为零。
+  - 纵向按 `vx = position.gain_x × (d - d_ref)` 调距，期望距离 `d_ref` 取 adapter 的 `backup_target_position.x`，增益取控制器的纵向位置 P 增益。不加前馈，`vy` 为零。
   - 航向 P 环用 θ 算角速度，期望航向取 adapter 的 `backup_target_heading`，默认 0 rad（正对）。
 - align、search_lateral 和 backup 共用航向死区。航向误差归一化到 [−π, π] 后，绝对值小于 `heading_deadband` 就给零角速度，平移不受影响。
 
