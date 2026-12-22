@@ -1,0 +1,7 @@
+%YAML:1.0
+---
+# 非对称扫描范围，便于核对左右界。角度用 rad，速度用 m/s。
+search_rotate_min_heading: -0.25
+search_rotate_max_heading: 0.5
+search_lateral_velocity: 0.2
+heading_deadband: 0.125

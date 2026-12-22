@@ -1,0 +1,4 @@
+%YAML:1.0
+---
+# 平移速度显式写零，其余参数沿用默认值。
+search_lateral_velocity: 0.0

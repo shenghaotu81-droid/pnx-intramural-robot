@@ -1,3 +1,10 @@
+# 动作库按帧调用公开接口，配置样例从本目录读取。
+add_executable(actions_test actions_test.cpp)
+target_link_libraries(actions_test PRIVATE app)
+add_test(NAME actions_test COMMAND actions_test
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+set_tests_properties(actions_test PROPERTIES TIMEOUT 10)
+
 # SpeedSender 周期发送与线程生命周期测试，只依赖标准库，笔记本上跑。
 add_executable(speed_sender_test speed_sender_test.cpp)
 target_compile_features(speed_sender_test PRIVATE cxx_std_17)

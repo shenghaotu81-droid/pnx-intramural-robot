@@ -8,8 +8,8 @@ MaixCAM 上的应用层：状态机（动作库） + 速度发送 + 串口。
 
 ## 组件
 
-- [速度发送线程](include/speed_sender.hpp) 按固定周期把最新速度交给调用方注入的发送函数。控制逻辑负责更新速度，发送线程只取值和发送。[多线程笔记](docs/speed-sender-notes.md) · [测试说明](tests/README.md) · [测试报告](docs/speed-sender-test-report.md)
-- 主程序选择动作和目标，[动作库](#动作库)维护定位状态并返回速度指令。[接口](include/state_machine.hpp) · [方案核对报告](docs/actions-plan-report.md) · [实施报告](docs/actions-implementation-report.md)
+- [速度发送线程](include/speed_sender.hpp) 按固定周期把最新速度交给调用方注入的发送函数。控制逻辑负责更新速度，发送线程只取值和发送。[多线程笔记](docs/speed-sender-notes.md) · [测试说明](tests/README.md#速度发送线程) · [测试报告](docs/speed-sender-test-report.md)
+- 主程序选择动作和目标，[动作库](#动作库)维护定位状态并返回速度指令。[接口](include/state_machine.hpp) · [方案核对报告](docs/actions-plan-report.md) · [实施报告](docs/actions-implementation-report.md) · [测试说明](tests/README.md#动作库) · [测试报告](docs/actions-test-report.md)
 - 主程序待建，最后由主程序组装各组件。
 
 ## 速度发送线程
@@ -146,7 +146,7 @@ cmake --build build/app --target app
 
 ## 状态
 
-[状态机](src/state_machine.cpp)、[五个动作](src/actions.cpp)和[配置加载器](src/actions_config_loader.cpp)已实现。主机和 MaixCAM 交叉构建通过。动作库专项测试待补，正式主程序待接入。[实施报告](docs/actions-implementation-report.md)
+[状态机](src/state_machine.cpp)、[五个动作](src/actions.cpp)和[配置加载器](src/actions_config_loader.cpp)已实现。主机和 MaixCAM 交叉构建通过。[动作库专项测试](tests/actions_test.cpp) 10 组通过，正式主程序待接入。[实施报告](docs/actions-implementation-report.md) · [测试报告](docs/actions-test-report.md)
 
 速度发送线程已通过独立主机测试并接入[板端跟随测试](tools/app-test/README.md)。启动时由应用配置分别启用 MARK 和 TAG 检测，两路可用时入口优先跟随 500 ms 内有位置量测的 MARK，MARK 未建轨或量测超时后跟随 AprilTag。Auto 下两种目标都没有可用位置时发送零平移。[MARK 平移保护回放](../docs/performance/implementation/follow-translation-freshness.md)
 

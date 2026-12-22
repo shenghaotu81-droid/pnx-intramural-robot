@@ -1,8 +1,29 @@
 # app tests
 
-速度发送线程使用真实的 `app::SpeedSender`，向构造函数传入记录回调。测试只记录发送线程交给回调的速度、时刻和线程 ID，无需串口、相机或 MaixCDK。状态机等组件加入时，在本目录增加各自的测试目标。
+动作库和速度发送线程的主机测试均链接生产库 `app`，无需串口、相机或 MaixCDK。
 
 ## 覆盖范围
+
+### 动作库
+
+[`actions_test`](actions_test.cpp) 共 10 组。按默认安装旋转构造相机系观测，每帧调用一次 `update()` 和一次 `tick()`。时间、车速和角速度均由测试给定。通过公开接口核对车体系速度、定位状态和观测，计算结果的绝对误差须小于 `1e-9`。[测试报告](../docs/actions-test-report.md)
+
+| 测试组 | 检查内容 |
+| --- | --- |
+| 配置 | [模板](../config/actions.yaml)与默认值一致，[四项覆盖](config/actions_override.yaml)、[显式零值与缺项](config/lateral_stop.yaml)、文件打不开时的异常和路径 |
+| 跟随与查询 | 两路位置与表观速度、外参平移、分轴位置 P 和前馈、缺位置及未锚定时的输出 |
+| 定位与新鲜度 | 零时戳、重复帧、位置或航向单独到达、投影求 d、积分步长上限和两路独立计时 |
+| 航向重捕 | 重复和倒序帧保留窗口，无时戳或新帧缺 yaw 清窗，拒收不校正 |
+| 切换目标 | 保留平滑 yaw、清重捕窗口、拦截同刻和更早的 yaw，新目标首次校正前禁止用旧 d 调距 |
+| 转动搜索 | 正反两种初始转向、锚定前单向转、到左右界换向、界外保持方向、复位恢复初始转向 |
+| 平移搜索 | 未锚定只平移、首次锚定取保持角、换向保角、离开再进入重取保持角 |
+| 对准 | 未锚定零速、误差等于死区时纠偏、跨 ±π 包角 |
+| 调距 | 按 d 双向调距、无前馈、横向速度为零、航向死区与纠偏、同目标缺测时按积分结果控制 |
+| 换轮 | 清除锚定、观测和新鲜度，时戳从零重新开始，保持角重新取值，保留已设的平移搜索速度 |
+
+### 速度发送线程
+
+向 `app::SpeedSender` 构造函数传入记录回调，记录发送线程交给回调的速度、时刻和线程 ID。
 
 `speed_sender_test` 使用 C++17 标准库和系统线程，共 9 组。跨线程等待使用条件变量或通知，超时会报错。测试在调用方线程核对结果，避免检查失败抛出的异常被发送线程捕获。
 
@@ -25,11 +46,13 @@
 独立构建 `app` 需要 C++17、OpenCV 和线程库。在仓库根目录执行以下命令。默认开启 `BUILD_TESTING`，构建全部测试目标后再运行 CTest。
 
 ```sh
-cmake -S vision/app -B /tmp/speed-sender-test -DCMAKE_BUILD_TYPE=Release
-cmake --build /tmp/speed-sender-test --parallel
-ctest --test-dir /tmp/speed-sender-test --output-on-failure
+cmake -S vision/app -B build/app -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build/app --parallel
+ctest --test-dir build/app --output-on-failure
 ```
 
-用 `ctest --test-dir /tmp/speed-sender-test -V` 查看各组结果和计时。用 `ctest --test-dir /tmp/speed-sender-test --repeat until-fail:20 --output-on-failure` 检查重复运行的稳定性。常规测试和启动故障测试的 CTest 超时分别为 20 s 和 10 s。
+用 `ctest --test-dir build/app -R '^actions_test$' -V` 单跑动作库并查看各组结果。配置组故意打开不存在的 `config/missing.yaml`，OpenCV 可能打印打开失败的日志。该组会核对加载器抛出的异常。
+
+用 `ctest --test-dir build/app -V` 查看全部结果和计时。用 `ctest --test-dir build/app --repeat until-fail:20 --output-on-failure` 检查重复运行的稳定性。动作库、速度发送线程和线程启动故障测试的 CTest 超时分别为 10 s、20 s 和 10 s。
 
 计时采用单调时钟并给调度留出余量。若计时失败，可结合主机负载和输出的间隔复查。[各项判据和实测结果](../docs/speed-sender-test-report.md)
