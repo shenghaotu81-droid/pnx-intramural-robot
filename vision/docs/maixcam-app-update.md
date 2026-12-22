@@ -20,7 +20,7 @@
 - **更新到带检测开关的版本时**，使用包含新入口与检测配置加载器的部署工程。在打包前加入应用检测配置，安装后将该文件同步到 `/root/config`。两个开关分别以 `1` 启用、`0` 关闭，重启后生效。 [应用配置](../app/README.md#板端部署配置) · [主组件构建文件](https://github.com/shenghaotu81-droid/pnx-maixcam-app/blob/main/main/CMakeLists.txt)
 - **启用 TAG 跟随时**，打开 TAG 开关，把已标定的板端 `pose.yaml` 补上 AprilTag ID 和实际尺寸，更新部署仓与板上的 `/root/config/pose.yaml`。用同时可见的 MARK 和 TAG 验证 MARK 优先，再分别遮挡两个目标，核对 MARK 超时后接管、TAG 超时后归零以及 MARK 重检当帧恢复。 [应用配置](../app/README.md#板端部署配置)
 - **接入动作库构建时**，部署仓的 `main/CMakeLists.txt` 需同时纳入 app 和 localization，`config/` 补上 [actions.yaml](../app/config/actions.yaml)。当前跟随测试仍用 `app-test.yaml`，不要求板上已有动作配置。
-- **升级到 0.1.11 时**，按 [controller.yaml](../controller/config/controller.yaml) 更新部署仓及板上 `/root/config/controller.yaml`。把原 `position.gain` 的值分别写入同组的 `gain_x` 和 `gain_y`，删掉旧键，加上 `feedforward_gain: 1.0`。保留已调好的航向和滤波参数，重启生效。[位置增益与前馈调整报告](controller-position-gains-report.md)
+- **升级到 0.1.12 时**，按 [controller.yaml](../controller/config/controller.yaml) 更新部署仓及板上 `/root/config/controller.yaml`。在 `position` 下把 0.1.11 的 `feedforward_gain` 原值分别写入 `feedforward_gain_x` 和 `feedforward_gain_y`，删掉旧键。从更早版本升级时，将 `gain` 换成同值的 `gain_x` 和 `gain_y`，两个前馈系数均取 1.0。保留已调好的航向和滤波参数，重启生效。[位置增益与前馈调整报告](controller-position-gains-report.md)
 - **准备升级**，沿用 `app.yaml` 的 `id`，把 `version` 增到新版本，例如 `'0.1.1'`。需要让试验版和正式状态机版共存时，给它们不同的 App ID 和板端配置目录。
 
 ## 2. 打包并安装

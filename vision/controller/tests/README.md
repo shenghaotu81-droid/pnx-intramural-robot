@@ -4,7 +4,7 @@
 
 ## 构建和运行
 
-在仓库根目录执行。控制器独立构建需要 OpenCV core，默认启用 `BUILD_TESTING`。CTest 会运行六项仿真、分轴增益与前馈检查、配置加载和 yaw 滤波回归，共九项。配置加载测试覆盖两轴位置增益、前馈系数和重捕阈值的默认值及显式覆盖，包括前馈系数写零。
+在仓库根目录执行。控制器独立构建需要 OpenCV core，默认启用 `BUILD_TESTING`。CTest 会运行六项仿真、分轴增益与前馈检查、配置加载和 yaw 滤波回归，共九项。配置加载测试覆盖两轴位置增益、前馈系数和重捕阈值的默认值及显式覆盖，包括只将纵向前馈系数写零、横向保留默认值。
 
 `controller_yaw_filter_test` 覆盖三帧确认、逐帧限步、窗口走散、缺测和复位、跨 ±π、门限等号，以及 `Controller::smoothed_yaw()` 和 `last_accepted_yaw_us()` 在初始化、拒收、缺测、重捕和复位时的返回值。另检查未传时戳且指定角速度时，仍能读到 EMA 更新后的平滑 yaw。 [有界重捕实施报告](../../docs/performance/implementation/controller-yaw-reacquisition.md)
 
@@ -29,7 +29,7 @@ vision/controller/build/tests/controller_sim position-gains
 1. 由当前仿真时刻求目标世界位置和速度。令 `R` 为车体系转世界系的旋转矩阵，目标相对位置为 `p = Rᵀ(p_target − p_car)`，相对 yaw 为目标世界 yaw 减车体 yaw，并包角。
 2. MARK 的表观速度用 `v_app = Rᵀ v_target − v_car − ω × p` 构造。前馈实验把恒定偏差加到速度量测的世界系轨道方向，再计算 `v_app`。目标位置和实际运动始终用真值。TAG 的表观速度字段留空。用车的实际线速度和角速度填充 `CurrentState`，调用 `Controller::update()`。
 3. 同一帧的真值和指令配对采样。线速度和角速度均经过 `u_actual += (1 − exp(−dt/τ)) × (u_command − u_actual)`，取 `τ = 0.10 s`。使用更新后的速度和本帧朝向积分车的世界位置，再积分朝向。
-4. 所有增益从 `ControllerConfig` 传入。闭环仿真和增益扫描的 `kp` 同时赋给 `gain_x` 和 `gain_y`，前馈系数为 1。yaw 门控阈值和 EMA 沿用生产默认值 `0.17 rad` 和 `0.5`。各次仿真都重新构造控制器，车的初始速度为零。
+4. 所有增益从 `ControllerConfig` 传入。闭环仿真和增益扫描的 `kp` 同时赋给 `gain_x` 和 `gain_y`，两轴前馈系数均为 1。yaw 门控阈值和 EMA 沿用生产默认值 `0.17 rad` 和 `0.5`。各次仿真都重新构造控制器，车的初始速度为零。
 
 | 场景 | 目标、初态和期望状态 |
 | --- | --- |
@@ -43,7 +43,7 @@ MARK 和 TAG 的世界朝向均为 0。主场景假设理想观测，MARK 在反
 
 ## 读数和通过条件
 
-- `position-gains` 单独构造一帧，纵横增益分别取 2 /s 和 4 /s。检查前馈系数 1、0.5、0 下的两轴指令、无表观速度和缺位置时的输出，各组角速度都应为 0.75 rad/s。[输入与预期值](../../docs/controller-position-gains-report.md#分轴与前馈检查)
+- `position-gains` 单独构造一帧，纵横增益分别取 2 /s 和 4 /s。检查两轴前馈系数同取 1、0.5、0 和单独关闭任一轴时的指令。另检查无表观速度和缺位置时的输出，各组角速度都应为 0.75 rad/s。[输入与预期值](../../docs/controller-position-gains-report.md#分轴与前馈检查)
 - `pos_peak_m` 是全程位置误差范数的最大值，包含初始跟上的过程。带 `tail` 的峰值取末段最后 1 s。航向误差使用真值包角，`rel_speed_tail_peak_mps` 使用目标相对车的真实平移速度范数。
 - `turn_peak_m` 只统计第一次换向起的误差峰值。`turn_overshoot_m` 是沿每次换向后的新方向，车辆相对于该方向目标偏移越过平衡点的最大距离。`turn_settle_s` 取四次换向中最慢的一次，从换向帧起算，进入误差带后须保持到下一次换向或运行结束。`settle_s` 是 TAG 自起步到持续进入误差带的时间。
 - 误差带为位置 `0.02 m`、航向 `0.02 rad`、相对平移速度 `0.02 m/s`、实际角速度 `0.02 rad/s`。MARK 和 TAG 回归要求基线增益（1 / 1）与候选增益（3 / 3）的最后 1 s 都在带内，MARK 还要求四次换向都能恢复。

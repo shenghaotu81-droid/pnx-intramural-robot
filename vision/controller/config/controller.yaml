@@ -3,7 +3,8 @@
 position:
   gain_x: 3.0
   gain_y: 3.0
-  feedforward_gain: 1.0
+  feedforward_gain_x: 1.0
+  feedforward_gain_y: 1.0
 heading:
   gain: 3.0
 yaw_filter:

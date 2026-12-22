@@ -31,7 +31,7 @@ namespace controller
     Command Controller::compute(const CurrentState &current, const DesiredState &desired,
                                 double heading) const
     {
-        // 2. 表观速度补偿自车转动和平移后，整体乘前馈系数。TAG 没有表观速度，前馈为 0。
+        // 2. 表观速度补偿自车转动和平移后，按车体系 x、y 分别乘前馈系数。TAG 没有表观速度，前馈为 0。
         Vec2 feedforward_velocity{0.0, 0.0};
         if (current.target_velocity.has_value() && current.target_position.has_value() && desired.target_position.has_value())
         {
@@ -41,8 +41,8 @@ namespace controller
             feedforward_velocity.y += current.car_angular_velocity * (current.target_position->x);
             feedforward_velocity.x += current.car_velocity.x;
             feedforward_velocity.y += current.car_velocity.y;
-            feedforward_velocity.x *= config_.position.feedforward_gain;
-            feedforward_velocity.y *= config_.position.feedforward_gain;
+            feedforward_velocity.x *= config_.position.feedforward_gain_x;
+            feedforward_velocity.y *= config_.position.feedforward_gain_y;
         }
 
         // 3. 位置 P + 前馈（期望位置和实测位置都有）。

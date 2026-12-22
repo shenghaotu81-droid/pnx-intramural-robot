@@ -34,7 +34,7 @@ Auto 下，有符合上述条件的 MARK 或 TAG 才发送控制器的平移指�
 
 板上启动时从 `/root/config` 读取各库配置及 `app-test.yaml`，标准错误写入 `/root/app_test.log`。`app-test.yaml` 必须存在，省略任一开关键时该路默认开启。应用启动时读取一次，修改后重启。 [开关配置示例](config/app-test.yaml)
 
-纵横向位置 P 增益分别由 `/root/config/controller.yaml` 的 `position.gain_x` 和 `position.gain_y` 设置。`position.feedforward_gain` 默认 1.0，排查静止 MARK 跟随晃动时可先只把它改为 0.0，重启后在相同条件下对照。TAG 没有表观速度，调这个系数不会改变 TAG 跟随。[配置迁移与验证](../../../docs/controller-position-gains-report.md)
+在 `/root/config/controller.yaml` 的 `position` 下，`gain_x`、`gain_y` 分别设置纵横向位置 P 增益，默认均为 3.0。`feedforward_gain_x`、`feedforward_gain_y` 分别设置纵横向速度前馈系数，默认均为 1.0。排查静止 MARK 跟随晃动时，可先只把晃动方向的前馈系数改为 0.0，重启后在相同条件下对照。TAG 没有表观速度，调前馈系数不会改变 TAG 跟随。[配置迁移与验证](../../../docs/controller-position-gains-report.md)
 
 首次配置或从没有检测开关的版本升级时，在部署工程根目录复制检测配置。
 

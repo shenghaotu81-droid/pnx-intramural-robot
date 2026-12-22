@@ -17,8 +17,10 @@ namespace controller
             position["gain_x"] >> config.position.gain_x;
         if (!position["gain_y"].empty())
             position["gain_y"] >> config.position.gain_y;
-        if (!position["feedforward_gain"].empty())
-            position["feedforward_gain"] >> config.position.feedforward_gain;
+        if (!position["feedforward_gain_x"].empty())
+            position["feedforward_gain_x"] >> config.position.feedforward_gain_x;
+        if (!position["feedforward_gain_y"].empty())
+            position["feedforward_gain_y"] >> config.position.feedforward_gain_y;
         if (!heading["gain"].empty())
             heading["gain"] >> config.heading.gain;
         if (!yaw["gate_threshold"].empty())

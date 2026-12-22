@@ -481,27 +481,31 @@ namespace
         ControllerConfig config{};
         config.position.gain_x = 2.0;
         config.position.gain_y = 4.0;
-        const auto check = [&](double gain, double vx, double vy)
+        const auto check = [&](double ff_x, double ff_y, double vx, double vy)
         {
-            config.position.feedforward_gain = gain;
+            config.position.feedforward_gain_x = ff_x;
+            config.position.feedforward_gain_y = ff_y;
             const auto command = Controller(config).update(current, desired);
             return command.velocity.x == vx && command.velocity.y == vy &&
                    std::abs(command.angular_velocity - 0.75) < 1e-12;
         };
-        if (!check(1.0, 1.5, -0.5) || !check(0.5, 1.0, -0.75) || !check(0.0, 0.5, -1.0))
+        // 两轴同值时沿用原结果。单独关闭一轴时，另一轴的前馈不变。
+        if (!check(1.0, 1.0, 1.5, -0.5) || !check(0.5, 0.5, 1.0, -0.75) ||
+            !check(0.0, 0.0, 0.5, -1.0) || !check(0.0, 1.0, 0.5, -0.5) ||
+            !check(1.0, 0.0, 1.5, -1.0))
             return false;
 
         // TAG 无表观速度，只保留位置 P。缺实测或期望位置时，两轴都不输出平移。
         current.target_velocity.reset();
-        if (!check(0.5, 0.5, -1.0))
+        if (!check(0.5, 1.0, 0.5, -1.0))
             return false;
         current.target_velocity = Vec2{0.25, 0.25};
         desired.target_position.reset();
-        if (!check(0.5, 0.0, 0.0))
+        if (!check(0.5, 1.0, 0.0, 0.0))
             return false;
         desired.target_position = Vec2{0.75, -0.25};
         current.target_position.reset();
-        return check(0.5, 0.0, 0.0);
+        return check(0.5, 1.0, 0.0, 0.0);
     }
 
     void sweep_gains()
