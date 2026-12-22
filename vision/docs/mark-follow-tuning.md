@@ -16,7 +16,11 @@ position:
   gain_y: 2.5
   feedforward_gain_x: 0.0
   feedforward_gain_y: 0.0
+heading:
+  gain: 1.0
 ```
+
+最初静态跟随 TAG 时出现航向过冲，实车将 `heading.gain` 调低至 **1.0 /s**。本轮 MARK 实测沿用该值，两阶段横向调参也固定航向增益。仓库模板和下文原仿真用的是 3.0 /s，更新板端配置时保留实车值。
 
 下文用 `ff_x`、`ff_y` 简写两个前馈系数。车体系 x 向前，y 向左。位置增益单位为 1/s，前馈系数无量纲。[控制律与配置说明](controller-position-gains-report.md)
 
@@ -63,7 +67,7 @@ $$
 
 ## 仿真对照
 
-临时对照沿用[控制器仿真模型](../controller/tests/README.md#模型和每帧步骤)和[生产控制律](../controller/src/controller.cpp)。控制频率 30 Hz，底盘速度内环时间常数 0.10 s，目标速度 0.5 m/s。固定 `gain_x = 1.5`、`ff_x = 0`、`gain_y = 2.5`，航向增益为 3.0 /s，只改变 `ff_y`。
+临时对照沿用[控制器仿真模型](../controller/tests/README.md#模型和每帧步骤)和[生产控制律](../controller/src/controller.cpp)。控制频率 30 Hz，底盘速度内环时间常数 0.10 s，目标速度 0.5 m/s。固定 `gain_x = 1.5`、`ff_x = 0`、`gain_y = 2.5`，航向增益按仿真原值 3.0 /s，只改变 `ff_y`。下表用于比较前馈系数的影响，实车航向增益为 1.0 /s 时的表现需单独验证。
 
 | ff_y | 匀速稳态误差（mm） | 突然起步最大误差（mm） | 换向最大误差（mm） |
 | ---: | ---: | ---: | ---: |

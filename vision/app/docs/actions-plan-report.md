@@ -1,8 +1,8 @@
 # 动作库方案核对报告
 
-[动作库方案](../README.md#动作库)可行。主程序选动作和目标，动作库维护一份定位状态，每帧返回一条速度指令。现有 adapter 和 localization 的接口够用。控制器已支持分步调用，动作库尚未接入。
+[动作库方案](../README.md#动作库)可行。主程序选动作和目标，动作库维护一份定位状态，每帧返回一条速度指令。现有 adapter 和 localization 的接口够用。本文记录方案与第一步骨架核对，第二步已接入控制器分步调用，见[实施报告](actions-implementation-report.md)。
 
-## 本次修改
+## 第一步骨架
 
 - [状态机](../include/state_machine.hpp)、[动作类型](../include/actions_types.hpp)、[动作配置](../include/actions_config.hpp)和[加载器](../include/actions_config_loader.hpp)放在 `include/`。[五个动作的内部接口](../src/actions.hpp)放在 `src/`。`state_machine.cpp` 和 `actions.cpp` 各留一行注释占位。
 - [动作配置加载器](../src/actions_config_loader.cpp)沿用 adapter 和 controller 的写法，用 OpenCV 读取 YAML。只覆盖文件中给出的参数，缺项保留默认值。文件打不开时抛 `std::runtime_error`，错误信息带文件路径。
@@ -42,9 +42,9 @@ search_lateral 保持进入动作或首次锚定时的 θ。backup 则跟踪 [ad
 - 主程序无速度反馈时用上帧交给发送线程的最终命令。限速或置零后，`tick()` 返回值可能与它不同。上一轮结束时主程序显式给[发送线程](../README.md#速度发送线程)设置零速，同步清零这份记录。复位不会撤回发送线程已经取走的指令。
 - 实现后在 `tests/` 补动作测试。优先覆盖重复帧、同帧双目标、切换后缺测、搜索中首次锚定、平移换向时保持角不变、双向调距时的航向纠偏与死区、复位。
 
-## 核对范围
+## 第一步核对范围
 
 - 主机独立构建和视觉顶层的 `app` 目标均通过。现有速度发送线程测试通过 2/2。
-- 主机和 MaixCAM 编译器分别检查了五个头文件的独立引用和公开接口的调用写法。状态机与五个动作尚无定义，未链接调用。
+- 主机和 MaixCAM 编译器分别检查了五个头文件的独立引用和公开接口的调用写法。第一步只声明状态机与五个动作，未链接调用。
 - 用临时程序调用 `load_actions_config`，核对比赛仓和部署仓的配置、四项覆盖、缺项默认值、显式零值及文件打不开时的异常。正式测试留到第三步。
-- 用 MaixCAM 工具链交叉编译主组件，复用已有 SDK 依赖库，链接生成 `app_test`。未打包或上板运行。
+- 用 MaixCAM 工具链交叉编译主组件，复用已有 SDK 依赖库，链接生成板端视觉 App。未打包或上板运行。

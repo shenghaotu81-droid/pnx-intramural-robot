@@ -9,7 +9,7 @@ MaixCAM 上的应用层：状态机（动作库） + 速度发送 + 串口。
 ## 组件
 
 - [速度发送线程](include/speed_sender.hpp) 按固定周期把最新速度交给调用方注入的发送函数。控制逻辑负责更新速度，发送线程只取值和发送。[多线程笔记](docs/speed-sender-notes.md) · [测试说明](tests/README.md) · [测试报告](docs/speed-sender-test-report.md)
-- 主程序选择动作和目标，[动作库](#动作库)维护定位状态并返回速度指令。[接口](include/state_machine.hpp) · [方案核对报告](docs/actions-plan-report.md)
+- 主程序选择动作和目标，[动作库](#动作库)维护定位状态并返回速度指令。[接口](include/state_machine.hpp) · [方案核对报告](docs/actions-plan-report.md) · [实施报告](docs/actions-implementation-report.md)
 - 主程序待建，最后由主程序组装各组件。
 
 ## 速度发送线程
@@ -88,12 +88,13 @@ namespace app
 ```
 
 - 每帧先 `update(input)` 分别缓存 MARK 和 TAG 的观测，更新车速和时间戳。再 `tick(action, target)`，只用所选目标校正定位，执行动作并返回速度指令。backup 支持 MARK 和 TAG，当前退出流程只对 TAG 使用。
+- `stamp_us` 对应本次检出。调用方保证用于校正的位置和姿态来自同一帧。用预测或缓存位置跟随时，不给旧位置配上新姿态和新时戳。只运行一种检测时，另一路观测留空。
 - 平移搜索速度初值取 `ActionsConfig::search_lateral_velocity`。主程序需要调速或换向时，在 `tick()` 前调 `set_search_lateral_velocity(velocity)`。新值从下一次执行 search_lateral 起生效，沿用到再次设置，不改写 YAML。
 - `car_velocity` / `car_angular_velocity` 由主程序传入。本轮有速度反馈用最新反馈，否则用上一帧交给发送线程的最终命令。
 - `state()` 返回定位状态 θ 和 d，未锚定时为空。MARK 和 TAG 的法线同向，换目标保留 θ。新目标首次校正前，d 仍对应原参照线，不能用于新目标的 backup。
 - `freshness(target)` 返回距该目标上次检出的秒数，从未检出时为空。预测和沿用旧量测不刷新检出时刻。主程序据此判断量测时效，决定何时切换动作。
 - `target_position(target)` / `target_velocity(target)` 分别返回指定目标的车体系位置和表观速度，供显示。缺哪项就返回空。
-- 重新进入兑换区时调 `StateMachine::reset()`，换目标不调。复位清除定位锚定、航向滤波状态、转动搜索方向、平移保持角、上帧命令、两路新鲜度及去重和计时用的时戳。
+- 重新进入兑换区时调 `StateMachine::reset()`，换目标不调。复位清除定位锚定、航向滤波状态、转动搜索方向、平移保持角、上帧命令、两路观测、新鲜度及去重和计时用的时戳。保留当前配置，包括已设置的平移搜索速度。
 
 ### 配置
 
@@ -115,14 +116,14 @@ namespace app
 
 ### 做法
 
-- MARK 和 TAG 分别按 `stamp_us` 去重。时戳为空或未推进时不校正。同一量测最多参与一次航向滤波和一次定位校正。检出新鲜度独立计时。
-- 两个目标共用一个航向滤波器。切换目标时先调 `update_yaw(std::nullopt)` 清空重捕窗口，保留平滑 yaw 和最后采用时刻。再用新目标的量测调 `update_yaw(raw_yaw, stamp_us)`。缺测时只需传空。
+- MARK 和 TAG 分别按 `stamp_us` 去重，检出新鲜度独立计时。同一量测最多参与一次航向滤波和一次定位校正。重复或倒序量测跳过滤波，保留重捕窗口。无时戳或新帧缺 yaw 时打断重捕。
+- 两个目标共用一个航向滤波器。切换目标时先调 `update_yaw(std::nullopt)` 清空重捕窗口，保留平滑 yaw 和最后采用时刻。只有比最后采用时刻更新的量测才调 `update_yaw(raw_yaw, stamp_us)`。换目标后，同刻或更早的 yaw 不能用来校正新目标的 d。
 - 仅当所选目标有同帧位置且本帧 yaw 被滤波器采纳时，用平滑 yaw 作 θ，按车体系位置投影 `d = px·cosθ + py·sinθ`，一并校正[定位状态](../localization/README.md#接口)。其余帧按车速、角速度和 `dt` 积分。θ 与控制器角同一物理量且为其超集，统一作角度来源喂航向环。
 - `dt` 取相邻两次 `now_us` 之差换算为秒。首帧和 `reset()` 后首帧取零，积分步长上限为 0.2 s。新鲜度按实际时间差计算。
 - 定位更新后，航向环通过 [`compute(current, desired, θ)`](../controller/README.md#航向滤波与速度计算) 使用当帧 θ。同一帧不再调控制器的 `update()`。
-- follow 和 align 经 adapter 取期望状态，由控制器算速度。follow 边走边对，不加航向死区。align 只转不移。未锚定时，follow 有位置就只平移，无位置给零速，align 给零速。
+- follow 和 align 经 adapter 取期望状态，由控制器算速度。follow 边走边对，不加航向死区。已锚定但缺位置时，平移为零，继续按 θ 控航向。align 只转不移。未锚定时，follow 有位置就只平移，无位置给零速，align 给零速。
 - search_rotate 未锚定时按 adapter 的 `scan_angular_velocity` 原地单向转，锚定后在左右界之间来回扫。左转时 θ 减小，到左界改右转。右转时 θ 增大，到右界改左转。
-- search_lateral 按当前设定的速度平移。已锚定时保持进入动作时的 θ。未锚定时角速度为零，平移中首次锚定就保持当时的 θ。换向时保持角不变。主程序负责计时、限距，决定何时换向或停止。
+- search_lateral 按当前设定的速度平移。已锚定时保持进入动作时的 θ。未锚定时角速度为零，平移中首次锚定就保持当时的 θ。换向时保持角不变，离开该动作时清除保持角。主程序负责计时、限距，决定何时换向或停止。
 - backup 双向调距并保角。没有当前目标的有效 d 时，线速度和角速度都为零。
   - 纵向按 `vx = position.gain_x × (d - d_ref)` 调距，期望距离 `d_ref` 取 adapter 的 `backup_target_position.x`，增益取控制器的纵向位置 P 增益。不加前馈，`vy` 为零。
   - 航向 P 环用 θ 算角速度，期望航向取 adapter 的 `backup_target_heading`，默认 0 rad（正对）。
@@ -145,7 +146,7 @@ cmake --build build/app --target app
 
 ## 状态
 
-动作库已声明接口并接入构建，[配置加载器](src/actions_config_loader.cpp)已实现，五个动作和状态机的实现待补。
+[状态机](src/state_machine.cpp)、[五个动作](src/actions.cpp)和[配置加载器](src/actions_config_loader.cpp)已实现。主机和 MaixCAM 交叉构建通过。动作库专项测试待补，正式主程序待接入。[实施报告](docs/actions-implementation-report.md)
 
 速度发送线程已通过独立主机测试并接入[板端跟随测试](tools/app-test/README.md)。启动时由应用配置分别启用 MARK 和 TAG 检测，两路可用时入口优先跟随 500 ms 内有位置量测的 MARK，MARK 未建轨或量测超时后跟随 AprilTag。Auto 下两种目标都没有可用位置时发送零平移。[MARK 平移保护回放](../docs/performance/implementation/follow-translation-freshness.md)
 

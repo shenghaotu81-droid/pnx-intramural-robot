@@ -10,7 +10,7 @@
 
 namespace app
 {
-    // 边走边对，不加航向死区。未锚定时有位置就只平移，无位置给零速。
+    // 边走边对，不加航向死区。缺位置时平移为零，未锚定时角速度为零。
     controller::Command follow(const controller::Controller &controller,
                                const adapter::AdapterOutput &target, std::optional<double> heading);
 

@@ -26,11 +26,11 @@ namespace app
         void set_search_lateral_velocity(double velocity);
 
         // 每帧在 update 后调用一次。只用所选目标校正定位，执行动作并返回车体系速度指令。
-        // 同一量测只处理一次。同帧位置和已采纳的 yaw 齐全时校正 θ 和 d，其余帧按车速积分。
+        // 同一量测只滤一次。同帧位置和已采纳的 yaw 齐全时校正 θ 和 d，其余帧按车速积分。
         controller::Command tick(Action action, adapter::Target target);
 
         // 重新进入兑换区时调用，换目标不调。清除定位锚定、航向滤波、搜索方向、保持角、
-        // 上帧命令、两路新鲜度及去重和计时用的时戳。
+        // 上帧命令、两路观测、新鲜度及去重和计时用的时戳。保留当前平移搜索速度。
         void reset();
 
         // 返回定位状态 θ 和 d，未锚定时为空。换目标后首次校正前，d 仍对应原参照线。
@@ -46,11 +46,15 @@ namespace app
         std::optional<controller::Vec2> target_velocity(adapter::Target target) const;
 
       private:
-        // 两路观测分别计时，检出和航向滤波各记一个时戳。
+        // 只用所选目标的新量测校正定位，其余帧按本轮输入的车速积分。
+        void update_localization(adapter::Target target, const controller::CurrentState &current,
+                                 std::optional<std::int64_t> stamp_us);
+
+        // 两路观测分别计时，检出和量测处理各记一个时戳。
         struct TargetHistory
         {
             std::optional<std::int64_t> last_detection_us; // 上次检出，用于计算新鲜度
-            std::optional<std::int64_t> last_processed_us; // 上次送入滤波器的量测，拒收也去重
+            std::optional<std::int64_t> last_processed_us; // 上次处理的量测，拒收或缺 yaw 也去重
         };
 
         ActionsConfig config_;              // 本实例的动作参数，含当前平移搜索速度
