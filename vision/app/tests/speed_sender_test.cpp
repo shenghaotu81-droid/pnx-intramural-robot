@@ -98,6 +98,30 @@ namespace
         }
     }
 
+    void expiry()
+    {
+        Recorder log;
+        SpeedSender sender([&](const Command &v) { log.record(v); }, 10ms);
+        const auto deadline = Clock::now() + 100ms;
+        sender.set_velocity(first, deadline);
+        sender.start();
+        check(log.wait_for(1), "no initial command");
+
+        // 主循环停更，发送线程仍按原节拍发零速。旧调用不传截止时刻时恢复长期有效。
+        std::this_thread::sleep_until(deadline);
+        const auto before = log.snapshot().size();
+        check(log.wait_for(before + 3), "sender stopped on expiry");
+        const auto expired = log.snapshot();
+        sender.set_velocity(latest);
+        check(log.wait_for(expired.size() + 3), "no fresh command after expiry");
+        sender.stop();
+        const auto frames = log.snapshot();
+        check(same(frames.front().velocity, first), "valid command dropped");
+        check(same(expired[before + 1].velocity, zero) && same(expired.back().velocity, zero),
+              "expired command remained active");
+        check(same(frames.back().velocity, latest), "stale deadline applied to next command");
+    }
+
     void cadence_with_work()
     {
         Recorder log;
@@ -289,6 +313,7 @@ int main()
         void (*run)();
     } cases[] = {
         {"default period and initial zero", defaults},
+        {"command expiry and recovery", expiry},
         {"period with callback work", cadence_with_work},
         {"snapshot, latest update and overrun", updates_and_overrun},
         {"idempotent start/stop and restart", lifecycle},

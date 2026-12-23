@@ -1,6 +1,8 @@
 # SpeedSender 速度发送线程测试报告
 
-Linux 主机上，Release 和 Debug 的 CTest 均为 **2/2 通过**。常规测试 9 组，线程创建失败测试 3 组。Release 下两个目标各连续运行 20 次，**40/40 通过**。测试使用真实发送线程和记录回调，未接入实际 UART 或 C 板。
+接入正式主程序后，常规测试增至 10 组，线程创建失败测试 3 组。Linux 主机 Release 和 Debug 的两个发送线程目标均通过。新增测试使用 10 ms 周期和 100 ms 有效期，核对到期后持续发零速，下一次单参数更新恢复正常。Release 常规测试连续运行 10 次通过。[主程序实施报告](main-implementation-report.md)
+
+原版常规测试 9 组、线程创建失败测试 3 组，Release 和 Debug 的 CTest 均为 **2/2 通过**。Release 下两个目标各连续运行 20 次，**40/40 通过**。下文为原版实测记录，使用真实发送线程和记录回调，未接入实际 UART 或 C 板。
 
 [组件说明](../README.md#速度发送线程) · [线程模型](speed-sender-notes.md) · [生产实现](../src/speed_sender.cpp) · [复测命令](../tests/README.md#运行)
 
@@ -53,4 +55,4 @@ Linux 主机上，Release 和 Debug 的 CTest 均为 **2/2 通过**。常规测�
 
 ## 联调边界
 
-主机记录的是进入回调的时刻。板端应结合实际串口写入和 C 板接收时间，核对[协议 v0.5](../../../protocol/Serial-Communication-Protocol-v0.5.md#5-规则)要求的至少 20 Hz 发送频率及 100 ms 收帧超时。调用方停止更新时，发送线程仍保留上次速度，量测过期时的指令选择由应用层负责。
+主机记录的是进入回调的时刻。板端应结合实际串口写入和 C 板接收时间，核对[协议 v0.5](../../../protocol/Serial-Communication-Protocol-v0.5.md#5-规则)要求的至少 20 Hz 发送频率及 100 ms 收帧超时。正式入口还需核对阻塞读帧期间的命令过期和恢复。

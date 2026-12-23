@@ -113,6 +113,6 @@ struct Command {
 
 - 生产控制器实现前馈、位置 P、航向 P，以及带有界重捕的 yaw 门控 EMA。可直接读取平滑 yaw 和量测采用时刻。 [有界重捕实施报告](../docs/performance/implementation/controller-yaw-reacquisition.md)
 - [仿真报告](docs/sim-report.md)中的 Kp 同时用于纵横两轴，两轴前馈系数均取 1。推荐起点为两轴位置增益和航向增益各 3 /s。
-- [板端视觉 App](../app/README.md) 已接入串口 `0x0001` 输出，跟随入口仍调 `update()`。[动作库](../app/README.md#做法)已分步调用航向滤波和速度计算，正式主程序待接入。仿真推荐增益仍需实车复核。
+- [板端视觉 App](../app/README.md) 已接入串口 `0x0001` 输出，跟随工具仍调 `update()`。[正式主程序](../app/README.md#正式主程序)通过[动作库](../app/README.md#做法)分步调用航向滤波和速度计算。仿真推荐增益仍需实车复核。
 
 独立构建控制器后可用 CTest 运行仿真 harness，构建命令与场景说明见 [tests/README.md](tests/README.md)。

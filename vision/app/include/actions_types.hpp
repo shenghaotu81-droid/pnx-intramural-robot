@@ -29,7 +29,7 @@ namespace app
         std::optional<std::int64_t> stamp_us;     // 检出时刻，单调微秒，无检出时为空
     };
 
-    // 车速由调用方提供，优先用本轮反馈，无反馈时用上帧交给发送线程的最终命令。
+    // 车速由调用方提供，优先用本帧最新反馈，无反馈时用上帧最终命令，命令过期后用零速。
     struct Input
     {
         TargetObservation mark;        // MARK 观测

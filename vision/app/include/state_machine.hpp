@@ -39,10 +39,10 @@ namespace app
         // 距指定目标上次检出的秒数，从未检出时为空。
         std::optional<double> freshness(adapter::Target target) const;
 
-        // 指定目标的车体系位置（m），供显示。无位置时为空。
+        // 指定目标的车体系位置（m），可含 MARK 预测位置。无位置时为空。
         std::optional<controller::Vec2> target_position(adapter::Target target) const;
 
-        // 指定目标的车体系表观速度（m/s），供显示。无速度时为空。
+        // 指定目标的车体系表观速度（m/s），供投放、限幅和显示。无速度时为空。
         std::optional<controller::Vec2> target_velocity(adapter::Target target) const;
 
       private:

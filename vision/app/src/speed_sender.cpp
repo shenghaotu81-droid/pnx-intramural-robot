@@ -51,10 +51,12 @@ namespace app
         }
     }
 
-    void SpeedSender::set_velocity(const serial::VelocityCommand &velocity)
+    void SpeedSender::set_velocity(const serial::VelocityCommand &velocity,
+                                   std::chrono::steady_clock::time_point valid_until)
     {
         std::lock_guard<std::mutex> lock(mutex_);
         velocity_ = velocity;
+        valid_until_ = valid_until;
     }
 
     void SpeedSender::run()
@@ -65,7 +67,9 @@ namespace app
             serial::VelocityCommand velocity{};
             {
                 std::lock_guard<std::mutex> lock(mutex_);
-                velocity = velocity_;
+                // 过期时沿用本拍的零初值。重复发送不延长命令有效期。
+                if (std::chrono::steady_clock::now() < valid_until_)
+                    velocity = velocity_;
             }  // 作用域块，控制锁的生命周期，避免发送阻塞期间持有锁。
             try
             {

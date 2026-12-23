@@ -1,24 +1,36 @@
 # app
 
-MaixCAM 上的应用层：状态机（动作库） + 速度发送 + 串口。
+MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计算速度，发送线程定拍发给 C 板。
 
-- 用 pipeline 的输出（G2 名义姿态 `rvec` 和滤波后的位置 / 速度 / P）做决策。
+- MARK 取 pipeline 的 G2 名义姿态 `rvec` 和 G4 位置、表观速度。TAG 直接取 G2 本帧位姿。
 - 调 adapter 库计算车体系位置、速度和目标 yaw，并按模式给出期望状态。[adapter 计算说明](../adapter/README.md#做法)
 - 控制器（G5，`controller/` 库，通用）算出速度，经串口协议给 C 板发速度指令。[协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md)
 
 ## 组件
 
-- [速度发送线程](include/speed_sender.hpp) 按固定周期把最新速度交给调用方注入的发送函数。控制逻辑负责更新速度，发送线程只取值和发送。[多线程笔记](docs/speed-sender-notes.md) · [测试说明](tests/README.md#速度发送线程) · [测试报告](docs/speed-sender-test-report.md)
+- [速度发送线程](include/speed_sender.hpp) 按固定周期把最新速度交给调用方注入的发送函数。控制逻辑更新速度和截止时刻，发送线程到期发零速。[多线程笔记](docs/speed-sender-notes.md) · [测试说明](tests/README.md#速度发送线程) · [测试报告](docs/speed-sender-test-report.md)
 - 主程序选择动作和目标，[动作库](#动作库)维护定位状态并返回速度指令。[接口](include/state_machine.hpp) · [方案核对报告](docs/actions-plan-report.md) · [实施报告](docs/actions-implementation-report.md) · [测试说明](tests/README.md#动作库) · [测试报告](docs/actions-test-report.md)
-- [正式主程序](#正式主程序)组装各组件，负责一轮 Auto 的阶段转移、投放和速度限制。[主程序设计](docs/main-design.md) · [骨架报告](docs/main-skeleton-report.md)
+- [正式主程序](#正式主程序)组装各组件，负责一轮 Auto 的阶段转移、投放和速度限制。[主程序设计](docs/main-design.md) · [骨架报告](docs/main-skeleton-report.md) · [实施报告](docs/main-implementation-report.md)
 
 ## 正式主程序
 
-[入口](main.cpp)在 `src/` 外。当前已声明九个阶段和三个投放子状态，`main()` 直接返回，不启动硬件。逐帧流程、投放窗口和限幅计算待实现。[逐帧顺序](docs/main-design.md#逐帧顺序) · [阶段转移](docs/main-design.md#阶段转移)
+[main.cpp](main.cpp) 中的 `run()` 从组装到显示分七块。启动默认 Manual，目标为 MARK。Manual 和 Fault 按当前阶段继续单路检测，持续发零速，不更新动作库、不推进流程。开启显示时可看模式、目标、检测框、车体系观测和速度。非 Auto 进入 Auto 时[换轮](#换轮)，重新取帧，本轮只投一颗。[逐帧顺序](docs/main-design.md#逐帧顺序) · [阶段转移](docs/main-design.md#阶段转移)
+
+| 要看什么 | 在 main.cpp 中定位 | 行为 |
+| --- | --- | --- |
+| 串口和换轮 | `poll`、`handle_delivery` | 取图前和处理后各轮询至空。先处理取消再驱动重发。处理图像期间跨轮就丢掉该帧 |
+| 选目标和取数 | `step_for`、`measured_pose`、`observation` | 进场至投放后对正只开 MARK，之后只开 TAG。MARK 实测须 G2 唯一位姿和 G4 量测均与图像同帧。TAG 白名单只配出口 ID，缺测不沿用旧位置 |
+| 搜索和丢检 | `check_timeout`、`scan_omega` | MARK 预测可跟随，新鲜度到期当帧转搜索。TAG 只横移找一次。旋转时未锚定按时间换向，锚定后按左右界扫，超时转单向整圈扫 |
+| 投放和退出 | `check_window`、`confirm_stage` | 每个有效自动帧调用一次 `update` 和 `tick`。用更新后的定位判断，当帧满足投放帧数就发指令。连续确认的阶段转移下一帧生效。TAG 对正还须位置到位，后退等电控切出 Auto |
+| 下发和显示 | `sender.set_velocity`、`show_target` | 两次轮询取最后一条反馈，缺测用上一帧仍有效的最终命令。显示本帧实际执行的阶段，只有收到反馈才填实测速度 |
+
+### 配置与单帧计算
 
 - [主程序配置](include/app_config.hpp)由 [`app::load_app_config(path)`](include/app_config_loader.hpp) 从 [app.yaml](config/app.yaml) 读取。省略的字段沿用默认值，文件打不开时抛 `std::runtime_error` 并带路径。显示开关用 1/0。[配置说明](docs/main-design.md#主程序配置)
-- [投放窗口](include/deliver_window.hpp)的 `in_deliver_window` 只判断单帧。主程序确认 MARK 实测和定位角有效，维护连续计数，处理 ACK 和投放事件。[投放条件](docs/main-design.md#投放)
-- [速度限制](include/limits.hpp)的 `limit_follow_omega` 只用于有本帧实测位置的 Follow，`limit_velocity` 对所有动作分别限制 vx、vy。发送、显示和无反馈时的车速回退使用同一份最终命令。[计算说明](docs/main-design.md#速度限制)
+- [投放窗口](src/deliver_window.cpp)的 `in_deliver_window` 接收车体系位置误差、航向误差、表观速度和可投状态。位置和包角后的航向误差含容差边界，速度模长须严格低于上限。缺速度、预测或断帧均中断计数。[投放条件](docs/main-design.md#投放)
+- [速度限制](src/limits.cpp)的 `limit_follow_omega` 只用于有实测位置的 Follow，按目标方位和相邻视觉帧间隔削弱会把目标推向画外的转动。`limit_velocity` 对所有动作分别限制 vx、vy。[计算说明](docs/main-design.md#速度限制)
+
+投放等待独立于 MARK 跟随和搜索。ACK 后等 `Delivered`，失败或超时从零重数窗口。`CannotDeliver` 清除可投状态。本轮 `Delivered` 优先退出，早于 ACK 时也生效。切出 Auto 或收到这两种事件时[取消本地重发](../serial/README.md#行为)，已发指令无法撤回。**上板前须确认电控能防止新序号重复触发投放。** [联调条件](docs/main-design.md#联调条件)
 
 [视觉顶层构建](CMakeLists.txt)分别生成正式入口 `main` 和[跟随工具](tools/app-test/README.md#构建)。独立构建 `vision/app` 只编组件库和[主机测试](tests/README.md#运行)。
 
@@ -26,9 +38,10 @@ MaixCAM 上的应用层：状态机（动作库） + 速度发送 + 串口。
 
 - 构造 `app::SpeedSender` 时传入发送一帧的函数。调用方保证 `period > 0`，默认 33 ms（约 30 Hz）。接入串口时可调用 [`Serial::send_velocity()`](../serial/README.md#行为)，实际发送频率须满足协议规定的至少 20 Hz。
 - `start()` 启动后先取值发送，再等下一拍。首次创建线程失败时，调用线程等待固定 50 ms 后重试一次。再次失败会恢复停止状态并抛出第二次异常，调用方可直接再次启动。
-- `set_velocity()` 可由任意线程调用。初值为零，启动前也可预设速度。每拍复制最新的完整速度，已取出的帧不受后续写入影响。发送函数抛出异常后仍按节拍取最新值。
+- `set_velocity(velocity)` 可由任意线程调用，默认长期有效。初值为零，启动前也可预设速度。每拍复制最新的完整速度，已取出的帧不受后续写入影响。发送函数抛出异常后仍按节拍取最新值。
+- `set_velocity(velocity, valid_until)` 一起更新速度和单调时钟截止时刻。正式入口按 `camera_failure_timeout_s` 设置期限，默认 0.5 s。即使相机读取阻塞，到期后的第一拍起也持续发零速，下一条有效命令到来时恢复。无反馈时的车速回退使用同一截止时刻。
 - 调用方串行管理 `start()`、`stop()` 和析构。重复启动或停止均无副作用。`stop()` 和析构会等待线程退出，回调阻塞会延长等待。回调引用的对象须存活到线程退出，回调内不能停止或销毁发送器。
-- 停止时不会额外发送零速，重新启动会沿用保留的速度。主循环暂停更新时，发送线程会继续发送上次的值。速度是否过期、何时置零由调用方决定。
+- 停止时不会额外发送零速，重新启动会沿用保留的速度和截止时刻。
 
 ## 动作库
 
@@ -88,10 +101,10 @@ namespace app
         // 该目标距上次检出的秒数，从未检出为空。
         std::optional<double> freshness(adapter::Target target) const;
 
-        // 该目标车体系位置，供显示。无量测为空。
+        // 该目标车体系位置，可含 MARK 预测位置。无位置时为空。
         std::optional<controller::Vec2> target_position(adapter::Target target) const;
 
-        // 该目标车体系表观速度，供显示。无量测为空。
+        // 该目标车体系表观速度，供投放、限幅和显示。无速度时为空。
         std::optional<controller::Vec2> target_velocity(adapter::Target target) const;
     };
 }  // namespace app
@@ -100,10 +113,10 @@ namespace app
 - 每帧先 `update(input)` 分别缓存 MARK 和 TAG 的观测，更新车速和时间戳。再 `tick(action, target)`，只用所选目标校正定位，执行动作并返回速度指令。backup 支持 MARK 和 TAG，当前退出流程只对 TAG 使用。
 - `stamp_us` 对应本次检出。调用方保证用于校正的位置和姿态来自同一帧。用预测或缓存位置跟随时，不给旧位置配上新姿态和新时戳。只运行一种检测时，另一路观测留空。
 - 平移搜索速度初值取 `ActionsConfig::search_lateral_velocity`。主程序需要调速或换向时，在 `tick()` 前调 `set_search_lateral_velocity(velocity)`。新值从下一次执行 search_lateral 起生效，沿用到再次设置，不改写 YAML。
-- `car_velocity` / `car_angular_velocity` 由主程序传入。本轮有速度反馈用最新反馈，否则用上一帧交给发送线程的最终命令。
+- `car_velocity` / `car_angular_velocity` 由主程序传入。本帧有速度反馈用最新反馈，否则用上一帧交给发送线程的最终命令，命令过期后用零速。
 - `state()` 返回定位状态 θ 和 d，未锚定时为空。MARK 和 TAG 的法线同向，换目标保留 θ。新目标首次校正前，d 仍对应原参照线，不能用于新目标的 backup。
 - `freshness(target)` 返回距该目标上次检出的秒数，从未检出时为空。预测和沿用旧量测不刷新检出时刻。主程序据此判断量测时效，决定何时切换动作。
-- `target_position(target)` / `target_velocity(target)` 分别返回指定目标的车体系位置和表观速度，供显示。缺哪项就返回空。
+- `target_position(target)` / `target_velocity(target)` 分别返回指定目标的车体系位置和表观速度，供到位、投放、限幅和显示使用。缺哪项就返回空。MARK 预测也可有值，主程序另判本帧实测资格。
 - 重新进入兑换区时调 `StateMachine::reset()`，换目标不调。复位清除定位锚定、航向滤波状态、转动搜索方向、平移保持角、上帧命令、两路观测、新鲜度及去重和计时用的时戳。保留当前配置，包括已设置的平移搜索速度。
 
 ### 配置
@@ -143,7 +156,7 @@ namespace app
 
 动作库依赖 adapter、controller、localization 和 OpenCV。调用方把 pipeline 结果转成 `Input`，动作库不依赖串口和 pipeline。[动作内部接口](src/actions.hpp)只在库内使用。
 
-动作库与速度发送线程编入同一个 [`app` 目标](CMakeLists.txt)。独立构建会引入 adapter、controller 和 localization，需要 C++17、OpenCV 和线程库。从仓库根目录执行以下命令。
+动作库、速度发送线程、主程序配置、投放窗口和速度限制编入同一个 [`app` 目标](CMakeLists.txt)。独立构建会引入 adapter、controller 和 localization，需要 C++17、OpenCV 和线程库。从仓库根目录执行以下命令。
 
 ```sh
 cmake -S vision/app -B build/app -DCMAKE_BUILD_TYPE=Release
@@ -156,7 +169,7 @@ cmake --build build/app --target app
 
 ## 状态
 
-[状态机](src/state_machine.cpp)、[五个动作](src/actions.cpp)和[配置加载器](src/actions_config_loader.cpp)已实现。主机和 MaixCAM 交叉构建通过。[动作库专项测试](tests/actions_test.cpp) 10 组通过，正式主程序待接入。[实施报告](docs/actions-implementation-report.md) · [测试报告](docs/actions-test-report.md)
+[状态机](src/state_machine.cpp)、[五个动作](src/actions.cpp)和[配置加载器](src/actions_config_loader.cpp)已接入正式主程序。主机和 MaixCAM 交叉构建通过。[动作库专项测试](tests/actions_test.cpp) 10 组通过。[实施报告](docs/actions-implementation-report.md) · [测试报告](docs/actions-test-report.md)
 
 速度发送线程已通过独立主机测试并接入[板端跟随测试](tools/app-test/README.md)。启动时由应用配置分别启用 MARK 和 TAG 检测，两路可用时入口优先跟随 500 ms 内有位置量测的 MARK，MARK 未建轨或量测超时后跟随 AprilTag。Auto 下两种目标都没有可用位置时发送零平移。[MARK 平移保护回放](../docs/performance/implementation/follow-translation-freshness.md)
 

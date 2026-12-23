@@ -32,8 +32,11 @@ namespace app
         // 等待发送线程退出，包括尚未返回的回调。重复停止无副作用，保留当前速度。
         void stop();
 
-        // 任意线程可更新整组速度。发送线程每次取最新值，已取出的帧不受影响。
-        void set_velocity(const serial::VelocityCommand &velocity);
+        // 任意线程可更新整组速度和截止时刻。默认长期有效，过期后每拍发送零速。
+        // 已取出的帧不受后续更新影响。
+        void set_velocity(const serial::VelocityCommand &velocity,
+                          std::chrono::steady_clock::time_point valid_until =
+                              std::chrono::steady_clock::time_point::max());
 
       private:
         void run();
@@ -43,6 +46,7 @@ namespace app
 
         std::mutex mutex_;
         serial::VelocityCommand velocity_{0.0, 0.0, 0.0};  // 共享速度，主线程写，发送线程读
+        std::chrono::steady_clock::time_point valid_until_{}; // 与速度在同一把锁内更新
 
         std::thread thread_;
         std::atomic<bool> running_{false};
