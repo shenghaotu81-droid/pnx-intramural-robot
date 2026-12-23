@@ -1,0 +1,55 @@
+%YAML:1.0
+---
+# 显示。1 调试时推屏，0 比赛时关闭以减少开销。
+display_enabled: 1
+
+# 连续确认。帧数越大越稳，切换越慢，短暂投放机会也越容易错过。
+# 找到目标、TAG 位置到位、对正
+settle_frames: 3
+# 投放窗口，独立计数
+deliver_settle_frames: 5
+
+# 搜索。进场间隔翻转和角度界扫共用 adapter 的 scan_angular_velocity。
+# 进场首段用 T，之后每 2T 换向。增大 T 扫得更宽，回头更晚。
+scan_flip_interval_s: 2.0
+# 锚定后按角度界扫的最长秒数，增大后更晚转整圈扫。
+search_rotate_timeout_s: 8.0
+# 仅用于 MARK 或 TAG 角度界扫超时后的持续单向整圈扫，rad/s，正值向左。
+# 转得越快，剩余时间内能扫的圈数越多，但目标在画面内停留更短。
+full_circle_scan_angular_velocity_radps: 1.0
+# 有效控制命令最长保留秒数。过短易因卡帧停车，过长会延长失去图像后的运动。
+camera_failure_timeout_s: 0.5
+
+# 跟随丢检。从各自最后一次实测算起，单位为秒。
+# MARK 预测跟随到期转搜索。调大能容忍更长遮挡，也更依赖外推，待实车调。
+mark_freshness_timeout_s: 2.0
+# TAG 转搜索的时限，缺位置当帧就停止平移
+tag_freshness_timeout_s: 0.5
+
+# 投放窗口。位置和航向容差越大越容易投，也允许更大的落点偏差。
+# 纵向位置误差，m
+deliver_tolerance_x_m: 0.04
+# 横向位置误差，m
+deliver_tolerance_y_m: 0.03
+# 航向误差，rad，约 8.6°
+deliver_heading_tolerance_rad: 0.15
+# 表观速度模长上限，m/s，调大易在换向时误投
+deliver_relative_speed_max_mps: 0.1
+# ACK 后等完成事件的秒数，过短易提前重试
+delivered_timeout_s: 3.0
+
+# 退出。平移时间越长，向右走得越远。到位容差越小，对位越慢。
+# 退出平移找 TAG 的时间上限，s
+exit_search_timeout_s: 6.0
+# TAG 纵向位置容差，m
+exit_tolerance_x_m: 0.04
+# TAG 横向位置容差，m
+exit_tolerance_y_m: 0.03
+
+# 限幅限速。允许偏角越小越早限制转动，设为 0 禁用。
+# Follow 有效允许偏角，rad，约 24°
+omega_limit_bearing_rad: 0.42
+# 纵向速度上限，m/s，调小可减轻接近时的过冲
+max_vx_mps: 0.4
+# 横向速度上限，m/s，给 0.5 m/s 移动框留修正余量
+max_vy_mps: 0.8

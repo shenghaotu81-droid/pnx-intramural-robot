@@ -28,7 +28,18 @@ Auto 下，有符合上述条件的 MARK 或 TAG 才发送控制器的平移指�
 
 ## 构建
 
-用 MaixCAM 工具链交叉编译。 [首装与构建](../../../docs/maixcam-app-first-build.md) · [版本更新](../../../docs/maixcam-app-update.md)
+视觉顶层构建保留 `app_test` 目标。首次上板用部署工程准备配置，见[首装与构建](../../../docs/maixcam-app-first-build.md)和[版本更新](../../../docs/maixcam-app-update.md)。
+
+已有板端配置时，可在本目录独立打包。按首装指南准备 MaixCDK 和部署仓的 AprilTag，进入同一 Python 环境。以下命令从比赛仓库根目录开始。
+
+```bash
+export MAIXCDK_PATH="$HOME/projects/MaixCDK"
+export PNX_DEPLOY_DIR="$HOME/projects/pnx-maixcam-app"
+cd vision/app/tools/app-test
+maixcdk release -p maixcam --toolchain-id default
+```
+
+安装包在本目录 `dist/` 下，沿用原应用 ID，按[打包清单](app.yaml)命名。安装时会更新同 ID 的跟随工具。独立包带运行库和 OpenCV 许可，直接使用板上已有的 `/root/config`，不含配置模板。两种打包方式共用同一份跟随代码。
 
 ## 运行
 
@@ -36,7 +47,7 @@ Auto 下，有符合上述条件的 MARK 或 TAG 才发送控制器的平移指�
 
 在 `/root/config/controller.yaml` 的 `position` 下，`gain_x`、`gain_y` 分别设置纵横向位置 P 增益，默认均为 3.0。`feedforward_gain_x`、`feedforward_gain_y` 分别设置纵横向速度前馈系数，默认均为 1.0。排查静止 MARK 跟随晃动时，可先只把晃动方向的前馈系数改为 0.0，重启后在相同条件下对照。TAG 没有表观速度，调前馈系数不会改变 TAG 跟随。[配置迁移与验证](../../../docs/controller-position-gains-report.md)
 
-首次配置或从没有检测开关的版本升级时，在部署工程根目录复制检测配置。
+首次配置或从没有检测开关的版本升级时，以下步骤用于部署工程的安装包。在部署工程根目录复制检测配置。
 
 ```bash
 mkdir -p config
@@ -112,5 +123,5 @@ python3 "$plot" follow.log --run 1 -o run-1.png
 
 - `src/main.cpp` 组装相机、视觉管线、控制、串口和显示，并选择跟随目标。
 - `include/config.hpp` 和 `include/config_loader.hpp` 声明开关配置及加载接口。`src/config_loader.cpp` 用 OpenCV `FileStorage` 读取 `config/app-test.yaml` 的键，板上从 `/root/config` 加载同名文件。
-- `CMakeLists.txt` 构建此入口及配置加载器。板上安装名称由部署工程的 `app.yaml` 决定。
+- [CMakeLists.txt](CMakeLists.txt) 保留视觉顶层构建，独立打包时复用部署仓的 OpenCV 组件和 SDK 兼容头。[主组件](main/CMakeLists.txt)编译跟随入口、配置加载器、速度发送线程及各库，链接部署仓的 AprilTag。
 - [检测开关修订和验证报告](docs/detection-switches-report.md)

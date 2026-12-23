@@ -1,0 +1,9 @@
+id: app_test
+name: MARK Follow Test
+name[zh]: MARK 跟随测试
+version: '0.1.14'
+author: PNX Intramural Robot
+desc: Test MARK and AprilTag following, chassis commands and preview.
+files:
+  app.yaml: app.yaml
+  build/licenses/opencv: licenses/opencv

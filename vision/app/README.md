@@ -10,7 +10,17 @@ MaixCAM 上的应用层：状态机（动作库） + 速度发送 + 串口。
 
 - [速度发送线程](include/speed_sender.hpp) 按固定周期把最新速度交给调用方注入的发送函数。控制逻辑负责更新速度，发送线程只取值和发送。[多线程笔记](docs/speed-sender-notes.md) · [测试说明](tests/README.md#速度发送线程) · [测试报告](docs/speed-sender-test-report.md)
 - 主程序选择动作和目标，[动作库](#动作库)维护定位状态并返回速度指令。[接口](include/state_machine.hpp) · [方案核对报告](docs/actions-plan-report.md) · [实施报告](docs/actions-implementation-report.md) · [测试说明](tests/README.md#动作库) · [测试报告](docs/actions-test-report.md)
-- 主程序待建，最后由主程序组装各组件。
+- [正式主程序](#正式主程序)组装各组件，负责一轮 Auto 的阶段转移、投放和速度限制。[主程序设计](docs/main-design.md) · [骨架报告](docs/main-skeleton-report.md)
+
+## 正式主程序
+
+[入口](main.cpp)在 `src/` 外。当前已声明九个阶段和三个投放子状态，`main()` 直接返回，不启动硬件。逐帧流程、投放窗口和限幅计算待实现。[逐帧顺序](docs/main-design.md#逐帧顺序) · [阶段转移](docs/main-design.md#阶段转移)
+
+- [主程序配置](include/app_config.hpp)由 [`app::load_app_config(path)`](include/app_config_loader.hpp) 从 [app.yaml](config/app.yaml) 读取。省略的字段沿用默认值，文件打不开时抛 `std::runtime_error` 并带路径。显示开关用 1/0。[配置说明](docs/main-design.md#主程序配置)
+- [投放窗口](include/deliver_window.hpp)的 `in_deliver_window` 只判断单帧。主程序确认 MARK 实测和定位角有效，维护连续计数，处理 ACK 和投放事件。[投放条件](docs/main-design.md#投放)
+- [速度限制](include/limits.hpp)的 `limit_follow_omega` 只用于有本帧实测位置的 Follow，`limit_velocity` 对所有动作分别限制 vx、vy。发送、显示和无反馈时的车速回退使用同一份最终命令。[计算说明](docs/main-design.md#速度限制)
+
+[视觉顶层构建](CMakeLists.txt)分别生成正式入口 `main` 和[跟随工具](tools/app-test/README.md#构建)。独立构建 `vision/app` 只编组件库和[主机测试](tests/README.md#运行)。
 
 ## 速度发送线程
 
@@ -152,4 +162,4 @@ cmake --build build/app --target app
 
 ## 板端部署配置
 
-部署工程的 `config/` 随包安装。当前板端跟随测试从 `/root/config/app-test.yaml` 读取检测开关，修改后将该文件同步到板上再启动应用。[actions.yaml](config/actions.yaml) 是动作库的配置模板，跟随测试不读取它。[应用配置](tools/app-test/README.md#运行) · [导出调试数据](tools/app-test/README.md#导出调试数据) · [跟随日志报告](docs/follow-log-report.md)
+部署工程的 `config/` 随包安装。当前板端跟随工具从 `/root/config/app-test.yaml` 读取检测开关，独立打包时沿用板上的配置。正式入口可上板后再同步[主程序配置](config/app.yaml)和核对[动作配置](config/actions.yaml)，跟随工具不读取这两份配置。[应用配置](tools/app-test/README.md#运行) · [导出调试数据](tools/app-test/README.md#导出调试数据) · [跟随日志报告](docs/follow-log-report.md)

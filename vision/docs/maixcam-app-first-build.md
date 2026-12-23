@@ -2,6 +2,8 @@
 
 本指南从一台空环境的 x86_64 Ubuntu 24.04 或 WSL 电脑开始，构建并首装 **MaixCAM / MaixCAM-Pro** 的比赛视觉 App。完成首装后，日常改代码走 [MaixCAM App 版本更新](maixcam-app-update.md)。
 
+首装使用部署工程中带配置模板的安装包。已有 `/root/config` 时，跟随工具也可以[独立打包](../app/tools/app-test/README.md#构建)，复用下文准备的依赖。
+
 ## 1. 准备主机和仓库
 
 安装 CMake、C/C++ 构建工具、Python 及解包工具。AprilTag 构建需要 CMake 3.24 或更新版本。 [MaixCDK 快速开始](https://wiki.sipeed.com/maixcdk/doc/zh/)

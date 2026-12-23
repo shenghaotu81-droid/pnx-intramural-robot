@@ -134,12 +134,12 @@ hi = b + (L + φ) / Δt
 
 - 三个库源文件编入 [app 目标](../CMakeLists.txt)。正式入口放在 `src/` 外，避开部署仓现有的 `app/src/*.cpp` 收集规则。视觉顶层才加可执行目标 `main`，独立构建保留 CTest，不引入相机和显示的板端依赖。
 - [显示](../../display/README.md#输入)开启时才构造 Display，显示阶段、窗口状态、最终速度、可用反馈和当前目标观测。阶段文字如 `FOLLOW_MARK WINDOW`、`FOLLOW_MARK -`、`EXIT_SEARCH_TAG`。关闭时不构造、不推屏。
-- 原跟随工具保留现有 CMake 目标。骨架阶段在其目录增加独立 MaixCDK 工程入口、`main/CMakeLists.txt`、打包用 `app.yaml` 和构建说明。通过 `PNX_DEPLOY_DIR` 复用部署仓 OpenCV 组件、SDK 兼容头和 AprilTag 依赖，保留原应用 ID，随包带运行所需共享库和许可，直接读板上已有配置。验证两种构建入口和独立打包。
+- [跟随工具](../tools/app-test/README.md#构建)保留原 CMake 目标，也可在工具目录独立打包。通过 `PNX_DEPLOY_DIR` 复用部署仓 OpenCV 组件、SDK 兼容头和 AprilTag 依赖，保留原应用 ID，随包带运行所需共享库和许可，直接读板上已有配置。[骨架与构建验证](main-skeleton-report.md)
 - 正式程序可上板时再切换部署仓入口，使用独立的应用 ID 和显示名，加入主程序配置模板，保留两应用共存。打包清单 `app.yaml` 与运行参数 `config/app.yaml` 用途不同。以后按[升级步骤](../../docs/maixcam-app-update.md)同步版本和配置。
 
 ## 主程序配置
 
-运行时从 `/root/config/app.yaml` 读取。沿用 OpenCV FileStorage，缺项保留结构体默认值，文件打不开抛 `std::runtime_error` 并带路径。按用途分组注释，键平铺。开关用整数 1/0，避免 OpenCV 把文本 `false` 作为字符串读入。动作参数、目标位置、控制增益和串口重试参数继续使用各自的 YAML。
+运行时从 `/root/config/app.yaml` 读取。[加载器](../src/app_config_loader.cpp)沿用 OpenCV FileStorage，缺项保留 [AppConfig](../include/app_config.hpp) 默认值，文件打不开抛 `std::runtime_error` 并带路径。[配置模板](../config/app.yaml)按用途分组注释，键平铺。开关用整数 1/0，避免 OpenCV 把文本 `false` 作为字符串读入。动作参数、目标位置、控制增益和串口重试参数继续使用各自的 YAML。
 
 ```yaml
 %YAML:1.0
@@ -148,8 +148,10 @@ hi = b + (L + φ) / Δt
 display_enabled: 1
 
 # 连续确认。帧数越大越稳，切换越慢，短暂投放机会也越容易错过。
-settle_frames: 3          # 找到目标、TAG 位置到位、对正
-deliver_settle_frames: 5  # 投放窗口，独立计数
+# 找到目标、TAG 位置到位、对正
+settle_frames: 3
+# 投放窗口，独立计数
+deliver_settle_frames: 5
 
 # 搜索。进场间隔翻转和角度界扫共用 adapter 的 scan_angular_velocity。
 # 进场首段用 T，之后每 2T 换向。增大 T 扫得更宽，回头更晚。
@@ -163,25 +165,38 @@ full_circle_scan_angular_velocity_radps: 1.0
 camera_failure_timeout_s: 0.5
 
 # 跟随丢检。从各自最后一次实测算起，单位为秒。
-mark_freshness_timeout_s: 2.0  # MARK 预测跟随到期转搜索。调大能容忍更长遮挡，也更依赖外推，待实车调。
-tag_freshness_timeout_s: 0.5   # TAG 转搜索的时限，缺位置当帧就停止平移
+# MARK 预测跟随到期转搜索。调大能容忍更长遮挡，也更依赖外推，待实车调。
+mark_freshness_timeout_s: 2.0
+# TAG 转搜索的时限，缺位置当帧就停止平移
+tag_freshness_timeout_s: 0.5
 
 # 投放窗口。位置和航向容差越大越容易投，也允许更大的落点偏差。
-deliver_tolerance_x_m: 0.04          # 纵向位置误差，m
-deliver_tolerance_y_m: 0.03          # 横向位置误差，m
-deliver_heading_tolerance_rad: 0.15  # 航向误差，rad，约 8.6°
-deliver_relative_speed_max_mps: 0.1 # 表观速度模长上限，m/s，调大易在换向时误投
-delivered_timeout_s: 3.0             # ACK 后等完成事件的秒数，过短易提前重试
+# 纵向位置误差，m
+deliver_tolerance_x_m: 0.04
+# 横向位置误差，m
+deliver_tolerance_y_m: 0.03
+# 航向误差，rad，约 8.6°
+deliver_heading_tolerance_rad: 0.15
+# 表观速度模长上限，m/s，调大易在换向时误投
+deliver_relative_speed_max_mps: 0.1
+# ACK 后等完成事件的秒数，过短易提前重试
+delivered_timeout_s: 3.0
 
 # 退出。平移时间越长，向右走得越远。到位容差越小，对位越慢。
-exit_search_timeout_s: 6.0  # 退出平移找 TAG 的时间上限，s
-exit_tolerance_x_m: 0.04    # TAG 纵向位置容差，m
-exit_tolerance_y_m: 0.03    # TAG 横向位置容差，m
+# 退出平移找 TAG 的时间上限，s
+exit_search_timeout_s: 6.0
+# TAG 纵向位置容差，m
+exit_tolerance_x_m: 0.04
+# TAG 横向位置容差，m
+exit_tolerance_y_m: 0.03
 
 # 限幅限速。允许偏角越小越早限制转动，设为 0 禁用。
-omega_limit_bearing_rad: 0.42  # Follow 有效允许偏角，rad，约 24°
-max_vx_mps: 0.4                # 纵向速度上限，m/s，调小可减轻接近时的过冲
-max_vy_mps: 0.8                # 横向速度上限，m/s，给 0.5 m/s 移动框留修正余量
+# Follow 有效允许偏角，rad，约 24°
+omega_limit_bearing_rad: 0.42
+# 纵向速度上限，m/s，调小可减轻接近时的过冲
+max_vx_mps: 0.4
+# 横向速度上限，m/s，给 0.5 m/s 移动框留修正余量
+max_vy_mps: 0.8
 ```
 
 ## 联调条件

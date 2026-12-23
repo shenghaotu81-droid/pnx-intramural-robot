@@ -13,7 +13,7 @@
 - `camera/`：相机库。MaixCDK 相机 → 管线帧，无缓冲读。
 - `display/`：显示库。纯渲染器，把算好的东西画出来再上屏。
 - `serial/`：串口库。MaixCAM 与控制板之间的串口通信（协议 v0.5）。同一实例的收发、轮询和重发可跨线程调用。[串口调用约定](serial/README.md#行为)
-- `app/`：应用层。主程序选动作和目标，[动作库](app/README.md#动作库)通过 adapter、controller 和 localization 计算速度，速度发送线程定拍发送。当前[板端视觉 App](app/tools/app-test/README.md)使用速度发送线程，仍由测试入口选择 MARK 或 TAG 并调用控制器。
+- `app/`：应用层。[正式主程序](app/README.md#正式主程序)选动作和目标，[动作库](app/README.md#动作库)通过 adapter、controller 和 localization 计算速度，速度发送线程定拍发送。当前[板端跟随工具](app/tools/app-test/README.md)使用速度发送线程，仍由工具选择 MARK 或 TAG 并调用控制器。
 
 ## G1–G5 是什么
 
@@ -21,7 +21,7 @@ G1–G5 是管线里五个环节的代号：
 
 - **G1 检测**：从图像里找出 MARK 和 TAG 的四个角点。MARK 走二值化、轮廓、多边形近似、角点拟合、排序和几何验证，TAG 由 AprilTag 后端检测并解码。
 - **G2 位姿**：用 PnP（IPPE）从角点算目标在相机系下的位姿。IPPE 给出两个解，取 RMSE 最小的当名义值，另一个解与名义值的差距记成 S，加进不确定度。输出的 `rvec` 来自名义解。
-- **G3 状态机**：`app/` 中的[动作库](app/README.md#动作库)按指定目标执行跟随、转动搜索、平移搜索、对准和调距，维护定位状态并调用 G5。主程序负责选择和组合动作、投放、等待 RFID、退出及 1 分钟时限。[实施报告](app/docs/actions-implementation-report.md) · [测试报告](app/docs/actions-test-report.md)
+- **G3 状态机**：`app/` 中的[动作库](app/README.md#动作库)按指定目标执行跟随、转动搜索、平移搜索、对准和调距，维护定位状态并调用 G5。[主程序](app/docs/main-design.md#分工)负责选择和组合动作、投放和退出。电控处理结束 RFID 和 1 分钟时限，视觉等电控切出 Auto。[实施报告](app/docs/actions-implementation-report.md) · [测试报告](app/docs/actions-test-report.md)
 - **G4 跟踪**：卡尔曼滤波，在 `pipeline/` 里。对 G2 的位置做滤波，给出滤波后的位置、表观速度和协方差 P；检测丢帧时靠预测续着。只管位置和速度，不管朝向。
 - **G5 通用控制器**：在 `controller/` 里。输入当前状态 + 期望状态（同一 2D 系），输出期望速度 (vx, vy) + 角速度 ω。内部做 P 控制 + 前馈 + 旋转补偿（ω × p）+ 朝向平滑；不做坐标变换，不解释输入是什么意思。
 
