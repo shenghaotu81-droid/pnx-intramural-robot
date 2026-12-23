@@ -28,7 +28,7 @@ Auto 下，有符合上述条件的 MARK 或 TAG 才发送控制器的平移指�
 
 ## 构建
 
-视觉顶层构建保留 `app_test` 目标。首次上板用部署工程准备配置，见[首装与构建](../../../docs/maixcam-app-first-build.md)和[版本更新](../../../docs/maixcam-app-update.md)。
+视觉顶层构建保留 `app_test` 目标。部署工程打包[正式程序](../../README.md#板端部署配置)。跟随工具的入口、配置、打包清单和安装包都在本目录。首次上板先按[首装与构建](../../../docs/maixcam-app-first-build.md)准备各库配置，再补下文的[检测开关](#运行)。
 
 已有板端配置时，可在本目录独立打包。按首装指南准备 MaixCDK 和部署仓的 AprilTag，进入同一 Python 环境。以下命令从比赛仓库根目录开始。
 
@@ -39,7 +39,12 @@ cd vision/app/tools/app-test
 maixcdk release -p maixcam --toolchain-id default
 ```
 
-安装包在本目录 `dist/` 下，沿用原应用 ID，按[打包清单](app.yaml)命名。安装时会更新同 ID 的跟随工具。独立包带运行库和 OpenCV 许可，直接使用板上已有的 `/root/config`，不含配置模板。两种打包方式共用同一份跟随代码。
+安装包在本目录 `dist/` 下，沿用原应用 ID，安装时更新同 ID 的跟随工具。发布新版前单独递增本目录[打包清单](app.yaml)的版本。独立包带运行库和 OpenCV 许可，直接使用板上已有的 `/root/config`，不含配置模板。按[安装步骤](../../../docs/maixcam-app-update.md#2-打包并安装)选择本目录的 ZIP。两应用可共存，切换前先退出占用相机和串口的应用。
+
+### 历史安装包
+
+- `dist/` 外层保留独立打包的 0.1.14。原部署仓的 0.1.0 至 0.1.14 共 15 个 ZIP、发布记录和解包目录全部移到 `dist/archive/`。两份 `app_test_v0.1.14.zip` 同名，归档版随包带配置。
+- 回退时直接按目录和版本选 ZIP。归档发布记录保留打包时的旧路径，校验用其中的 `sha256sum`。如需恢复旧配置，先备份板上现值，再从对应版本的 ZIP 取用。整个 `dist/` 只在本机保存。
 
 ## 运行
 
@@ -47,17 +52,10 @@ maixcdk release -p maixcam --toolchain-id default
 
 在 `/root/config/controller.yaml` 的 `position` 下，`gain_x`、`gain_y` 分别设置纵横向位置 P 增益，默认均为 3.0。`feedforward_gain_x`、`feedforward_gain_y` 分别设置纵横向速度前馈系数，默认均为 1.0。排查静止 MARK 跟随晃动时，可先只把晃动方向的前馈系数改为 0.0，重启后在相同条件下对照。TAG 没有表观速度，调前馈系数不会改变 TAG 跟随。[配置迁移与验证](../../../docs/controller-position-gains-report.md)
 
-首次配置或从没有检测开关的版本升级时，以下步骤用于部署工程的安装包。在部署工程根目录复制检测配置。
+首次配置或从没有检测开关的版本升级时，确认板上已有各库配置且缺少 `app-test.yaml`。在电脑上的本目录执行下列命令，地址换成板子 IP。已有此文件时按需调整开关即可。
 
 ```bash
-mkdir -p config
-cp "$PNX_VISION_DIR/app/tools/app-test/config/app-test.yaml" config/
-```
-
-安装后，在板上的 SSH 终端同步该文件。`APP_ID` 使用部署工程 `app.yaml` 中的 `id`。旧环境已有配置时按需合并开关值。
-
-```bash
-cp "/maixapp/apps/$APP_ID/config/app-test.yaml" /root/config/
+scp config/app-test.yaml root@192.168.1.50:/root/config/
 ```
 
 | `mark_enabled` | `tag_enabled` | 跟随目标 |

@@ -10,7 +10,7 @@ MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计
 
 - [速度发送线程](include/speed_sender.hpp) 按固定周期把最新速度交给调用方注入的发送函数。控制逻辑更新速度和截止时刻，发送线程到期发零速。[多线程笔记](docs/speed-sender-notes.md) · [测试说明](tests/README.md#速度发送线程) · [测试报告](docs/speed-sender-test-report.md)
 - 主程序选择动作和目标，[动作库](#动作库)维护定位状态并返回速度指令。[接口](include/state_machine.hpp) · [方案核对报告](docs/actions-plan-report.md) · [实施报告](docs/actions-implementation-report.md) · [测试说明](tests/README.md#动作库) · [测试报告](docs/actions-test-report.md)
-- [正式主程序](#正式主程序)组装各组件，负责一轮 Auto 的阶段转移、投放和速度限制。[主程序设计](docs/main-design.md) · [骨架报告](docs/main-skeleton-report.md) · [实施报告](docs/main-implementation-report.md)
+- [正式主程序](#正式主程序)组装各组件，负责一轮 Auto 的阶段转移、投放和速度限制。[主程序设计](docs/main-design.md) · [骨架报告](docs/main-skeleton-report.md) · [实施报告](docs/main-implementation-report.md) · [测试说明](tests/README.md#正式主程序) · [测试与打包报告](docs/main-test-report.md)
 
 ## 正式主程序
 
@@ -169,10 +169,14 @@ cmake --build build/app --target app
 
 ## 状态
 
+[正式主程序](main.cpp)已接入部署工程，应用 ID 为 `pnx_vision`，显示名为 **PNX 视觉**。主机测试、主循环回放和 MaixCAM 打包通过，实车联调待完成。[测试与打包报告](docs/main-test-report.md) · [实车联调](../docs/maixcam-app-next-steps.md)
+
 [状态机](src/state_machine.cpp)、[五个动作](src/actions.cpp)和[配置加载器](src/actions_config_loader.cpp)已接入正式主程序。主机和 MaixCAM 交叉构建通过。[动作库专项测试](tests/actions_test.cpp) 10 组通过。[实施报告](docs/actions-implementation-report.md) · [测试报告](docs/actions-test-report.md)
 
-速度发送线程已通过独立主机测试并接入[板端跟随测试](tools/app-test/README.md)。启动时由应用配置分别启用 MARK 和 TAG 检测，两路可用时入口优先跟随 500 ms 内有位置量测的 MARK，MARK 未建轨或量测超时后跟随 AprilTag。Auto 下两种目标都没有可用位置时发送零平移。[MARK 平移保护回放](../docs/performance/implementation/follow-translation-freshness.md)
+速度发送线程由正式程序和[跟随工具](tools/app-test/README.md)共用。工具独立打包，保留原跟随逻辑。两路检测均开启时，优先跟随 500 ms 内有位置量测的 MARK，MARK 未建轨或量测超时后跟随 AprilTag。Auto 下两种目标都没有可用位置时发送零平移。[MARK 平移保护回放](../docs/performance/implementation/follow-translation-freshness.md)
 
 ## 板端部署配置
 
-部署工程的 `config/` 随包安装。当前板端跟随工具从 `/root/config/app-test.yaml` 读取检测开关，独立打包时沿用板上的配置。正式入口可上板后再同步[主程序配置](config/app.yaml)和核对[动作配置](config/actions.yaml)，跟随工具不读取这两份配置。[应用配置](tools/app-test/README.md#运行) · [导出调试数据](tools/app-test/README.md#导出调试数据) · [跟随日志报告](docs/follow-log-report.md)
+部署工程根目录的 `app.yaml` 是打包清单。`config/` 随包安装，程序实际读取 **`/root/config`**。首次使用正式程序时补齐[主程序配置](config/app.yaml)和[动作配置](config/actions.yaml)，保留板上已有标定、检测阈值和控制器参数。上板前按[联调条件](docs/main-design.md#联调条件)核对电控防重、出口 TAG 和后退距离。[首装](../docs/maixcam-app-first-build.md) · [升级与回退](../docs/maixcam-app-update.md)
+
+正式程序按阶段选检测目标，启动失败原因追加到 `/root/app.log`。跟随工具另读自己的检测开关，保留逐帧调参日志。两个应用可共存，共用各库配置，切换前先退出正在运行的应用。[工具配置与历史包](tools/app-test/README.md#构建) · [导出调试数据](tools/app-test/README.md#导出调试数据) · [跟随日志报告](docs/follow-log-report.md)

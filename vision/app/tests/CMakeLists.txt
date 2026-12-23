@@ -1,3 +1,10 @@
+# 正式主程序的配置和单帧计算，不引入板端入口及硬件依赖。
+add_executable(main_test main_test.cpp)
+target_link_libraries(main_test PRIVATE app)
+add_test(NAME main_test COMMAND main_test
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+set_tests_properties(main_test PROPERTIES TIMEOUT 10)
+
 # 动作库按帧调用公开接口，配置样例从本目录读取。
 add_executable(actions_test actions_test.cpp)
 target_link_libraries(actions_test PRIVATE app)

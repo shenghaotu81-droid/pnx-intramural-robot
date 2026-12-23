@@ -1,8 +1,19 @@
 # app tests
 
-动作库和速度发送线程的主机测试均链接生产库 `app`，无需串口、相机或 MaixCDK。
+主程序单帧计算、动作库和速度发送线程的主机测试均链接生产库 `app`，无需串口、相机或 MaixCDK。
 
 ## 覆盖范围
+
+### 正式主程序
+
+[`main_test`](main_test.cpp) 共 4 组。配置通过 OpenCV FileStorage 实际读取。连续计数、阶段转移和串口时序由主循环负责，另用连续输入回放核对。[测试与打包报告](../docs/main-test-report.md)
+
+| 测试组 | 检查内容 |
+| --- | --- |
+| 配置 | [正式模板](../config/app.yaml)与默认值一致，[20 项覆盖](config/app_override.yaml)、[显式关闭航向限幅](config/omega_off.yaml)、缺项保留默认值、文件打不开时的异常和路径 |
+| 投放窗口 | 位置和航向的正负边界、包角、表观速度模长严格小于上限、缺速度、不可投和修改位置容差 |
+| Follow 航向限幅 | 左右两侧、实际帧间隔和首帧、无方位、禁用、越界时不反转也不加速、MARK 有无表观速度和静止 TAG 的方位变化率 |
+| 分轴限速 | 两轴正负限速、单轴超限时另一轴保持原值 |
 
 ### 动作库
 
@@ -52,8 +63,8 @@ cmake --build build/app --parallel
 ctest --test-dir build/app --output-on-failure
 ```
 
-用 `ctest --test-dir build/app -R '^actions_test$' -V` 单跑动作库并查看各组结果。配置组故意打开不存在的 `config/missing.yaml`，OpenCV 可能打印打开失败的日志。该组会核对加载器抛出的异常。
+用 `ctest --test-dir build/app -R '^main_test$' -V` 单跑主程序测试，换成 `'^actions_test$'` 单跑动作库。两处配置组都故意打开不存在的 `config/missing.yaml`，OpenCV 可能打印打开失败的日志。测试会核对加载器抛出的异常。
 
-用 `ctest --test-dir build/app -V` 查看全部结果和计时。用 `ctest --test-dir build/app --repeat until-fail:20 --output-on-failure` 检查重复运行的稳定性。动作库、速度发送线程和线程启动故障测试的 CTest 超时分别为 10 s、20 s 和 10 s。
+用 `ctest --test-dir build/app -V` 查看全部结果和计时。用 `ctest --test-dir build/app --repeat until-fail:20 --output-on-failure` 检查重复运行的稳定性。速度发送线程常规测试的 CTest 超时为 20 s，其余均为 10 s。
 
 计时采用单调时钟并给调度留出余量。若计时失败，可结合主机负载和输出的间隔复查。[各项判据和实测结果](../docs/speed-sender-test-report.md)
