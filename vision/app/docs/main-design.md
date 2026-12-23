@@ -20,7 +20,7 @@
 3. **取本帧观测。** 应用已确定的阶段和检测开关，再读帧、调用 `pipeline.process()`。开关在下次处理时生效，[管线复位](../../pipeline/README.md#换轮复位)保留开关。切轮或切目标不复用旧图和旧观测。处理期间若收到模式或事件变化，在发投放或更新速度前处理，退出 Auto 立即置零，跨轮帧丢弃。
 4. **更新动作库。** 组装 [Input](../include/actions_types.hpp)，未运行的目标留空。车速用本轮最后一条 `0x0014`，没有反馈用上帧交给发送线程的最终命令。时戳统一用单调微秒。先 `update`，按新鲜度、计时和投放状态选择本帧动作，再 `tick`。只有 `tick` 才会校正或推算本帧 θ、d。
 5. **用本帧结果做判断。** 读取更新后的定位、位置和速度，判断投放窗口及阶段到达条件。投放窗口满帧时当帧发一次投放。靠连续帧确认的阶段转移在下一帧执行，本帧不重复 `tick`。非 Auto 优先于所有自动动作，本轮 `Delivered` 优先于投放等待、重试和丢检搜索。
-6. **下发与显示。** 根据阶段确定搜索方向，Follow 按需限制 ω，所有动作分轴限制 vx、vy。更新发送线程，保存同一份最终命令。启用显示时最后调用 `show()`，显示该帧实际执行的阶段和命令。
+6. **下发与显示。** 根据搜索方式确定扫描角速度，Follow 按需限制 ω，所有动作分轴限制 vx、vy。更新发送线程，保存同一份最终命令。启用显示时最后调用 `show()`，显示该帧实际执行的阶段和命令。
 
 ## 观测与连续确认
 
@@ -33,20 +33,20 @@
 
 | 阶段 | 本帧动作和目标 | 转移条件 |
 | --- | --- | --- |
-| 进场找 MARK | SearchRotate，MARK | 未锚定按时间往返，锚定后按角度界扫。实测连续确认后进跟随 |
+| 进场找 MARK | SearchRotate，MARK | 未锚定按时间往返，锚定后按角度界扫，角度界扫超时转整圈扫。实测连续确认后进跟随 |
 | 跟随 MARK | Follow，MARK | 丢检后按预测继续跟随，新鲜度到期直接转旋转找 MARK。收到本轮 Delivered 优先转退出对正 MARK |
-| 旋转找 MARK | SearchRotate，MARK | 按角度界扫，超时转持续单向扫。任一搜索方式下实测连续确认后回跟随。收到本轮 Delivered 优先转退出对正 MARK |
+| 旋转找 MARK | SearchRotate，MARK | 按角度界扫，超时转整圈扫。任一搜索方式下实测连续确认后回跟随。收到本轮 Delivered 优先转退出对正 MARK |
 | 退出对正 MARK | Align，MARK | 保持 MARK 检测。已有 θ 且动作连续返回零速后切 TAG，开始平移。无独立超时 |
 | 右移找 TAG | SearchLateral，TAG | 实测连续确认后跟随 TAG。平移超时转旋转找 TAG，本轮不再横移搜索 |
-| 旋转找 TAG | SearchRotate，TAG | 按角度界扫，超时转持续单向扫。实测连续确认后跟随 TAG |
+| 旋转找 TAG | SearchRotate，TAG | 按角度界扫，超时转整圈扫。实测连续确认后跟随 TAG |
 | 跟随 TAG | Follow，TAG | 位置连续到位后进对正 TAG。丢失超时转旋转找 TAG |
 | 对正 TAG | Align，TAG | 本帧位置到位、已有 θ 且动作返回零速，三项同时连续成立后进 Backup。位置超差回跟随，缺测清计数，丢失超时转旋转找 TAG |
 | 后退扫 RFID | Backup，TAG | 持续调距和保角，不判距离到达，不再切搜索。电控切出 Auto 时置零 |
 
 ### 搜索与丢检
 
-- 转速取 [adapter](../../adapter/include/adapter/config.hpp) 的 `scan_angular_velocity`，默认 +0.5 rad/s，正值向左。未锚定先按配置方向转 T 秒，再每 2T 秒换向。T 默认 2 s，理想情况下扫到初始朝向的左右各 1 rad。用实际经过时间决定方向。
-- 锚定后沿用动作库左右界 −1.05、+1.05 rad。进入角度界扫时开始计时，默认 8 s 后还没确认目标就持续按配置方向单向转，直到确认目标或结束自动期。时间往返和持续单向扫均照常调用 SearchRotate 更新定位，main 只决定扫描角速度的符号，不新增动作或左右界 setter。
+- **常规搜索。** 进场间隔翻转和角度界扫共用 [adapter](../../adapter/include/adapter/config.hpp) 的 `scan_angular_velocity`，默认 +0.5 rad/s，优先保证稳定检出。未锚定时 main 先按配置方向转 T 秒，再每 2T 秒换向。T 默认 2 s，理想情况下扫到初始朝向的左右各 1 rad。锚定后由动作库按左右界 −1.05、+1.05 rad 换向，从进入角度界扫时开始计时。
+- **整圈兜底。** MARK 或 TAG 角度界扫达到 `search_rotate_timeout_s`（默认 8 s）仍未确认目标，才改用 `full_circle_scan_angular_velocity_radps`（默认 +1.0 rad/s）持续单向转。每帧照常调用 SearchRotate 更新定位，main 只覆盖返回指令的 ω。转满一圈不停车、不换向，实测连续满足 `settle_frames` 即结束搜索，无需等转满一圈。模式和投放事件的优先级不变。
 - 跟随 MARK 使用 `follow_target_position`，边走边对。丢检后用 G4 预测位置继续 Follow，恢复实测后按本帧量测更新跟随。若 `freshness(Mark) >= mark_freshness_timeout_s`，当帧直接切 SearchRotate，等 ACK 或 Delivered 时也一样。时限默认 2 s，按实车遮挡和换向表现调整。
 - TAG 丢失超过 0.5 s 才转搜索。跟随位置以 `approach_target_position` 为准，x、y 误差绝对值分别不超过退出容差。跟随阶段不判角度。对正时车体系位置会随旋转改变，进 Backup 前仍要确认位置。两次 Align 都检查动作原始输出，不能把未锚定时或外部保护产生的零速算成对正。
 - 退出只向右找一次，速度取 [动作配置](../config/actions.yaml) 的 `search_lateral_velocity`。默认 −0.1 m/s、6 s，理想平移 0.6 m。找不到时留在旋转搜索，接受等到自动期结束。
@@ -151,10 +151,14 @@ display_enabled: 1
 settle_frames: 3          # 找到目标、TAG 位置到位、对正
 deliver_settle_frames: 5  # 投放窗口，独立计数
 
-# 搜索。首段用 T，之后每 2T 换向。增大 T 扫得更宽，回头更晚。
+# 搜索。进场间隔翻转和角度界扫共用 adapter 的 scan_angular_velocity。
+# 进场首段用 T，之后每 2T 换向。增大 T 扫得更宽，回头更晚。
 scan_flip_interval_s: 2.0
-# 锚定后按角度界扫的最长秒数，增大后更晚转持续单向扫。
+# 锚定后按角度界扫的最长秒数，增大后更晚转整圈扫。
 search_rotate_timeout_s: 8.0
+# 仅用于 MARK 或 TAG 角度界扫超时后的持续单向整圈扫，rad/s，正值向左。
+# 转得越快，剩余时间内能扫的圈数越多，但目标在画面内停留更短。
+full_circle_scan_angular_velocity_radps: 1.0
 # 有效控制命令最长保留秒数。过短易因卡帧停车，过长会延长失去图像后的运动。
 camera_failure_timeout_s: 0.5
 
@@ -186,4 +190,4 @@ max_vy_mps: 0.8                # 横向速度上限，m/s，给 0.5 m/s 移动�
 2. **出口标记。** 规则手册图 3-8 按 TAG36H11 解码得到 ID 1，部署仓当前 `pose.yaml` 仅允许 ID 0、边长 0.15 m。以实物核对 ID、黑框外边长、安装方向及与 MARK 法线同向的前提，再确定白名单和米制尺寸。设计阶段不改配置。
 3. **对位与视场。** [MARK 模型原点](../../pipeline/src/pose/estimation/pose_estimator.cpp)在左上角，80 mm 图案中心离左边 40 mm。[TAG 原点](../../pipeline/src/pose/tag/tag_detector.cpp)在中心。相机装在车右侧，当前外参平移为零。先让车按机构实际投放位置对正，读显示的车体系 y，实测调整 `follow_target_position.y`。单纯把相机光轴对准图案中心只能测图案偏移。以后补外参时重新核对两种目标的期望位置。
 4. **实车边界。** 部署标定宽 1440 px，fx 约 1143.45，cx 约 666.89，水平半视场约左 30.3°、右 34.1°。0.42 rad 约束的是位置点，近距离还要检查整幅图案和安装偏差。用轨道最近端、最远端分别验证右移时间、出口可见性和 RFID 触发距离。当前部署模板 `approach_target_position.x` 与 `backup_target_position.x` 同为 0.5 m，正对到位后可能没有退车速度，须按实测拉开距离。
-5. **回放与验收。** 核对重复 Auto、同轮重复事件、带待确认动作退出、迟到 ACK 或 Delivered、连续多轮、断帧与恢复、两种目标的搜索切换和 TAG 对正后位置超差。MARK 丢检时核对预测帧不计投放、到期当帧转搜索、搜索中等待计时连续、收到 Delivered 优先退出。固定框、匀速往复和随机往复按[实车调参顺序](../../docs/mark-follow-tuning.md#实车调参顺序)验证。
+5. **回放与验收。** 核对重复 Auto、同轮重复事件、带待确认动作退出、迟到 ACK 或 Delivered、连续多轮、断帧与恢复、两种目标的搜索切换和 TAG 对正后位置超差。分别实测 MARK 和 TAG 整圈扫时每次经过视场能否连续确认，单独调整兜底转速。MARK 丢检时核对预测帧不计投放、到期当帧转搜索、搜索中等待计时连续、收到 Delivered 优先退出。固定框、匀速往复和随机往复按[实车调参顺序](../../docs/mark-follow-tuning.md#实车调参顺序)验证。
