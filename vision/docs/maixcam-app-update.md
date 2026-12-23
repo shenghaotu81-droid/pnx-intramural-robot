@@ -22,6 +22,7 @@
 - **接入动作库构建时**，部署仓的 `main/CMakeLists.txt` 需同时纳入 app 和 localization，`config/` 补上 [actions.yaml](../app/config/actions.yaml)。当前跟随测试仍用 `app-test.yaml`，不要求板上已有动作配置。
 - **升级到 0.1.12 时**，按 [controller.yaml](../controller/config/controller.yaml) 更新部署仓及板上 `/root/config/controller.yaml`。在 `position` 下把 0.1.11 的 `feedforward_gain` 原值分别写入 `feedforward_gain_x` 和 `feedforward_gain_y`，删掉旧键。从更早版本升级时，将 `gain` 换成同值的 `gain_x` 和 `gain_y`，两个前馈系数均取 1.0。保留已调好的航向和滤波参数，重启生效。[位置增益与前馈调整报告](controller-position-gains-report.md)
 - **从 0.1.12 升级到 0.1.13 时**，沿用板上现有配置。启动后在原日志中按 `START` 分段，逐帧追加 `DATA` 指令和反馈。[跟随日志与导出](../app/docs/follow-log-report.md)
+- **从 0.1.13 升级到 0.1.14 时**，沿用板上现有配置。`START` 末尾新增 `heading_gain` 和 `yaw_alpha`，新旧日志可在同一文件中按启动段绘图。[日志说明](../app/docs/follow-log-report.md)
 - **准备升级**，沿用 `app.yaml` 的 `id`，把 `version` 增到新版本，例如 `'0.1.1'`。需要让试验版和正式状态机版共存时，给它们不同的 App ID 和板端配置目录。
 
 ## 2. 打包并安装

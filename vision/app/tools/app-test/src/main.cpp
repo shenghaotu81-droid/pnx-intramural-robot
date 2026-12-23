@@ -36,9 +36,11 @@ int main()
     const auto controller_config = controller::load_controller_config(config_dir / "controller.yaml");
     const auto &position = controller_config.position;
     if (log)
-        std::fprintf(log, "START,%lld,gain_x=%.15g,gain_y=%.15g,ff_x=%.15g,ff_y=%.15g\n",
+        std::fprintf(log, "START,%lld,gain_x=%.15g,gain_y=%.15g,ff_x=%.15g,ff_y=%.15g,"
+                          "heading_gain=%.15g,yaw_alpha=%.15g\n",
                      static_cast<long long>(start_time), position.gain_x, position.gain_y,
-                     position.feedforward_gain_x, position.feedforward_gain_y);
+                     position.feedforward_gain_x, position.feedforward_gain_y,
+                     controller_config.heading.gain, controller_config.yaw_filter.alpha);
 
     // 按依赖顺序构造七个对象
     camera::Camera cam(camera::load_camera_config(config_dir / "camera.yaml"));

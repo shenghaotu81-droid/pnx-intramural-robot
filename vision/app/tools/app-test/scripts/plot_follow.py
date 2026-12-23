@@ -48,7 +48,7 @@ def main():
     seconds = [(t - rows[0][0]) / 1e6 for t in columns[0]]
     fig = Figure(figsize=(12, 7), constrained_layout=True)
     axes = fig.subplots(4, sharex=True, gridspec_kw={"height_ratios": [3, 3, 3, 1]})
-    fig.suptitle(f"Run {number}    START {start[1]}    {'    '.join(start[2:])}")
+    fig.suptitle(f"Run {number}    START {start[1]}\n{'    '.join(start[2:])}")
     for i, label in enumerate(("vx (m/s)", "vy (m/s)", "omega (rad/s)")):
         axes[i].plot(seconds, columns[i + 1], ".-", label="cmd")
         axes[i].plot(seconds, columns[i + 4], ".-", label="feedback")

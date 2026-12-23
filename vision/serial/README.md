@@ -118,7 +118,7 @@ private:
 
 **跨线程调用。** 同一实例的 `send_velocity()`、`send_action()`、`poll()` 和 `update()` 可从不同线程调用。每次调用持有同一把互斥锁，覆盖 UART 读写、解析、消息队列、发送序号、动作确认和去重状态。调用方应在构造完成后再共享实例，析构前先结束所有调用。
 
-锁只保证单次调用互斥。UART 读写期间其他调用可能等待，多次调用的先后顺序由调用方协调。若要先处理到达的 ACK 再判断重发，可像[板端视觉 App](../app/tools/app-test/src/main.cpp#L107-L119) 一样，在同一线程反复调用 `poll()` 直到返回空值，再调用 `update()`。
+锁只保证单次调用互斥。UART 读写期间其他调用可能等待，多次调用的先后顺序由调用方协调。若要先处理到达的 ACK 再判断重发，可像[板端视觉 App](../app/tools/app-test/src/main.cpp#L109-L121) 一样，在同一线程反复调用 `poll()` 直到返回空值，再调用 `update()`。
 
 **send_velocity。**把 `VelocityCommand` 按 §4.1 编成 0x0001 帧（vx、vy、ω 转 float32，小端），写 UART。无 ACK，不等回包。写失败抛 `std::runtime_error`。当前 SDK 的 Linux 后端会返回正错误码，详见 [板端审核报告](docs/serial-review.md)。调用方保证发送频率不低于 20 Hz（协议约束；控制侧 100 ms 收不到速度帧就清零、进入 relax）。
 

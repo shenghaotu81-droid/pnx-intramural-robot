@@ -76,12 +76,12 @@ grep -E '^(START|DATA),' follow.log | tac | sed '/^START,/q' | tac
 主机回放示例中，第二帧缺少反馈。
 
 ```text
-START,1797991009,gain_x=1.5,gain_y=2.5,ff_x=0,ff_y=0
-DATA,737369505,0.375000,-0.250000,0.450000,-0.120000,0.340000,-0.056000,1
-DATA,737369511,0.375000,-0.250000,0.450000,nan,nan,nan,1
+START,1797991719,gain_x=1.5,gain_y=2.5,ff_x=0,ff_y=0,heading_gain=1,yaw_alpha=0.25
+DATA,1447867105,0.375000,-0.250000,0.150000,-0.120000,0.340000,-0.056000,1
+DATA,1447867111,0.375000,-0.250000,0.150000,nan,nan,nan,1
 ```
 
-- `START` 后依次是板端启动时间（Unix 秒）、纵横向位置增益和纵横向前馈系数。`ff_x`、`ff_y` 对应 `feedforward_gain_x`、`feedforward_gain_y`。
+- `START` 后依次是板端启动时间（Unix 秒）、纵横向位置增益、纵横向前馈系数、航向 P 增益和航向滤波系数。`ff_x`、`ff_y` 对应 `feedforward_gain_x`、`feedforward_gain_y`。从 0.1.14 起，末尾的 `heading_gain`、`yaw_alpha` 分别取自 `heading.gain` 和 `yaw_filter.alpha`。
 - `DATA` 后依次是 `t_us,cmd_vx,cmd_vy,cmd_omega,feedback_vx,feedback_vy,feedback_omega,mode`。线速度用 m/s，角速度用 rad/s。`mode` 取串口模式，0 手动、1 自动、2 故障。
 - `t_us` 在本帧最终指令交给发送线程后立即读取，使用单调时钟。段内相邻时戳相减得到指令更新间隔。串口实际发送和反馈采样各有自己的时刻。
 - 同一轮收到多条反馈时只记最后一条。缺反馈写 `nan,nan,nan`，实测停车写零。读帧失败只记错误，跳过该帧的 `DATA`。
@@ -106,7 +106,7 @@ python3 "$plot" follow.log
 python3 "$plot" follow.log --run 1 -o run-1.png
 ```
 
-图中从上到下为 vx、vy、ω 的指令与反馈对比，以及串口模式。横轴从该段首帧起算，单位为秒。反馈缺测处断线。若系统安装的 Matplotlib 和用户目录的 NumPy 版本不兼容，可将上述 `python3` 换成 `python3 -s`，使用系统配套的两个包。
+图标题分两行显示启动编号与时间、该段实际记录的参数。旧日志仍显示原四项。图中从上到下为 vx、vy、ω 的指令与反馈对比，以及串口模式。横轴从该段首帧起算，单位为秒。反馈缺测处断线。若系统安装的 Matplotlib 和用户目录的 NumPy 版本不兼容，可将上述 `python3` 换成 `python3 -s`，使用系统配套的两个包。
 
 ## 文件
 
