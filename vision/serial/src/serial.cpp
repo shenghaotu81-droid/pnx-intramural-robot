@@ -66,7 +66,7 @@ namespace serial
         Parser parser_; // 拼帧
         // 消息按处理顺序排队，update() 产生的 ActionFailed 等下次 poll() 交出去
         std::queue<Message> message_queue_; // 已解析的消息 + ActionAcked / ActionFailed，按入队顺序
-        std::mutex mutex_; // 四个公开方法共用，保护 UART、解析器、消息队列、发送序号、待确认动作和去重记录
+        std::mutex mutex_; // 公开方法共用，保护 UART、解析器、消息队列、发送序号、待确认动作和去重记录
         uint8_t next_seq_ = 0;              // 下一帧的 seq，每发一帧 +1，所有发出的帧共用一个计数器（接收方按 cmd_id 分别去重）
 
         // 0x0002 动作的“可靠发送”状态（发出去的动作有没有被对方确认（等 ACK、超时重发、失败上报））
@@ -265,6 +265,13 @@ namespace serial
             return;
         }
         impl_->message_queue_.push(ActionFailed{impl_->pending_action_});
+        impl_->has_pending_action_ = false;
+    }
+
+    // poll() 匹配 ACK 和 update() 重发都先检查待确认标志。
+    void Serial::cancel_pending_action()
+    {
+        std::lock_guard<std::mutex> lock(impl_->mutex_);
         impl_->has_pending_action_ = false;
     }
 } // namespace serial

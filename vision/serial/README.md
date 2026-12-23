@@ -93,7 +93,7 @@ public:
     void send_velocity(const VelocityCommand& command);
 
     // 发 0x0002 动作指令，启动可靠发送（等 ACK，重发由 update() 驱动）。
-    // 只跟踪一个待确认动作，调用方须等上一个动作确认或失败后再发下一个。
+    // 只跟踪一个待确认动作，调用方须等上一个动作确认、失败或取消后再发下一个。
     void send_action(Action action);
 
     // 轮询一条消息。串口无待收字节时直接处理缓存，无消息返回 std::nullopt。
@@ -103,6 +103,10 @@ public:
     // 建议每轮先用 poll() 处理已到的 ACK，再调用 update() 驱动 0x0002 重发。
     // 默认 50 ms 超时，最多重发 3 次，可配。
     void update();
+
+    // 取消当前动作的 ACK 等待和后续重发，无待确认动作时无操作。
+    // 只在本地生效，不撤回已发指令，不上报失败，保留已排队的消息。
+    void cancel_pending_action();
 
 private:
     struct Impl;
@@ -116,13 +120,15 @@ private:
 
 **构造。**先把 A18、A19 的引脚功能切到 UART1_RX、UART1_TX（SDK 默认记录为 GPIO / UART1_RTS），再用配置的 device 和 baudrate 打开 UART（8N1，无流控）。pinmap API 报错、打开失败和空 device 均抛 `std::runtime_error`。MaixCDK 的 UART 只出现在 serial.cpp，头文件不 include MaixCDK。
 
-**跨线程调用。** 同一实例的 `send_velocity()`、`send_action()`、`poll()` 和 `update()` 可从不同线程调用。每次调用持有同一把互斥锁，覆盖 UART 读写、解析、消息队列、发送序号、动作确认和去重状态。调用方应在构造完成后再共享实例，析构前先结束所有调用。
+**跨线程调用。** 同一实例的 `send_velocity()`、`send_action()`、`poll()`、`update()` 和 `cancel_pending_action()` 可从不同线程调用。每次调用持有同一把互斥锁，覆盖 UART 读写、解析、消息队列、发送序号、动作确认和去重状态。调用方应在构造完成后再共享实例，析构前先结束所有调用。
 
 锁只保证单次调用互斥。UART 读写期间其他调用可能等待，多次调用的先后顺序由调用方协调。若要先处理到达的 ACK 再判断重发，可像[板端视觉 App](../app/tools/app-test/src/main.cpp#L109-L121) 一样，在同一线程反复调用 `poll()` 直到返回空值，再调用 `update()`。
 
 **send_velocity。**把 `VelocityCommand` 按 §4.1 编成 0x0001 帧（vx、vy、ω 转 float32，小端），写 UART。无 ACK，不等回包。写失败抛 `std::runtime_error`。当前 SDK 的 Linux 后端会返回正错误码，详见 [板端审核报告](docs/serial-review.md)。调用方保证发送频率不低于 20 Hz（协议约束；控制侧 100 ms 收不到速度帧就清零、进入 relax）。
 
-**send_action。**把 action 编成 0x0002 帧，记下 seq，发一帧，开始等 ACK。重发不由 `send_action` 做，由 `update()` 做。库内只跟踪一个待确认动作。新动作发送成功会覆盖原来的待确认记录。即使分线程发送，也要等 `poll()` 交付 `ActionAcked` 或 `ActionFailed` 后再发下一个动作。
+**send_action。**把 action 编成 0x0002 帧，记下 seq，发一帧，开始等 ACK。重发不由 `send_action` 做，由 `update()` 做。库内只跟踪一个待确认动作。新动作发送成功会覆盖原来的待确认记录。即使分线程发送，也要等 `poll()` 交付 `ActionAcked`、`ActionFailed` 或主动取消待确认动作后再发下一个动作。
+
+**cancel_pending_action()。** 只清本地待确认标志，停止等 ACK 和后续重发。无待确认动作时无操作。取消不发帧、不消耗序号、不产生动作结果，已入队的消息照常交付。已发指令无法撤回。需要取消时，在同一线程处理完相应消息就调用，再驱动 `update()`。迟到的 ACK 仍按当前待确认动作的 cmd_id 和 seq 匹配。
 
 **update()。** 每轮检查待确认的 0x0002 是否超时。默认每隔至少 50 ms（`ack_timeout_ms`）仍未匹配 ACK 时，按原 seq 重发原帧，最多重发 3 次（`max_retries`）。最后一次重发后再超时，`update()` 将 `ActionFailed` 放进队列，交给 `poll()` 返回。`update()` 不读串口，不发速度。
 
@@ -208,15 +214,15 @@ uint16_t crc16(const uint8_t* data, std::size_t len);
 
 ## 构建
 
-串口库有独立的 `CMakeLists.txt`，未接入 `vision/CMakeLists.txt`。板端视觉 App 由部署工程编译串口库源码。
+串口库有独立的 `CMakeLists.txt`，已接入[视觉总构建](../CMakeLists.txt)。板端视觉 App 由部署工程编译串口库源码。
 
 部署时用 MaixCDK 交叉编译（`maixcdk build`）生成 RISC-V 可执行文件。UART 和 pinmap 的 SDK 依赖封装在 `serial.cpp` 中。
 
-笔记本上的 `serial_tests` 包含 CRC、编解码、解析器、配置加载和并发测试。只有并发测试用模拟 UART 和引脚接口编译 `serial.cpp`。[测试说明与运行命令](tests/README.md)
+笔记本上的 `serial_tests` 包含 CRC、编解码、解析器、配置加载、并发和动作测试。并发和动作测试用模拟 UART 和引脚接口编译 `serial.cpp`。[测试说明与运行命令](tests/README.md)
 
 板端联调计划使用 `serial_link_test`。[联调说明](tools/README.md)
 
 ## 状态
 
-- 初版接口于 2026-11-29 确定，当前四个公开方法支持跨线程调用。笔记本测试和板端源码审核见下。[测试报告](docs/test-report.md) · [板端审核报告](docs/serial-review.md)
+- 初版接口于 2026-11-29 确定，公开方法支持跨线程调用。[测试报告](docs/test-report.md) · [板端审核报告](docs/serial-review.md) · [动作取消报告](docs/action-cancel-report.md)
 - 协议 v0.5。[协议正文](../../protocol/Serial-Communication-Protocol-v0.5.md)

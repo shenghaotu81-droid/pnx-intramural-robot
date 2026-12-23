@@ -10,7 +10,7 @@
 
 namespace maix::peripheral::uart
 {
-    // 测试只构造一个 Serial。启动线程前放入接收数据，线程结束后核对写出的帧。
+    // 每组测试只构造一个 Serial。并发测试在线程启动前放入接收数据，结束后核对写出的帧。
     class UART
     {
       public:

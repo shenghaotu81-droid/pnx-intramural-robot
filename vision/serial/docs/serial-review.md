@@ -25,4 +25,4 @@ v0.5 沿用 v0.4 的帧格式、消息定义和 ACK 范围，去重改为比较�
 
 ## 仓库接入状态
 
-`vision/CMakeLists.txt` 仅接入 pipeline、controller、adapter。[板端视觉 App](../../app/tools/app-test/src/main.cpp) 已接入串口库。现行版本在同一实例的四个公开方法内共用一把互斥锁，调用顺序和单个待确认动作的约束见[接口说明](../README.md#行为)。[笔记本并发测试](test-report.md) 使用模拟 UART。独立联调程序 `serial_link_test` 待实现。板端验收可沿用采集工具的 SDK 组件及部署方式，并覆盖空设备、115200 8N1 环回、ACK 匹配与重发、重复模式与事件、反馈突发和坏帧恢复。 [视觉总构建](../../CMakeLists.txt) · [联调计划](../tools/README.md) · [MaixCDK 部署示例](../../tools/capture_cpp/README.md)
+视觉总构建和板端视觉 App 已接入串口库。现行版本在同一实例的公开方法内共用一把互斥锁，调用顺序和单个待确认动作的约束见[接口说明](../README.md#行为)。[并发测试](test-report.md)和[动作取消测试](action-cancel-report.md)使用模拟 UART。板端验收可沿用采集工具的 SDK 组件及部署方式，并覆盖空设备、115200 8N1 环回、ACK 匹配、重发与取消、重复模式与事件、反馈突发和坏帧恢复。 [视觉总构建](../../CMakeLists.txt) · [串口通信工具](../../app/tools/serial-test/README.md) · [联调计划](../tools/README.md) · [MaixCDK 部署示例](../../tools/capture_cpp/README.md)

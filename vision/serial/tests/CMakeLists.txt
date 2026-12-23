@@ -5,7 +5,7 @@ target_compile_features(serial_test_logic PUBLIC cxx_std_17)
 target_link_libraries(serial_test_logic PRIVATE opencv_core)
 
 add_custom_target(serial_tests)
-foreach(test IN ITEMS crc codec parser config_load concurrency)
+foreach(test IN ITEMS crc codec parser config_load concurrency action)
     set(target "serial_${test}_test")
     add_executable(${target} "${test}_test.cpp")
     target_link_libraries(${target} PRIVATE serial_test_logic)
@@ -16,9 +16,11 @@ endforeach()
 
 target_link_libraries(serial_config_load_test PRIVATE opencv_core)
 
-# 只给并发测试提供模拟的 MaixCDK 接口，生产库仍使用 SDK。
+# 并发和动作测试用模拟的 MaixCDK 接口，生产库仍使用 SDK。
 find_package(Threads REQUIRED)
-target_sources(serial_concurrency_test PRIVATE ../src/serial.cpp)
-target_include_directories(serial_concurrency_test PRIVATE fake_maix)
-target_link_libraries(serial_concurrency_test PRIVATE Threads::Threads)
+foreach(target IN ITEMS serial_concurrency_test serial_action_test)
+    target_sources(${target} PRIVATE ../src/serial.cpp)
+    target_include_directories(${target} PRIVATE fake_maix)
+    target_link_libraries(${target} PRIVATE Threads::Threads)
+endforeach()
 set_tests_properties(serial_concurrency_test PROPERTIES TIMEOUT 10)
