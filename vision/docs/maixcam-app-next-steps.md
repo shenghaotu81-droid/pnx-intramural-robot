@@ -9,7 +9,7 @@
 | 投放防重 | 一轮一颗。ACK 只确认收包，失败或等完成超时后可重新数满窗口，用新序号再发 | 电控在非 Auto、执行中和已完成时阻止重复触发。每轮先切 Auto，再上报可投状态。旧轮事件不串入新轮。`Delivered` 到达时机构已允许转车退出 |
 | 出口 TAG | 部署模板只允许 ID 0，黑框外边长 0.15 m。规则图示与模板 ID 有差异 | 以实物核对 ID、黑框外边长、安装方向和法线，`pose.yaml` 只配出口 ID 及对应尺寸 |
 | 退车距离 | `adapter.yaml` 的接近和后退目标 x 都是 0.5 m，正对到位时可能给零速 | 实测经过结束 RFID 时的 d，把 `backup_target_position.x` 设得更大。Backup 是双向 P 环，距离超过期望会前进 |
-| 板端参数 | 控制器模板的纵横向位置增益均为 3，两轴前馈均为 1，航向增益为 3 | 保留板上已调值。[静态基准](mark-follow-tuning.md#实车基准)为位置 1.5 / 2.5、前馈 0 / 0、航向 1。保留标定和阈值，补齐 [app.yaml](../app/config/app.yaml) 和 [actions.yaml](../app/config/actions.yaml) |
+| 板端参数 | [板上现值](mark-follow-tuning.md#实车基准)为位置增益 x / y = 1.5 / 2.5，`ff_x = 0`、`ff_y = 0.7`，航向增益 0.5 | 保留板上 `controller.yaml`、标定和阈值，只补缺少的 [app.yaml](../app/config/app.yaml) 和 [actions.yaml](../app/config/actions.yaml)。不要用仓库模板或早期静态测试值覆盖 |
 
 ## 实车验收顺序
 
