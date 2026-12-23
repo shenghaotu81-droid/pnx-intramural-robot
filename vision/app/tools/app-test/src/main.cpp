@@ -4,8 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <variant>
@@ -27,15 +29,22 @@
 
 int main()
 {
-    // 入口和配置目录
-    std::freopen("/root/app_test.log", "w", stderr); // 重定向 stderr 到日志文件
+    // 每次启动在原日志末尾分段。START 记 Unix 秒和本次控制器实际加载的参数。
+    auto *const log = std::freopen("/root/app_test.log", "a", stderr);
+    const auto start_time = std::time(nullptr);
     const std::filesystem::path config_dir("/root/config");
+    const auto controller_config = controller::load_controller_config(config_dir / "controller.yaml");
+    const auto &position = controller_config.position;
+    if (log)
+        std::fprintf(log, "START,%lld,gain_x=%.15g,gain_y=%.15g,ff_x=%.15g,ff_y=%.15g\n",
+                     static_cast<long long>(start_time), position.gain_x, position.gain_y,
+                     position.feedforward_gain_x, position.feedforward_gain_y);
 
     // 按依赖顺序构造七个对象
     camera::Camera cam(camera::load_camera_config(config_dir / "camera.yaml"));
     mark::Pipeline pipeline(config_dir);
     adapter::Adapter adp(adapter::load_adapter_config(config_dir / "adapter.yaml"));
-    controller::Controller ctrl(controller::load_controller_config(config_dir / "controller.yaml"));
+    controller::Controller ctrl(controller_config);
     serial::Serial link(serial::load_serial_config(config_dir / "serial.yaml"));
     app::SpeedSender sender(
         [&link](const serial::VelocityCommand &command)
@@ -54,7 +63,7 @@ int main()
     serial::Mode mode = serial::Mode::Manual;         // 默认
     serial::VelocityFeedback feedback{};              // 最新一帧 0x0014 车速
     bool has_feedback = false;                        // 标记本帧有没有收到反馈
-    serial::VelocityCommand last_sent{0.0, 0.0, 0.0}; // 上次发出去的目标速度
+    serial::VelocityCommand last_sent{0.0, 0.0, 0.0}; // 上帧交给发送线程的目标速度
     int consecutive_failures = 0;                     // 记连续读帧失败
     double loop_hz = 0.0;                             // 算主循环频率
     auto last_tick = std::chrono::steady_clock::now();
@@ -71,7 +80,8 @@ int main()
         }
         catch (const std::runtime_error &e)
         {
-            std::cerr << "相机读帧失败：" << e.what() << '\n';
+            if (log)
+                std::cerr << "相机读帧失败：" << e.what() << '\n';
             sender.set_velocity({0.0, 0.0, 0.0});
             last_sent = {0.0, 0.0, 0.0};
             if (++consecutive_failures >= 30)
@@ -174,7 +184,16 @@ int main()
                                                  ? serial::VelocityCommand{linear.x, linear.y, command.angular_velocity}
                                                  : serial::VelocityCommand{0.0, 0.0, 0.0};
         sender.set_velocity(sent);
-        last_sent = sent; // 保存本帧实际发送的指令，供下一帧无反馈时使用。
+        // DATA 记交给发送线程时的单调微秒、最终指令、本轮最新反馈和串口模式。
+        const auto sent_at = std::chrono::steady_clock::now().time_since_epoch();
+        const auto sent_us = std::chrono::duration_cast<std::chrono::microseconds>(sent_at).count();
+        last_sent = sent; // 仅供下一帧无反馈时回退，日志中缺测写 nan。
+        constexpr double missing = std::numeric_limits<double>::quiet_NaN();
+        if (log)
+            std::fprintf(log, "DATA,%lld,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d\n",
+                         static_cast<long long>(sent_us), sent.vx, sent.vy, sent.omega,
+                         has_feedback ? feedback.vx : missing, has_feedback ? feedback.vy : missing,
+                         has_feedback ? feedback.omega : missing, static_cast<int>(mode));
 
         // 组显示输入
         // 原图尺寸用于把检测坐标映射到屏幕叠加层。

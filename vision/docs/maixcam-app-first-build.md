@@ -159,4 +159,4 @@ cp /maixapp/apps/pnx_vision/config/*.yaml /root/config/
 - **TAG 冒烟。** 两路开关均设为 `1`，将带已知尺寸的白名单 TAG 放入画面。MARK 无轨迹或量测超过 500 ms 时，应显示所选 TAG 的位置与框。MARK 重检并更新 G4 后，应在同一帧恢复 MARK 跟随。将任一路设为 `0` 并重启可单独检查另一路。 [应用配置](../app/README.md#板端部署配置)
 - **C 板联调。** UART1 的 A18 为 RX，A19 为 TX，交叉接收发并共地，默认 115200、8N1。首测先让轮子离地。C 板触发 Auto 后看 `0x0003` ACK、`0x0001` 指令与 `0x0014` 反馈，切回 Manual 或 Fault 后看零速。屏幕固定显示 `FOLLOW`，接管状态以串口为准。速度帧至少 20 Hz，控制侧超过 100 ms 未收包会清零。 [串口说明](../serial/README.md) · [协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md#5-规则)
 
-点屏幕启动也会把标准错误写入应用日志，下次启动会覆盖。App 点开就退时，可在板上通过 SSH 运行应用目录里的同名可执行文件，例如 `/maixapp/apps/pnx_vision/pnx_vision`。需要结束进程时可用 `killall pnx_vision`，命令中的名称使用实际 App ID。 [配置与日志](../app/README.md#板端部署配置)
+点屏幕启动也会把标准错误写入应用日志。从 0.1.13 起，重启后在原文件中追加，按 `START` 区分每次启动。App 点开就退时，可在板上通过 SSH 运行应用目录里的同名可执行文件，例如 `/maixapp/apps/pnx_vision/pnx_vision`。需要结束进程时可用 `killall pnx_vision`，命令中的名称使用实际 App ID。 [配置与日志](../app/README.md#板端部署配置)

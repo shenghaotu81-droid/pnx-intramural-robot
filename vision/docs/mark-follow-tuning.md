@@ -24,6 +24,8 @@ heading:
 
 下文用 `ff_x`、`ff_y` 简写两个前馈系数。车体系 x 向前，y 向左。位置增益单位为 1/s，前馈系数无量纲。[控制律与配置说明](controller-position-gains-report.md)
 
+从 0.1.13 起，可[导出跟随日志](../app/docs/follow-log-report.md)，按 `START` 分段，比较自动模式下的 `cmd_vy` 和 `feedback_vy`。缺测的 `nan` 单独统计。
+
 这次同时降低了位置增益并关闭了前馈，能确认的是这组参数在静态下稳定。前馈是否引起晃动，还要保持位置增益不变，逐步恢复横向前馈做对照。
 
 ### 纯 P 跟随为什么会落后

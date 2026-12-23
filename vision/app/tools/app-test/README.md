@@ -10,7 +10,7 @@
 
 相机每帧读同帧 VPSS 双灰度图。Pipeline 输出位姿和 G4 轨迹，应用按下面的优先级选目标。Adapter 转到车体系并组装 `CurrentState` / `DesiredState`，Controller 算出速度，经应用层平移保护后交给速度发送线程，以约 30 Hz 定拍以 `0x0001` 发给控制板。Display 通过硬件缩放显示原生 NV21，并叠加文字和框。
 
-每帧先排空串口消息队列。`0x0011` 更新 Manual / Auto / Fault，串口库自动回 `0x0003` ACK。本帧收到 `0x0014` 时使用最新一条自车速度反馈，否则使用上帧实际发送的指令。`0x0002`、`0x0012`、`0x0013` 留到投放联调。连续读帧失败时跳过该轮，达到 30 次后退出。
+每帧先排空串口消息队列。`0x0011` 更新 Manual / Auto / Fault，串口库自动回 `0x0003` ACK。本帧收到 `0x0014` 时使用最新一条自车速度反馈，否则使用上帧交给发送线程的指令。`0x0002`、`0x0012`、`0x0013` 留到投放联调。连续读帧失败时跳过该轮，达到 30 次后退出。
 
 ## 目标选择
 
@@ -24,7 +24,7 @@ Auto 下，有符合上述条件的 MARK 或 TAG 才发送控制器的平移指�
 
 ## 屏显
 
-`FOLLOW` 是固定的适配模式。`cmd` 显示实际发送值，`act` 在本帧收到反馈时显示。MARK 路径显示检测框、G4 的 `MEASURED` / `COAST` 与可用的位置、速度。TAG 路径显示当前目标位置，只有本帧位姿有效时才画对应的 TAG 框。仅沿用上次位置时，框和跟踪态留空。显示库把原图坐标的框映射到屏幕。屏显 Hz 取相邻两次成功读帧间隔的倒数，做指数平滑后取整。
+`FOLLOW` 是固定的适配模式。`cmd` 显示交给发送线程的最终指令，`act` 在本帧收到反馈时显示。MARK 路径显示检测框、G4 的 `MEASURED` / `COAST` 与可用的位置、速度。TAG 路径显示当前目标位置，只有本帧位姿有效时才画对应的 TAG 框。仅沿用上次位置时，框和跟踪态留空。显示库把原图坐标的框映射到屏幕。屏显 Hz 取相邻两次成功读帧间隔的倒数，做指数平滑后取整。
 
 ## 构建
 
@@ -32,7 +32,7 @@ Auto 下，有符合上述条件的 MARK 或 TAG 才发送控制器的平移指�
 
 ## 运行
 
-板上启动时从 `/root/config` 读取各库配置及 `app-test.yaml`，标准错误写入 `/root/app_test.log`。`app-test.yaml` 必须存在，省略任一开关键时该路默认开启。应用启动时读取一次，修改后重启。 [开关配置示例](config/app-test.yaml)
+板上启动时从 `/root/config` 读取各库配置及 `app-test.yaml`，标准错误和[调试数据](#导出调试数据)追加到 `/root/app_test.log`。`app-test.yaml` 必须存在，省略任一开关键时该路默认开启。应用启动时读取一次，修改后重启。 [开关配置示例](config/app-test.yaml)
 
 在 `/root/config/controller.yaml` 的 `position` 下，`gain_x`、`gain_y` 分别设置纵横向位置 P 增益，默认均为 3.0。`feedforward_gain_x`、`feedforward_gain_y` 分别设置纵横向速度前馈系数，默认均为 1.0。排查静止 MARK 跟随晃动时，可先只把晃动方向的前馈系数改为 0.0，重启后在相同条件下对照。TAG 没有表观速度，调前馈系数不会改变 TAG 跟随。[配置迁移与验证](../../../docs/controller-position-gains-report.md)
 
@@ -57,6 +57,56 @@ cp "/maixapp/apps/$APP_ID/config/app-test.yaml" /root/config/
 | `0` | `0` | 无跟随目标，Auto 下平移为零 |
 
 MARK 跟随要求 `tracking.yaml` 的 G4 `source` 使用 `MARK`，并配置跟踪 profile。TAG 跟随要求在 `pose.yaml` 的 `tag.allowed_ids` 加入实物 ID，并在 `tag.sizes` 为对应 ID 设置 `side_m`（米，按标记黑色边框的外边长填写）。默认白名单为空，默认开关配置下只运行 MARK 跟随。只有像素角点的 TAG 不参与跟随。 [位姿配置示例](../../../pipeline/config/pose.yaml)
+
+## 导出调试数据
+
+每次启动在同一文件中追加一段。结束本轮跟随后，在**电脑端 Linux 或 WSL 终端**执行下列命令，把 IP 换成板子的实际地址。第一条取回完整日志，第二条仅显示各次启动参数和逐帧数据。
+
+```bash
+scp root@192.168.1.50:/root/app_test.log ./follow.log
+grep -E '^(START|DATA),' follow.log
+```
+
+只看最后一次启动的记录时，在电脑端执行以下命令。需要单独保存时，在末尾加 `> latest.log`。
+
+```bash
+grep -E '^(START|DATA),' follow.log | tac | sed '/^START,/q' | tac
+```
+
+主机回放示例中，第二帧缺少反馈。
+
+```text
+START,1797991009,gain_x=1.5,gain_y=2.5,ff_x=0,ff_y=0
+DATA,737369505,0.375000,-0.250000,0.450000,-0.120000,0.340000,-0.056000,1
+DATA,737369511,0.375000,-0.250000,0.450000,nan,nan,nan,1
+```
+
+- `START` 后依次是板端启动时间（Unix 秒）、纵横向位置增益和纵横向前馈系数。`ff_x`、`ff_y` 对应 `feedforward_gain_x`、`feedforward_gain_y`。
+- `DATA` 后依次是 `t_us,cmd_vx,cmd_vy,cmd_omega,feedback_vx,feedback_vy,feedback_omega,mode`。线速度用 m/s，角速度用 rad/s。`mode` 取串口模式，0 手动、1 自动、2 故障。
+- `t_us` 在本帧最终指令交给发送线程后立即读取，使用单调时钟。段内相邻时戳相减得到指令更新间隔。串口实际发送和反馈采样各有自己的时刻。
+- 同一轮收到多条反馈时只记最后一条。缺反馈写 `nan,nan,nan`，实测停车写零。读帧失败只记错误，跳过该帧的 `DATA`。
+
+日志持续追加，定期导出并留意板端剩余空间。[修改与验证报告](../../docs/follow-log-report.md)
+
+### 导出 PNG
+
+在电脑端用 Python 3 和 Matplotlib 运行[绘图脚本](scripts/plot_follow.py)。从仓库根目录执行，替换板端 IP。以下命令直接读取板上日志，将最近一次启动的曲线保存为当前目录的 `follow.png`。
+
+```bash
+plot=vision/app/tools/app-test/scripts/plot_follow.py
+ssh root@192.168.1.50 'cat /root/app_test.log' | python3 "$plot" -
+```
+
+已有本地 `follow.log` 时，先列出每段的编号和参数。省略 `--run` 画最后一次，指定 `--run 1` 画第一次。`-o` 指定图片路径。
+
+```bash
+plot=vision/app/tools/app-test/scripts/plot_follow.py
+grep '^START,' follow.log | nl -ba
+python3 "$plot" follow.log
+python3 "$plot" follow.log --run 1 -o run-1.png
+```
+
+图中从上到下为 vx、vy、ω 的指令与反馈对比，以及串口模式。横轴从该段首帧起算，单位为秒。反馈缺测处断线。若系统安装的 Matplotlib 和用户目录的 NumPy 版本不兼容，可将上述 `python3` 换成 `python3 -s`，使用系统配套的两个包。
 
 ## 文件
 

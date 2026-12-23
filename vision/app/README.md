@@ -152,4 +152,4 @@ cmake --build build/app --target app
 
 ## 板端部署配置
 
-部署工程的 `config/` 随包安装。当前板端跟随测试从 `/root/config/app-test.yaml` 读取检测开关，修改后将该文件同步到板上再启动应用。[actions.yaml](config/actions.yaml) 是动作库的配置模板，跟随测试不读取它。[配置与日志](tools/app-test/README.md#运行)
+部署工程的 `config/` 随包安装。当前板端跟随测试从 `/root/config/app-test.yaml` 读取检测开关，修改后将该文件同步到板上再启动应用。[actions.yaml](config/actions.yaml) 是动作库的配置模板，跟随测试不读取它。[应用配置](tools/app-test/README.md#运行) · [导出调试数据](tools/app-test/README.md#导出调试数据) · [跟随日志报告](docs/follow-log-report.md)
