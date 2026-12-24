@@ -37,13 +37,18 @@ def main():
     parser.add_argument("log", type=argparse.FileType("r", encoding="utf-8", errors="replace"),
                         help="日志路径，传 - 从标准输入读取")
     parser.add_argument("--run", type=int, help="启动序号，从 1 开始，默认最后一次")
+    parser.add_argument("--auto", action="store_true", help="只画所选启动段中 mode=1 的自动帧")
     parser.add_argument("-o", default="follow.png", help="输出图片，默认 follow.png")
     args = parser.parse_args()
     if args.run is not None and args.run < 1:
         parser.error("启动序号从 1 开始")
     number, start, rows = read_run(args.log, args.run)
+    if args.auto:
+        rows = [row for row in rows if row[-1] == 1]
+        if not rows:
+            raise SystemExit(f"第 {number} 段没有 Auto 模式的 DATA 记录")
 
-    # 横轴从本段第一帧起算。反馈中的 nan 由 Matplotlib 断线显示。
+    # 横轴从保留的第一帧起算。反馈中的 nan 由 Matplotlib 断线显示。
     columns = list(zip(*rows))
     seconds = [(t - rows[0][0]) / 1e6 for t in columns[0]]
     fig = Figure(figsize=(12, 7), constrained_layout=True)
