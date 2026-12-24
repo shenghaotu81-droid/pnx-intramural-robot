@@ -45,7 +45,7 @@ def join_auto_segments(rows):
             elapsed_us += row[0] - previous_us
         elif result:
             # 拼接处插入一行 nan，让指令、反馈和模式曲线同时断开。
-            result.append((float("nan"),) * len(row))
+            elapsed_us += 500000; result.append((float("nan"),) * len(row))
         result.append((elapsed_us, *row[1:]))
         previous_us = row[0]
     return result
@@ -74,12 +74,12 @@ def main():
     axes = fig.subplots(4, sharex=True, gridspec_kw={"height_ratios": [3, 3, 3, 1]})
     fig.suptitle(f"Run {number}    START {start[1]}\n{'    '.join(start[2:])}")
     for i, label in enumerate(("vx (m/s)", "vy (m/s)", "omega (rad/s)")):
-        axes[i].plot(seconds, columns[i + 1], ".-", label="cmd")
-        axes[i].plot(seconds, columns[i + 4], ".-", label="feedback")
+        axes[i].plot(seconds, columns[i + 1], "-", label="cmd", linewidth=0.5)
+        axes[i].plot(seconds, columns[i + 4], "-", label="feedback", linewidth=0.5)
         axes[i].set_ylabel(label)
         axes[i].grid(alpha=0.25)
     axes[0].legend(ncol=2)
-    axes[3].step(seconds, columns[7], ".-", where="post", color="0.3")
+    axes[3].step(seconds, columns[7], "-", where="post", color="0.3")
     axes[3].set_yticks([0, 1, 2], ["Manual", "Auto", "Fault"])
     axes[3].set_xlabel("Cumulative Auto time (s)" if args.auto else "Time (s)")
     fig.savefig(args.o, dpi=150)

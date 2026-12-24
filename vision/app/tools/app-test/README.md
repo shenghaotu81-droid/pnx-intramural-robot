@@ -129,3 +129,5 @@ python3 "$plot" follow.log --run 1 --auto -o run-1-auto.png
 - [CMakeLists.txt](CMakeLists.txt) 保留视觉顶层构建，独立打包时复用部署仓的 OpenCV 组件和 SDK 兼容头。[主组件](main/CMakeLists.txt)编译跟随入口、配置加载器、速度发送线程及各库，链接部署仓的 AprilTag。
 - [检测开关修订和验证报告](docs/detection-switches-report.md)
 - [自动模式绘图验证报告](docs/plot-follow-auto-report.md)
+
+绘图：--auto 只画 Auto 段并拼接（段间留 0.5s 空白）；-o 输出 .pdf 为矢量图，放大不糊；曲线纯连线、细线宽。
