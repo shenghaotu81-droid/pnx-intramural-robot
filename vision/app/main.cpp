@@ -6,12 +6,12 @@
 #include "camera/camera.hpp"
 #include "camera/config_loader.hpp"
 #include "controller/config_loader.hpp"
-#include "deliver_window.hpp"
 #include "display/display.hpp"
 #include "limits.hpp"
 #include "serial/config_loader.hpp"
 #include "serial/serial.hpp"
 #include "speed_sender.hpp"
+#include "src/round.hpp"
 #include "state_machine.hpp"
 #include "vision/pipeline.hpp"
 
@@ -28,32 +28,13 @@
 
 namespace
 {
-    // 本轮 Auto 的阶段。ExitAlignMark 起属于退出段，顺序与 step_for 的表一致。
-    enum class Stage
-    {
-        EnterSearchMark, // 进场旋转找 MARK
-        FollowMark,      // 跟随 MARK，判断投放窗口
-        SearchMark,      // MARK 丢检超时，旋转重找
-        ExitAlignMark,   // 投放完成，原地对正 MARK
-        ExitLateralTag,  // 向右平移找 TAG
-        ExitSearchTag,   // 原地旋转找 TAG
-        ExitFollowTag,   // 跟随 TAG 到退出位置
-        ExitAlignTag,    // 对正 TAG 并确认位置
-        Backup           // 后退扫 RFID，等电控切出 Auto
-    };
-
-    // 投放等待独立于 MARK 的跟随和搜索，切换动作时保留。
-    enum class DeliverState
-    {
-        WaitWindow,   // 等投放窗口连续满足
-        WaitAck,      // 已发投放，等动作确认
-        WaitDelivered // 已确认，等投放完成事件
-    };
-
-    using Clock = std::chrono::steady_clock;
-    using Seconds = std::chrono::duration<double>;
     using adapter::Target;
     using app::Action;
+    using app::Clock;
+    using app::DeliverState;
+    using app::Round;
+    using app::Seconds;
+    using app::Stage;
 
     // 阶段、动作与屏显名一一对应。切阶段时重新取本帧要执行的动作。
     struct Step
@@ -79,34 +60,6 @@ namespace
         };
         return steps[static_cast<std::size_t>(stage)];
     }
-
-    // 一轮 Auto 的流程状态。投放等待跨 MARK 跟随和搜索保留。
-    struct Round
-    {
-        Stage stage = Stage::EnterSearchMark;
-        Clock::time_point entered;                    // 阶段开始时刻
-        std::optional<Clock::time_point> sweep_start; // 锚定后开始角度界扫
-        int settled = 0;                              // 找到、到位或对正的连续帧数
-
-        bool deliverable = false;
-        DeliverState delivery = DeliverState::WaitWindow;
-        Clock::time_point ack_at; // 收到投放 ACK 后才开始等 Delivered
-        int window_frames = 0;
-
-        void clear_counts()
-        {
-            settled = 0;
-            window_frames = 0;
-        }
-
-        void enter(Stage next, Clock::time_point now)
-        {
-            stage = next;
-            entered = now;
-            sweep_start.reset();
-            clear_counts();
-        }
-    };
 
     // 投放消息。切出 Auto 由主循环处理，退出段不再接受投放状态转移。
     void handle_delivery(Round &round, serial::Serial &link, const serial::Message &message)
@@ -190,103 +143,13 @@ namespace
         return obs;
     }
 
-    // 动作选择。丢检和横移超时当帧生效，不等下一次 tick。
-    void check_timeout(Round &round, const app::StateMachine &actions, Clock::time_point now,
-                       const app::AppConfig &config)
-    {
-        if (round.stage == Stage::FollowMark &&
-            actions.freshness(Target::Mark) >= config.mark_freshness_timeout_s)
-            round.enter(Stage::SearchMark, now);
-        else if (round.stage == Stage::ExitLateralTag &&
-                 now - round.entered >= Seconds(config.exit_search_timeout_s))
-            round.enter(Stage::ExitSearchTag, now);
-        else if ((round.stage == Stage::ExitFollowTag || round.stage == Stage::ExitAlignTag) &&
-                 actions.freshness(Target::Tag) > config.tag_freshness_timeout_s)
-            round.enter(Stage::ExitSearchTag, now);
-    }
-
-    // 未锚定先转 T 秒，之后每 2T 秒换向。锚定后沿用动作库左右界，超时才整圈扫。
-    double scan_omega(Round &round, double omega, bool anchored, Clock::time_point now,
-                      const app::AppConfig &config)
-    {
-        if (!anchored)
-        {
-            const double t = config.scan_flip_interval_s;
-            const double elapsed = Seconds(now - round.entered).count();
-            if (t > 0.0 && std::fmod(elapsed + t, 4.0 * t) >= 2.0 * t)
-                return -omega;
-            return omega;
-        }
-        if (!round.sweep_start)
-            round.sweep_start = now;
-        if (now - *round.sweep_start >= Seconds(config.search_rotate_timeout_s))
-            return config.full_circle_scan_angular_velocity_radps;
-        return omega;
-    }
-
-    // tick 后确认到位。只改下一帧的阶段，本帧仍下发和显示刚才执行的动作。
-    void confirm_stage(Round &round, bool measured, bool aligned,
-                       const std::optional<controller::Vec2> &position, Clock::time_point now,
-                       const app::AppConfig &config, const adapter::AdapterConfig &adapter)
-    {
-        const auto confirm = [&](bool reached, Stage next)
-        {
-            round.settled = reached ? round.settled + 1 : 0;
-            if (reached && round.settled >= config.settle_frames)
-                round.enter(next, now);
-        };
-
-        switch (round.stage)
-        {
-        case Stage::EnterSearchMark:
-        case Stage::SearchMark:
-            confirm(measured, Stage::FollowMark);
-            break;
-        case Stage::ExitAlignMark:
-            confirm(aligned, Stage::ExitLateralTag);
-            break;
-        case Stage::ExitLateralTag:
-        case Stage::ExitSearchTag:
-            confirm(measured, Stage::ExitFollowTag);
-            break;
-        case Stage::ExitFollowTag:
-        case Stage::ExitAlignTag:
-        {
-            // 原地转动也会改变车体系位置。对正时缺测清计数，实测超差才回跟随。
-            const auto &goal = adapter.approach_target_position;
-            const bool in_place =
-                position &&
-                std::abs(position->x - goal.x) <= config.exit_tolerance_x_m &&
-                std::abs(position->y - goal.y) <= config.exit_tolerance_y_m;
-            if (round.stage == Stage::ExitFollowTag)
-                confirm(in_place, Stage::ExitAlignTag);
-            else if (measured && !in_place)
-                round.enter(Stage::ExitFollowTag, now);
-            else
-                confirm(in_place && aligned, Stage::Backup);
-            break;
-        }
-        case Stage::FollowMark:
-        case Stage::Backup:
-            break;
-        }
-    }
-
     // 投放满帧时当帧发一次。失败和超时都从零重新计数，等 ACK 期间由串口库重发。
     bool check_window(Round &round, serial::Serial &link, bool measured,
                       const controller::CurrentState &current,
                       const app::AppConfig &config, const adapter::AdapterConfig &adapter)
     {
-        bool window = false;
-        if (measured && round.delivery == DeliverState::WaitWindow && current.target_position &&
-            current.target_heading)
-        {
-            const auto &p = *current.target_position;
-            const auto &goal = adapter.follow_target_position;
-            window = app::in_deliver_window({p.x - goal.x, p.y - goal.y},
-                                            *current.target_heading - adapter.follow_target_heading,
-                                            current.target_velocity, round.deliverable, config);
-        }
+        const bool window = measured && round.delivery == DeliverState::WaitWindow &&
+                            round.deliverable && app::mark_in_place(current, config, adapter);
         round.window_frames = window ? round.window_frames + 1 : 0;
         if (window && round.window_frames >= config.deliver_settle_frames)
         {
@@ -345,7 +208,8 @@ namespace
         const auto config = app::load_app_config(dir / "app.yaml");
         const auto adapter_config = adapter::load_adapter_config(dir / "adapter.yaml");
         const adapter::Adapter preview_adapter(adapter_config); // 非 Auto 预览只做坐标转换
-        app::StateMachine actions(app::load_actions_config(dir / "actions.yaml"), adapter_config,
+        const auto actions_config = app::load_actions_config(dir / "actions.yaml");
+        app::StateMachine actions(actions_config, adapter_config,
                                   controller::load_controller_config(dir / "controller.yaml"));
         camera::Camera cam(camera::load_camera_config(dir / "camera.yaml"));
         mark::Pipeline pipeline(dir);
@@ -378,6 +242,7 @@ namespace
                         continue;
                     mode = change->mode;
                     last_sent = {};
+                    round.follow_history = false;
                     sender.set_velocity({});
                     if (mode != serial::Mode::Auto)
                     {
@@ -439,9 +304,11 @@ namespace
                 // 4. 有效自动帧只 update 一次。两次轮询都没有反馈时，回退命令也要检查过期。
                 if (mode == serial::Mode::Auto)
                 {
-                    if (now >= valid_until)
+                    const bool expired = now >= valid_until;
+                    if (expired)
                     {
                         round.clear_counts();
+                        round.follow_history = false;
                         last_sent = {};
                     }
                     app::Input input{};
@@ -453,7 +320,7 @@ namespace
                     current.car_velocity = input.car_velocity;
                     current.car_angular_velocity = input.car_angular_velocity;
                     actions.update(input);
-                    check_timeout(round, actions, now, config);
+                    app::check_timeout(round, actions, now, config);
 
                     // 5. 保存当帧阶段，tick 后再看定位和位置。连续确认的转移从下一帧生效。
                     executed = round.stage;
@@ -471,18 +338,41 @@ namespace
                         window = check_window(round, link, pose != nullptr, current, config,
                                               adapter_config);
 
-                    // 6. 仅实测 Follow 限制转动，所有动作分轴限速。新命令和截止时刻一起发布。
+                    // 6. 先平滑，再投影和限速。三量同缩后直接发布，不再改动单轴。
+                    const bool follow = step.action == Action::Follow;
+                    const auto moving = [](const controller::Command &value)
+                    {
+                        return value.velocity.x != 0.0 || value.velocity.y != 0.0 ||
+                               value.angular_velocity != 0.0;
+                    };
+                    const double frame_period = dt > 0.0 && !expired ? dt : 1.0 / 23.0;
                     if (step.action == Action::SearchRotate)
-                        command.angular_velocity = scan_omega(
-                            round, command.angular_velocity, state.has_value(), now, config);
-                    else if (step.action == Action::Follow && pose)
-                        command.angular_velocity = app::limit_follow_omega(
-                            command.angular_velocity, target, current, dt, config);
+                        command.angular_velocity = app::scan_omega(
+                            round, command.angular_velocity, current.target_heading, now, config,
+                            actions_config);
 
-                    confirm_stage(round, pose != nullptr, aligned, current.target_position, now,
-                                  config, adapter_config);
-                    const auto v = app::limit_velocity(command.velocity, config);
-                    last_sent = {v.x, v.y, command.angular_velocity};
+                    const bool smooth = follow && current.target_position && moving(command);
+                    if (smooth)
+                    {
+                        const controller::Command previous =
+                            round.follow_history
+                                ? controller::Command{{last_sent.vx, last_sent.vy}, last_sent.omega}
+                                : controller::Command{};
+                        command = app::smooth_follow(command, previous, frame_period,
+                                                     config.speed_filter_tau_s);
+                    }
+                    round.follow_history = smooth;
+                    command = app::limit_approach(command, state, config.min_distance_m);
+                    command = app::limit_velocity(command, config);
+                    const double scale = follow && pose
+                        ? app::follow_scale(command, target, current, frame_period, config)
+                        : 1.0;
+                    const bool edge_stop = scale == 0.0 && moving(command);
+
+                    app::confirm_stage(round, pose != nullptr, aligned, edge_stop, current, now,
+                                       config, adapter_config);
+                    last_sent = {scale * command.velocity.x, scale * command.velocity.y,
+                                 scale * command.angular_velocity};
                     valid_until = Clock::now() + lifetime;
                     sender.set_velocity(last_sent, valid_until);
                 }

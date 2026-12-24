@@ -1,5 +1,7 @@
 # 正式主程序测试与打包报告
 
+本文记录正式首版。当前跟随限速、摆扫和配置见[跟随改动报告](main-follow-implementation-report.md)。
+
 2026-12-23。部署工程已切到 [main.cpp](../main.cpp)，构建 **PNX 视觉 0.1.0**。主机测试、连续输入回放和安装包核对通过，未安装到板上。本次补测试、部署入口和文档，比赛流程、各库代码和已有实车参数均未改动。[主程序设计](main-design.md) · [实施报告](main-implementation-report.md) · [后续工作](../../docs/maixcam-app-next-steps.md)
 
 ## 主机测试

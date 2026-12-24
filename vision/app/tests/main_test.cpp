@@ -1,4 +1,5 @@
-// 正式主程序的配置加载、单帧投放窗口和速度限制，直接调用 app 组件库。
+// 正式主程序的配置、命令处理与阶段转移，使用给定帧时戳和车体系观测。
+#include "../src/round.hpp"
 #include "app_config_loader.hpp"
 #include "deliver_window.hpp"
 #include "limits.hpp"
@@ -13,6 +14,7 @@ namespace
 {
     using adapter::Target;
     using app::AppConfig;
+    using controller::Command;
     using controller::Vec2;
 
     void check(bool ok, const char *message)
@@ -26,7 +28,7 @@ namespace
         return std::abs(actual - expected) < 1e-9;
     }
 
-    // 同一套检查分别读正式模板、完整覆盖和只关闭航向限幅的配置。
+    // 同一套检查分别读正式模板、完整覆盖和只关闭方位限幅的配置。
     void check_config(const std::string &path, const AppConfig &expected)
     {
         const auto actual = app::load_app_config(path);
@@ -36,8 +38,10 @@ namespace
               "display or confirmation frames mismatch");
         check(actual.scan_flip_interval_s == expected.scan_flip_interval_s &&
                   actual.search_rotate_timeout_s == expected.search_rotate_timeout_s &&
-                  actual.full_circle_scan_angular_velocity_radps ==
-                      expected.full_circle_scan_angular_velocity_radps,
+                  actual.fallback_scan_min_heading_rad == expected.fallback_scan_min_heading_rad &&
+                  actual.fallback_scan_max_heading_rad == expected.fallback_scan_max_heading_rad &&
+                  actual.fallback_scan_angular_velocity_radps ==
+                      expected.fallback_scan_angular_velocity_radps,
               "scan config mismatch");
         check(actual.camera_failure_timeout_s == expected.camera_failure_timeout_s &&
                   actual.mark_freshness_timeout_s == expected.mark_freshness_timeout_s &&
@@ -54,7 +58,10 @@ namespace
                   actual.exit_tolerance_x_m == expected.exit_tolerance_x_m &&
                   actual.exit_tolerance_y_m == expected.exit_tolerance_y_m,
               "exit config mismatch");
-        check(actual.omega_limit_bearing_rad == expected.omega_limit_bearing_rad &&
+        check(actual.speed_filter_tau_s == expected.speed_filter_tau_s &&
+                  actual.min_distance_m == expected.min_distance_m &&
+                  actual.follow_left_bearing_rad == expected.follow_left_bearing_rad &&
+                  actual.follow_right_bearing_rad == expected.follow_right_bearing_rad &&
                   actual.max_vx_mps == expected.max_vx_mps &&
                   actual.max_vy_mps == expected.max_vy_mps,
               "speed limits mismatch");
@@ -64,13 +71,13 @@ namespace
     {
         check_config("../config/app.yaml", {});
         check_config("config/app_override.yaml", {false, 4,    7,                // 显示和连续确认
-                                                  1.5,   9.0,  -1.25,            // 搜索
+                                                  1.5, 9.0, -1.45, 1.65, -1.25,  // 搜索
                                                   0.25,  1.75, 0.75,             // 无图与两路丢检
                                                   0.06,  0.02, 0.12,  0.09, 3.5, // 投放
                                                   5.5,   0.08, 0.05,             // 退出
-                                                  0.35,  0.3,  0.6});            // 限幅限速
+                                                  0.12, 0.24, 0.35, 0.28, 0.3, 0.6}); // 速度处理
         AppConfig disabled;
-        disabled.omega_limit_bearing_rad = 0;
+        disabled.follow_right_bearing_rad = 0;
         check_config("config/omega_off.yaml", disabled);
 
         try
@@ -123,66 +130,209 @@ namespace
               "custom y tolerance ignored");
     }
 
-    void follow_omega()
-    {
-        AppConfig config;
-        controller::CurrentState current{};
-        const auto limit = [&](double omega, Target target, double dt)
-        {
-            return app::limit_follow_omega(omega, target, current, dt, config);
-        };
-
-        check(limit(1, Target::Mark, 0.1) == 1, "missing position limited");
-        current.target_position = Vec2{};
-        check(limit(-1, Target::Tag, 0.1) == -1, "zero range limited");
-
-        // 目标距左右边界各剩 0.02 rad。未测速的 MARK 只考虑转动，首帧按 23 Hz。
-        current.car_angular_velocity = 0.3;
-        for (double sign : {-1.0, 1.0})
-        {
-            current.target_position = Vec2{std::cos(0.4), sign * std::sin(0.4)};
-            check(near(limit(-sign, Target::Mark, 0.1), -sign * 0.2), "wrong bearing limit");
-            check(near(limit(-sign, Target::Mark, 0), -sign * 0.46), "wrong first frame period");
-            check(limit(sign, Target::Mark, 0.1) == sign, "inward rotation limited");
-
-            // 已在边界外也只削弱危险方向，不反转、不主动加速。
-            current.target_position = Vec2{std::cos(0.55), sign * std::sin(0.55)};
-            check(limit(-sign, Target::Mark, 0.1) == 0, "outward rotation retained");
-            check(limit(0, Target::Mark, 0.1) == 0, "rotation started outside limit");
-            check(limit(sign, Target::Mark, 0.1) == sign, "inward rotation accelerated");
-        }
-
-        // 正前方 2 m，0.1 s 内允许转 0.05 rad。MARK 的 b = 0.4 / 2 + 0.3，
-        // 静止 TAG 的 b = -0.6 / 2，忽略残留的 MARK 表观速度和车角速度。
-        config.omega_limit_bearing_rad = 0.05;
-        current.target_position = Vec2{2, 0};
-        current.target_velocity = Vec2{0, 0.4};
-        current.car_velocity = {0, 0.6};
-        check(near(limit(2, Target::Mark, 0.1), 1), "wrong MARK bearing rate");
-        check(near(limit(2, Target::Tag, 0.1), 0.2), "wrong TAG bearing rate");
-
-        // 目标偏左，纵横两轴都有速度。相同的速度向量在两条路径中符号相反。
-        config.omega_limit_bearing_rad = std::atan2(0.6, 0.8) + 0.05;
-        current.target_position = Vec2{0.8, 0.6};
-        current.car_velocity = {0.5, 0.25};
-        current.target_velocity = current.car_velocity;
-        check(near(limit(-2, Target::Mark, 0.1), -0.3), "wrong MARK cross product");
-        check(near(limit(-2, Target::Tag, 0.1), -0.4), "wrong TAG cross product");
-        config.omega_limit_bearing_rad = 0;
-        check(limit(-2, Target::Tag, 0.1) == -2, "disabled limiter changed rotation");
-    }
-
-    // 两轴分别限速，单轴超限不缩放另一轴。
     void velocity()
     {
         const AppConfig config;
-        for (double sign : {-1.0, 1.0})
+        const Command raw{{0.3, 1.6}, 0.4};
+        const auto capped = app::limit_velocity(raw, config);
+        check(near(capped.velocity.x, 0.15) && near(capped.velocity.y, 0.8) &&
+                  near(capped.angular_velocity, 0.2),
+              "lateral limit did not scale all axes");
+        const auto reverse = app::limit_velocity({{-0.8, -0.6}, -0.4}, config);
+        check(near(reverse.velocity.x, -0.4) && near(reverse.velocity.y, -0.3) &&
+                  near(reverse.angular_velocity, -0.2),
+              "longitudinal limit did not scale all axes");
+        check(app::limit_velocity({{}, -1.0}, config).angular_velocity == -1.0,
+              "pure rotation scaled");
+
+        // 换向经过零点，角速度与平移同步平滑。时间常数为零时原样通过。
+        const Command previous{{0.2, -0.2}, -0.4};
+        const auto smooth = app::smooth_follow({{0.4, 0.2}, 0.4}, previous, 0.1, 0.1);
+        check(near(smooth.velocity.x, 0.3) && near(smooth.velocity.y, 0) &&
+                  near(smooth.angular_velocity, 0), "wrong filter step");
+        check(app::smooth_follow(raw, previous, 0.03, 0).velocity.y == 1.6,
+              "filter did not pass through");
+
+        // 先滤波再投影，历史中的前进分量也要清掉。
+        const localization::State near_line{0, 0.19};
+        const auto projected = app::limit_approach(smooth, near_line, 0.2);
+        check(projected.velocity.x == 0.0, "filter history escaped approach limit");
+        check(app::limit_approach(smooth, localization::State{0, 0.2}, 0.2).velocity.x ==
+                  smooth.velocity.x &&
+              app::limit_approach(smooth, std::nullopt, 0.2).velocity.x == smooth.velocity.x &&
+              app::limit_approach(smooth, near_line, 0).velocity.x == smooth.velocity.x,
+              "inapplicable projection changed command");
+        check(app::limit_approach({{-0.1, 0.3}, 0.4}, near_line, 0.2).velocity.x == -0.1 &&
+              app::limit_approach({{0, 0.3}, 0.4}, near_line, 0.2).velocity.y == 0.3,
+              "retreat or tangent motion changed");
+
+        const auto lateral = app::limit_approach({{0, -0.1}, 0.4},
+                                                 localization::State{-std::acos(-1.0) / 6, 0.19},
+                                                 0.2);
+        check(near(lateral.velocity.x, -0.025 * std::sqrt(3.0)) &&
+                  near(lateral.velocity.y, -0.075) && lateral.angular_velocity == 0.4,
+              "oblique lateral projection");
+    }
+
+    void follow_bearing()
+    {
+        AppConfig config;
+        controller::CurrentState current{};
+        const auto position = [&](double phi)
         {
-            const auto both = app::limit_velocity({sign, -sign}, config);
-            check(both.x == sign * 0.4 && both.y == -sign * 0.8, "wrong velocity limits");
-            const auto one = app::limit_velocity({sign, sign * 0.6}, config);
-            check(one.x == sign * 0.4 && one.y == sign * 0.6, "other axis scaled");
-        }
+            current.target_position = Vec2{std::cos(phi), std::sin(phi)};
+        };
+        const auto scale = [&](Command q, Target target = Target::Tag)
+        {
+            return app::follow_scale(q, target, current, 0.1, config);
+        };
+
+        position(0.4);
+        // 在 p 的切向给 0.2 m/s，再向外转 0.2 rad/s。两项都影响缩放。
+        const Command outward{{-0.2 * std::sin(0.4), 0.2 * std::cos(0.4)}, 0.2};
+        check(scale(outward) == 1.0, "inward motion was limited");
+        check(near(scale({{-outward.velocity.x, -outward.velocity.y}, -0.2}), 0.5),
+              "did not combine translation and rotation");
+
+        position(-0.23);
+        check(near(scale({{}, 0.8}), 0.25), "right limit should differ from left");
+        position(0.5);
+        check(scale({{}, -0.2}) == 0.0 && scale({{}, 0.2}) == 1.0,
+              "wrong endpoints for infeasible bearing");
+        check(near(scale({{}, 10.5}), 0.75 / 1.05), "crossed opposite boundary");
+        check(scale({{}, 0}) == 1.0, "zero bearing derivative changed scale");
+
+        // MARK 的 T = (0.3 + 0.2) / 2 + 0.1 = 0.35，TAG 不使用本轮车速。
+        current.target_position = Vec2{2, 0};
+        current.target_velocity = Vec2{0, 0.3};
+        current.car_velocity = {0.1, 0.2};
+        current.car_angular_velocity = 0.1;
+        config.follow_left_bearing_rad = 0.05;
+        check(near(scale({{}, -1}, Target::Mark), 0.15), "wrong MARK compensation");
+        check(near(scale({{}, -1}, Target::Tag), 0.5), "TAG should be stationary");
+        current.target_velocity.reset();
+        check(scale({{}, -1}, Target::Mark) == 1.0, "MARK without velocity was limited");
+        current.target_position = Vec2{};
+        check(scale({{}, -1}) == 1.0, "zero target range was limited");
+        current.target_position.reset();
+        check(scale({{}, -1}) == 1.0, "missing target was limited");
+        position(0.5);
+        config.follow_right_bearing_rad = 0.0;
+        check(scale({{}, -1}) == 1.0, "disabled bearing limit applied");
+    }
+
+    void search()
+    {
+        using namespace std::chrono_literals;
+        const AppConfig config;
+        const app::ActionsConfig actions;
+        const app::Clock::time_point now{};
+        app::Round round;
+        round.enter(app::Stage::EnterSearchMark, now);
+        const auto speed = [&](double omega, std::optional<double> heading, auto elapsed)
+        {
+            return app::scan_omega(round, omega, heading, now + elapsed, config, actions);
+        };
+        check(speed(0.5, {}, 1s) == 0.5 && speed(0.5, {}, 2s) == -0.5 &&
+              speed(0.5, {}, 6s) == 0.5, "timed sweep directions");
+        check(speed(-0.5, 0.0, 7s) == -0.5 && speed(-0.5, 0.0, 14999ms) == -0.5,
+              "fallback ran before timeout");
+        check(speed(0.5, 1.05, 15s) == -1.0 && speed(0.5, 1.3, 16s) == -1.0,
+              "fallback lost direction past ordinary bound");
+        check(speed(-0.5, 1.57, 17s) == 1.0 && speed(-0.5, -1.7, 18s) == -1.0,
+              "fallback did not turn inward");
+
+        round.enter(app::Stage::ExitSearchTag, now, -1.0);
+        check(speed(0.5, {}, 0s) == -0.5 && speed(0.5, {}, 2s) == 0.5,
+              "unanchored edge search ignored starting side");
+        round.enter(app::Stage::ExitSearchTag, now, 1.0);
+        check(speed(-0.5, 0.1, 0s) == 0.5 && speed(-0.5, 0.0, 1s) == 0.5 &&
+              speed(0.5, -1.05, 2s) == -0.5, "anchored edge search lost direction");
+    }
+
+    void confirmation()
+    {
+        using app::Stage;
+        AppConfig config;
+        config.settle_frames = 2;
+        adapter::AdapterConfig adapter;
+        app::Round round;
+        const app::Clock::time_point now{};
+        controller::CurrentState current{};
+        const auto confirm = [&](bool measured, bool edge_stop)
+        {
+            app::confirm_stage(round, measured, false, edge_stop, current, now, config, adapter);
+        };
+
+        round.enter(Stage::FollowMark, now);
+        round.delivery = app::DeliverState::WaitAck;
+        current.target_position = Vec2{0.3, 0.2};
+        confirm(true, true);
+        confirm(false, false);
+        confirm(true, true);
+        check(round.stage == Stage::FollowMark, "edge count crossed missing observation");
+        confirm(true, true);
+        check(round.stage == Stage::SearchMark && round.edge_side == 1.0 &&
+              round.delivery == app::DeliverState::WaitAck, "MARK edge transition or delivery state");
+        confirm(true, false);
+        confirm(true, false);
+        check(round.stage == Stage::SearchMark, "same edge immediately reacquired");
+        current.target_position = Vec2{0.3, 0};
+        confirm(true, false);
+        confirm(true, false);
+        check(round.stage == Stage::FollowMark && round.edge_side == 0.0,
+              "in-bounds MARK did not resume follow");
+        adapter.follow_target_position = {0.3, 0.2};
+        current.target_position = adapter.follow_target_position;
+        current.target_heading = adapter.follow_target_heading;
+        current.target_velocity = Vec2{};
+        confirm(true, true);
+        confirm(true, true);
+        check(round.stage == Stage::FollowMark, "ready MARK searched without delivery permission");
+
+        round.enter(Stage::ExitFollowTag, now);
+        adapter.approach_target_position = {0.5, 0};
+        current.target_position = Vec2{0.5, -0.2};
+        confirm(true, true);
+        current.target_position = adapter.approach_target_position;
+        confirm(true, false);
+        check(round.stage == Stage::ExitFollowTag, "edge frames counted toward TAG alignment");
+        current.target_position = Vec2{0.5, -0.2};
+        confirm(true, true);
+        check(round.stage == Stage::ExitFollowTag, "TAG alignment frames counted toward search");
+        confirm(true, true);
+        check(round.stage == Stage::ExitSearchTag && round.edge_side == -1.0,
+              "right edge did not start TAG search");
+        current.target_position = adapter.approach_target_position;
+        confirm(true, false);
+        confirm(true, false);
+        confirm(true, false);
+        confirm(true, false);
+        check(round.stage == Stage::ExitAlignTag, "TAG did not reacquire and align");
+    }
+
+    void freshness()
+    {
+        const AppConfig config;
+        const app::Clock::time_point now{};
+        app::StateMachine actions({}, {}, {});
+        app::Round round;
+        round.enter(app::Stage::FollowMark, now);
+        round.delivery = app::DeliverState::WaitDelivered;
+        app::Input input{};
+        input.mark.stamp_us = 0;
+        actions.update(input);
+        input.mark.stamp_us.reset();
+        input.now_us = 1999999;
+        actions.update(input);
+        app::check_timeout(round, actions, now, config);
+        check(round.stage == app::Stage::FollowMark, "MARK left follow before timeout");
+        input.now_us = 2000000;
+        actions.update(input);
+        app::check_timeout(round, actions, now, config);
+        check(round.stage == app::Stage::SearchMark && round.edge_side == 0.0 &&
+              round.delivery == app::DeliverState::WaitDelivered,
+              "MARK timeout lost pending delivery or selected edge search");
     }
 } // namespace
 
@@ -195,8 +345,11 @@ int main()
     } cases[] = {
         {"configuration", configuration},
         {"deliver window", deliver_window},
-        {"follow omega", follow_omega},
+        {"follow bearing", follow_bearing},
         {"velocity", velocity},
+        {"search", search},
+        {"confirmation", confirmation},
+        {"freshness", freshness},
     };
 
     int failures = 0;

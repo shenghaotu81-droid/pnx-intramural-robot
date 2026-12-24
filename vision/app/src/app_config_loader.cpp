@@ -24,9 +24,12 @@ namespace app
             fs["scan_flip_interval_s"] >> config.scan_flip_interval_s;
         if (!fs["search_rotate_timeout_s"].empty())
             fs["search_rotate_timeout_s"] >> config.search_rotate_timeout_s;
-        if (!fs["full_circle_scan_angular_velocity_radps"].empty())
-            fs["full_circle_scan_angular_velocity_radps"] >>
-                config.full_circle_scan_angular_velocity_radps;
+        if (!fs["fallback_scan_min_heading_rad"].empty())
+            fs["fallback_scan_min_heading_rad"] >> config.fallback_scan_min_heading_rad;
+        if (!fs["fallback_scan_max_heading_rad"].empty())
+            fs["fallback_scan_max_heading_rad"] >> config.fallback_scan_max_heading_rad;
+        if (!fs["fallback_scan_angular_velocity_radps"].empty())
+            fs["fallback_scan_angular_velocity_radps"] >> config.fallback_scan_angular_velocity_radps;
         if (!fs["camera_failure_timeout_s"].empty())
             fs["camera_failure_timeout_s"] >> config.camera_failure_timeout_s;
         if (!fs["mark_freshness_timeout_s"].empty())
@@ -52,8 +55,14 @@ namespace app
         if (!fs["exit_tolerance_y_m"].empty())
             fs["exit_tolerance_y_m"] >> config.exit_tolerance_y_m;
 
-        if (!fs["omega_limit_bearing_rad"].empty())
-            fs["omega_limit_bearing_rad"] >> config.omega_limit_bearing_rad;
+        if (!fs["speed_filter_tau_s"].empty())
+            fs["speed_filter_tau_s"] >> config.speed_filter_tau_s;
+        if (!fs["min_distance_m"].empty())
+            fs["min_distance_m"] >> config.min_distance_m;
+        if (!fs["follow_left_bearing_rad"].empty())
+            fs["follow_left_bearing_rad"] >> config.follow_left_bearing_rad;
+        if (!fs["follow_right_bearing_rad"].empty())
+            fs["follow_right_bearing_rad"] >> config.follow_right_bearing_rad;
         if (!fs["max_vx_mps"].empty())
             fs["max_vx_mps"] >> config.max_vx_mps;
         if (!fs["max_vy_mps"].empty())

@@ -4,7 +4,7 @@
 display_enabled: 1
 
 # 连续确认。帧数越大越稳，切换越慢，短暂投放机会也越容易错过。
-# 找到目标、TAG 位置到位、对正
+# 找到目标、卡边、TAG 位置到位、对正
 settle_frames: 3
 # 投放窗口，独立计数
 deliver_settle_frames: 5
@@ -12,11 +12,14 @@ deliver_settle_frames: 5
 # 搜索。进场间隔翻转和角度界扫共用 adapter 的 scan_angular_velocity。
 # 进场首段用 T，之后每 2T 换向。增大 T 扫得更宽，回头更晚。
 scan_flip_interval_s: 2.0
-# 锚定后按角度界扫的最长秒数，增大后更晚转整圈扫。
+# 锚定后按普通左右界扫的最长秒数，增大后更晚转第三层摆扫。
 search_rotate_timeout_s: 8.0
-# 仅用于 MARK 或 TAG 角度界扫超时后的持续单向整圈扫，rad/s，正值向左。
-# 转得越快，剩余时间内能扫的圈数越多，但目标在画面内停留更短。
-full_circle_scan_angular_velocity_radps: 1.0
+# 第三层左界，rad。减小后向左扫得更远。
+fallback_scan_min_heading_rad: -1.57
+# 第三层右界，rad。增大后向右扫得更远。
+fallback_scan_max_heading_rad: 1.57
+# 第三层的扫描速率，rad/s。只取绝对值，越大目标在画面内停留越短。
+fallback_scan_angular_velocity_radps: 1.0
 # 有效控制命令最长保留秒数。过短易因卡帧停车，过长会延长失去图像后的运动。
 camera_failure_timeout_s: 0.5
 
@@ -46,9 +49,14 @@ exit_tolerance_x_m: 0.04
 # TAG 横向位置容差，m
 exit_tolerance_y_m: 0.03
 
-# 限幅限速。允许偏角越小越早限制转动，设为 0 禁用。
-# Follow 有效允许偏角，rad，约 24°
-omega_limit_bearing_rad: 0.42
+# Follow 速度低通时间常数，s。越大越平滑，换向越慢，0 直通。
+speed_filter_tau_s: 0.1
+# 近距法向投影阈值，m。增大后更早限制靠近，0 关闭。
+min_distance_m: 0.2
+# 实测 Follow 左偏角上限，rad。越小越早限制向左出画。
+follow_left_bearing_rad: 0.42
+# 实测 Follow 右偏角幅度，rad。越小越早限制向右出画，任一侧为 0 关闭方位限制。
+follow_right_bearing_rad: 0.25
 # 纵向速度上限，m/s，调小可减轻接近时的过冲
 max_vx_mps: 0.4
 # 横向速度上限，m/s，给 0.5 m/s 移动框留修正余量

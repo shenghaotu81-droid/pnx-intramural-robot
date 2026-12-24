@@ -21,6 +21,7 @@ add_library(app
     src/app_config_loader.cpp
     src/deliver_window.cpp
     src/limits.cpp
+    src/round.cpp
 )
 target_include_directories(app PUBLIC include ../serial/include)
 target_compile_features(app PUBLIC cxx_std_17)

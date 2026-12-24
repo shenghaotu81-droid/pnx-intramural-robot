@@ -15,6 +15,8 @@
 
 ### 历次配置迁移
 
+- **更新正式程序的跟随与摆扫时**，将 [25 项模板](../app/config/app.yaml) 的新增键合入板端的 `/root/config/app.yaml`，删除 `full_circle_scan_angular_velocity_radps` 和 `omega_limit_bearing_rad`。其余已调参数继续沿用。新增配置的含义和默认值见[跟随改动报告](../app/docs/main-follow-implementation-report.md)。
+
 下面保留各库和原跟随工具的升级记录。检测开关、500 ms 平移保护及 0.1.12 至 0.1.14 的版本号属于跟随工具。正式程序按阶段选择目标，两应用共用控制器的分轴配置。
 
 - **更新到双灰度 Pipeline 时**，可在已调好的 `detector.yaml` 里删掉 `preprocess.work_width/work_height`，在 `corner` 下写入 `roi_margin_px: 48`。保留板端使用的两级白阈、epsilon 和安装映射。具体配置迁移见 [离线验证报告](performance/implementation/pipeline-grayscale-roi.md)。

@@ -1,4 +1,4 @@
-# 正式主程序的配置和单帧计算，不引入板端入口及硬件依赖。
+# 正式主程序的配置、速度计算和阶段判断，不引入板端入口及硬件依赖。
 add_executable(main_test main_test.cpp)
 target_link_libraries(main_test PRIVATE app)
 add_test(NAME main_test COMMAND main_test

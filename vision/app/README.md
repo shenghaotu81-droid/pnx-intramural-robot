@@ -10,17 +10,17 @@ MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计
 
 - [速度发送线程](include/speed_sender.hpp) 按固定周期把最新速度交给调用方注入的发送函数。控制逻辑更新速度和截止时刻，发送线程到期发零速。[多线程笔记](docs/speed-sender-notes.md) · [测试说明](tests/README.md#速度发送线程) · [测试报告](docs/speed-sender-test-report.md)
 - 主程序选择动作和目标，[动作库](#动作库)维护定位状态并返回速度指令。[接口](include/state_machine.hpp) · [方案核对报告](docs/actions-plan-report.md) · [实施报告](docs/actions-implementation-report.md) · [测试说明](tests/README.md#动作库) · [测试报告](docs/actions-test-report.md)
-- [正式主程序](#正式主程序)组装各组件，负责一轮 Auto 的阶段转移、投放和速度限制。[主程序设计](docs/main-design.md) · [骨架报告](docs/main-skeleton-report.md) · [实施报告](docs/main-implementation-report.md) · [测试说明](tests/README.md#正式主程序) · [测试与打包报告](docs/main-test-report.md)
+- [正式主程序](#正式主程序)组装各组件，负责一轮 Auto 的阶段转移、投放和速度限制。[主程序设计](docs/main-design.md) · [骨架报告](docs/main-skeleton-report.md) · [实施报告](docs/main-implementation-report.md) · [测试说明](tests/README.md#正式主程序) · [测试与打包报告](docs/main-test-report.md) · [跟随与摆扫改动](docs/main-follow-implementation-report.md)
 
 ## 正式主程序
 
 [main.cpp](main.cpp) 中的 `run()` 从组装到显示分七块。启动默认 Manual，目标为 MARK。Manual 和 Fault 按当前阶段继续单路检测，持续发零速，不更新动作库、不推进流程。开启显示时可看模式、目标、检测框、车体系观测和速度。非 Auto 进入 Auto 时[换轮](#换轮)，重新取帧，本轮只投一颗。[逐帧顺序](docs/main-design.md#逐帧顺序) · [阶段转移](docs/main-design.md#阶段转移)
 
-| 要看什么 | 在 main.cpp 中定位 | 行为 |
+| 要看什么 | 代码位置 | 行为 |
 | --- | --- | --- |
 | 串口和换轮 | `poll`、`handle_delivery` | 取图前和处理后各轮询至空。先处理取消再驱动重发。处理图像期间跨轮就丢掉该帧 |
 | 选目标和取数 | `step_for`、`measured_pose`、`observation` | 进场至投放后对正只开 MARK，之后只开 TAG。MARK 实测须 G2 唯一位姿和 G4 量测均与图像同帧。TAG 白名单只配出口 ID，缺测不沿用旧位置 |
-| 搜索和丢检 | `check_timeout`、`scan_omega` | MARK 预测可跟随，新鲜度到期当帧转搜索。TAG 只横移找一次。旋转时未锚定按时间换向，锚定后按左右界扫，超时转单向整圈扫 |
+| 搜索和丢检 | [round.cpp](src/round.cpp) 的 `check_timeout`、`scan_omega` | MARK 预测可跟随，新鲜度到期当帧转搜索。TAG 只横移找一次。卡边复用旋转搜索。未锚定按时间换向，锚定后按左右界扫，超时转第三层摆扫 |
 | 投放和退出 | `check_window`、`confirm_stage` | 每个有效自动帧调用一次 `update` 和 `tick`。用更新后的定位判断，当帧满足投放帧数就发指令。连续确认的阶段转移下一帧生效。TAG 对正还须位置到位，后退等电控切出 Auto |
 | 下发和显示 | `sender.set_velocity`、`show_target` | 两次轮询取最后一条反馈，缺测用上一帧仍有效的最终命令。显示本帧实际执行的阶段，只有收到反馈才填实测速度 |
 
@@ -28,7 +28,7 @@ MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计
 
 - [主程序配置](include/app_config.hpp)由 [`app::load_app_config(path)`](include/app_config_loader.hpp) 从 [app.yaml](config/app.yaml) 读取。省略的字段沿用默认值，文件打不开时抛 `std::runtime_error` 并带路径。显示开关用 1/0。[配置说明](docs/main-design.md#主程序配置)
 - [投放窗口](src/deliver_window.cpp)的 `in_deliver_window` 接收车体系位置误差、航向误差、表观速度和可投状态。位置和包角后的航向误差含容差边界，速度模长须严格低于上限。缺速度、预测或断帧均中断计数。[投放条件](docs/main-design.md#投放)
-- [速度限制](src/limits.cpp)的 `limit_follow_omega` 只用于有实测位置的 Follow，按目标方位和相邻视觉帧间隔削弱会把目标推向画外的转动。`limit_velocity` 对所有动作分别限制 vx、vy。[计算说明](docs/main-design.md#速度限制)
+- Follow 先在主循环平滑，所有动作随后执行近距法向投影与三轴统一限速。实测 Follow 再按左右方位界同比缩放。搜索、Align 和 Backup 直接使用原动作输出进入保护。默认第三层扫角 ±1.57 rad，速率 1.0 rad/s。[速度计算](src/limits.cpp) · [计算说明](docs/main-design.md#速度限制)
 
 投放等待独立于 MARK 跟随和搜索。ACK 后等 `Delivered`，失败或超时从零重数窗口。`CannotDeliver` 清除可投状态。本轮 `Delivered` 优先退出，早于 ACK 时也生效。切出 Auto 或收到这两种事件时[取消本地重发](../serial/README.md#行为)，已发指令无法撤回。**上板前须确认电控能防止新序号重复触发投放。** [联调条件](docs/main-design.md#联调条件)
 
@@ -169,7 +169,7 @@ cmake --build build/app --target app
 
 ## 状态
 
-[正式主程序](main.cpp)已接入部署工程，应用 ID 为 `pnx_vision`，显示名为 **PNX 视觉**。主机测试、主循环回放和 MaixCAM 打包通过，实车联调待完成。[测试与打包报告](docs/main-test-report.md) · [实车联调](../docs/maixcam-app-next-steps.md)
+[正式主程序](main.cpp)已接入部署工程，应用 ID 为 `pnx_vision`，显示名为 **PNX 视觉**。主机测试、主循环回放和 MaixCAM 打包通过，实车联调待完成。[测试与打包报告](docs/main-test-report.md) · [跟随与摆扫改动](docs/main-follow-implementation-report.md) · [实车联调](../docs/maixcam-app-next-steps.md)
 
 [状态机](src/state_machine.cpp)、[五个动作](src/actions.cpp)和[配置加载器](src/actions_config_loader.cpp)已接入正式主程序。主机和 MaixCAM 交叉构建通过。[动作库专项测试](tests/actions_test.cpp) 10 组通过。[实施报告](docs/actions-implementation-report.md) · [测试报告](docs/actions-test-report.md)
 

@@ -1,19 +1,31 @@
-// 主程序速度限制：Follow 航向限幅和所有动作的分轴线速度限速。
+// 主程序速度处理：Follow 平滑、近距法向投影、统一限速和方位缩放。
 #pragma once
 
-#include "app_config.hpp"
 #include "adapter/types.hpp"
+#include "app_config.hpp"
 #include "controller/types.hpp"
+#include "localization/localizer.hpp"
+
+#include <optional>
 
 namespace app
 {
-    // 仅在 Follow 有本帧实测位置时调用。current 提供车体系目标位置、表观速度和自车速度。
-    // dt_s 为相邻有效视觉帧的间隔（s），首帧或间隔无效时用 1/23 s。
-    // 只削弱会推目标出画的角速度（rad/s）。无有效方位或限幅关闭时原样返回。
-    double limit_follow_omega(double omega, adapter::Target target,
-                              const controller::CurrentState &current, double dt_s,
-                              const AppConfig &config);
+    // 对三量用同一低通系数。previous 为上一帧最终命令，重新起滤时传零。
+    controller::Command smooth_follow(controller::Command command,
+                                      const controller::Command &previous, double dt_s,
+                                      double tau_s);
 
-    // 按车体系 x、y 两轴分别限制线速度（m/s），保留方向。
-    controller::Vec2 limit_velocity(controller::Vec2 velocity, const AppConfig &config);
+    // 近距时去掉朝参照线靠近的平移分量，保留切向运动和角速度。
+    controller::Command limit_approach(controller::Command command,
+                                       const std::optional<localization::State> &state,
+                                       double min_distance_m);
+
+    // 按车体系两轴上限同比例缩放 vx、vy、ω。
+    controller::Command limit_velocity(controller::Command command, const AppConfig &config);
+
+    // 在 Follow 实测帧求三量的共同缩放系数，dt_s 为视觉帧周期（s）。
+    // MARK 缺速度或方位约束关闭时返回 1。
+    double follow_scale(const controller::Command &command, adapter::Target target,
+                        const controller::CurrentState &current, double dt_s,
+                        const AppConfig &config);
 } // namespace app

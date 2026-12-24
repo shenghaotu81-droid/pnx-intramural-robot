@@ -1,4 +1,4 @@
 %YAML:1.0
 ---
-# 显式关闭航向限幅，其他参数沿用默认值。
-omega_limit_bearing_rad: 0.0
+# 显式关闭方位限幅，其他参数沿用默认值。
+follow_right_bearing_rad: 0.0

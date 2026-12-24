@@ -1,6 +1,6 @@
 # 正式主程序设计
 
-2026-12-23 在 `feat/vision-formal-main` 上核对，基于 `5e69d35`。本文约定主程序的行为和文件分工。配置值供首次联调使用。[联调条件](#联调条件)中列出的电控约定、场地尺寸和实车效果仍待核实。
+本文约定主程序的行为和文件分工。跟随与搜索调整见[设计](main-follow-revision.md)和[实施报告](main-follow-implementation-report.md)。[联调条件](#联调条件)中列出的电控约定、场地尺寸和实车效果仍待核实。
 
 [逐帧顺序](#逐帧顺序) · [阶段转移](#阶段转移) · [投放](#投放) · [速度限制](#速度限制) · [异常处理](#异常处理) · [文件与构建](#文件与构建) · [主程序配置](#主程序配置) · [实施报告](main-implementation-report.md) · [测试报告](main-test-report.md)
 
@@ -20,7 +20,7 @@
 3. **取本帧观测。** 应用已确定的阶段和检测开关，再读帧、调用 `pipeline.process()`。开关在下次处理时生效，[管线复位](../../pipeline/README.md#换轮复位)保留开关。切轮或切目标不复用旧图和旧观测。处理期间若收到模式或事件变化，在发投放或更新速度前处理，退出 Auto 立即置零，跨轮帧丢弃。
 4. **更新动作库。** 组装 [Input](../include/actions_types.hpp)，未运行的目标留空。车速取本次主循环两次轮询中的最后一条 `0x0014`，不跨帧缓存反馈。没有反馈时用上帧交给发送线程的最终命令，过期用零速。时戳统一用单调微秒。先 `update`，按新鲜度、计时和投放状态选择本帧动作，再 `tick`。只有 `tick` 才会校正或推算本帧 θ、d。
 5. **用本帧结果做判断。** 读取更新后的定位、位置和速度，判断投放窗口及阶段到达条件。投放窗口满帧时当帧发一次投放。靠连续帧确认的阶段转移在下一帧执行，本帧不重复 `tick`。非 Auto 优先于所有自动动作，本轮 `Delivered` 优先于投放等待、重试和丢检搜索。
-6. **下发与显示。** 根据搜索方式确定扫描角速度，Follow 按需限制 ω，所有动作分轴限制 vx、vy。更新发送线程，保存同一份最终命令。启用显示时最后调用 `show()`，显示该帧实际执行的阶段和命令。
+6. **下发与显示。** 根据搜索方式确定扫描角速度。先平滑 Follow，再做近距法向投影、统一限速和实测 Follow 方位缩放。若确认卡边，本帧发布受限零速，下一帧执行对应搜索。更新发送线程，保存同一份最终命令。启用显示时最后调用 `show()`，显示该帧实际执行的阶段和命令。
 
 ## 观测与连续确认
 
@@ -33,20 +33,21 @@
 
 | 阶段 | 本帧动作和目标 | 转移条件 |
 | --- | --- | --- |
-| 进场找 MARK | SearchRotate，MARK | 未锚定按时间往返，锚定后按角度界扫，角度界扫超时转整圈扫。实测连续确认后进跟随 |
-| 跟随 MARK | Follow，MARK | 丢检后按预测继续跟随，新鲜度到期直接转旋转找 MARK。收到本轮 Delivered 优先转退出对正 MARK |
-| 旋转找 MARK | SearchRotate，MARK | 按角度界扫，超时转整圈扫。任一搜索方式下实测连续确认后回跟随。收到本轮 Delivered 优先转退出对正 MARK |
+| 进场找 MARK | SearchRotate，MARK | 未锚定按时间往返，锚定后按角度界扫，角度界扫超时转第三层摆扫。实测连续确认后进跟随 |
+| 跟随 MARK | Follow，MARK | 丢检后按预测继续跟随，新鲜度到期或确认卡边则转旋转找 MARK。收到本轮 Delivered 优先转退出对正 MARK |
+| 旋转找 MARK | SearchRotate，MARK | 按角度界扫，超时转第三层摆扫。任一搜索方式下实测连续确认后回跟随。收到本轮 Delivered 优先转退出对正 MARK |
 | 退出对正 MARK | Align，MARK | 保持 MARK 检测。已有 θ 且动作连续返回零速后切 TAG，开始平移。无独立超时 |
 | 右移找 TAG | SearchLateral，TAG | 实测连续确认后跟随 TAG。平移超时转旋转找 TAG，本轮不再横移搜索 |
-| 旋转找 TAG | SearchRotate，TAG | 按角度界扫，超时转整圈扫。实测连续确认后跟随 TAG |
-| 跟随 TAG | Follow，TAG | 位置连续到位后进对正 TAG。丢失超时转旋转找 TAG |
+| 旋转找 TAG | SearchRotate，TAG | 按角度界扫，超时转第三层摆扫。实测连续确认后跟随 TAG |
+| 跟随 TAG | Follow，TAG | 位置连续到位后进对正 TAG。丢失超时或确认卡边则转旋转找 TAG |
 | 对正 TAG | Align，TAG | 本帧位置到位、已有 θ 且动作返回零速，三项同时连续成立后进 Backup。位置超差回跟随，缺测清计数，丢失超时转旋转找 TAG |
 | 后退扫 RFID | Backup，TAG | 持续调距和保角，不判距离到达，不再切搜索。电控切出 Auto 时置零 |
 
 ### 搜索与丢检
 
 - **常规搜索。** 进场间隔翻转和角度界扫共用 [adapter](../../adapter/include/adapter/config.hpp) 的 `scan_angular_velocity`，默认 +0.5 rad/s，优先保证稳定检出。未锚定时 main 先按配置方向转 T 秒，再每 2T 秒换向。T 默认 2 s，理想情况下扫到初始朝向的左右各 1 rad。锚定后由动作库按左右界 −1.05、+1.05 rad 换向，从进入角度界扫时开始计时。
-- **整圈兜底。** MARK 或 TAG 角度界扫达到 `search_rotate_timeout_s`（默认 8 s）仍未确认目标，才改用 `full_circle_scan_angular_velocity_radps`（默认 +1.0 rad/s）持续单向转。每帧照常调用 SearchRotate 更新定位，main 只覆盖返回指令的 ω。转满一圈不停车、不换向，实测连续满足 `settle_frames` 即结束搜索，无需等转满一圈。模式和投放事件的优先级不变。
+- **第三层摆扫。** MARK 或 TAG 普通角度界扫达到 `search_rotate_timeout_s`（默认 8 s）后，沿上一拍搜索方向进入第三层。默认左右界为 −1.57、+1.57 rad，速率 1.0 rad/s。到界或越界朝界内转，界内延续方向。每帧仍先调用 SearchRotate 更新定位。
+- **卡边重找。** Follow 连续 `settle_frames` 帧有实测、目标已贴边或越界、方位约束将非零候选压到零且未到位，下一帧转原有旋转搜索。MARK 到位取投放的几何和速度条件，TAG 位置到位优先转 Align。卡边搜索先向目标侧转，角度界优先，连续实测回到方位界内才恢复 Follow。两种重找均保留投放等待。[完整转移条件](main-follow-revision.md#跟随中断后怎样重找)
 - 跟随 MARK 使用 `follow_target_position`，边走边对。丢检后用 G4 预测位置继续 Follow，恢复实测后按本帧量测更新跟随。若 `freshness(Mark) >= mark_freshness_timeout_s`，当帧直接切 SearchRotate，等 ACK 或 Delivered 时也一样。时限默认 2 s，按实车遮挡和换向表现调整。
 - TAG 丢失超过 0.5 s 才转搜索。跟随位置以 `approach_target_position` 为准，x、y 误差绝对值分别不超过退出容差。跟随阶段不判角度。对正时车体系位置会随旋转改变，进 Backup 前仍要确认位置。两次 Align 都检查动作原始输出，不能把未锚定时或外部保护产生的零速算成对正。
 - 退出只向右找一次，速度取 [动作配置](../config/actions.yaml) 的 `search_lateral_velocity`。默认 −0.1 m/s、6 s，理想平移 0.6 m。找不到时留在旋转搜索，接受等到自动期结束。
@@ -85,31 +86,12 @@
 
 ## 速度限制
 
-### Follow 航向限幅
+1. **平滑 Follow。** 有位置且原动作非全零时，对 vx、vy、ω 用同一个一阶滤波系数。历史取上一帧实际下发的最终命令。切动作、换目标、缺位置、整车零速、过期和换轮从零起滤。
+2. **近距法向投影。** 有定位且 d 小于阈值时，仅去掉朝参照线靠近的分量。切目标后沿用原参照线，等新目标首次定位校正再切换。投影可给横移搜索或 Backup 产生另一轴速度。
+3. **统一限速。** 按两轴速度上限取最小缩放系数，vx、vy、ω 同比缩放。
+4. **方位缩放。** 实测 Follow 用统一限速后的候选三量预测下一帧方位。MARK 用实际自车速度补偿表观速度，TAG 视为静止。以左右方位界求共同缩放系数。MARK 缺速度、预测帧和其他动作跳过此步。[公式与算例](main-follow-revision.md#四follow-三量耦合缩放)
 
-只在本帧有目标实测位置的 Follow 中启用，MARK 和 TAG 都适用。配置为零时原样返回。搜索、Align 和 Backup 不使用此限制。φ 是所跟位置点相对车头的方位角，θ 是参照线法向的航向角，航向环仍跟踪 θ。
-
-令车体系位置为 `p = (px, py)`，`r² = px² + py²`，`φ = atan2(py, px)`，向左为正。没有有效方位时跳过。设 `b` 是相对平移引起的方位变化率，车速和车角速度沿用本帧 Input 的反馈或回退值。
-
-| 观测 | b 的取法 |
-| --- | --- |
-| MARK 有表观速度 u | `(px·uy − py·ux) / r² + ω_car`。表观速度已含自车转动，加回当前车角速度，避免重复扣除 |
-| MARK 刚建轨，速度为空 | `0`，只考虑转动 |
-| TAG 静止，无表观速度 | `(py·vx_car − px·vy_car) / r²`，按自车平移估计 |
-
-由 `φ̇ = b − ω`，假定下一周期内变化率近似不变。L 取 `omega_limit_bearing_rad`。Δt 取相邻有效视觉帧的实际周期，首帧或没有有效正间隔时用 1/23 s，不用发送线程的 33 ms。
-
-```text
-lo = b − (L − φ) / Δt
-hi = b + (L + φ) / Δt
-ω_out = clamp(ω_follow, min(lo, 0), max(hi, 0))
-```
-
-把区间扩到包含零，只削弱会把目标推向画外的转动，不反转、不增加幅值。即使目标已在边界外，也不强迫车在一帧内转回。此约束不保证整个图案始终可见，也不代替底盘角速度限制。主程序不再单设 ω 上限。
-
-### 线速度限速
-
-所有动作分别把 vx、vy 限在各自的正负上限之间。两轴独立，保留横向跟随 0.5 m/s 移动框所需的修正余量。主程序记录限幅、保护后的值，供发送、显示和下一帧无反馈时使用。
+相邻帧的视觉时戳决定步长，首帧、命令过期或没有正间隔时取 1/23 s。最终命令同时供发送、显示和下一帧无反馈时回退。
 
 ## 异常处理
 
@@ -126,13 +108,14 @@ hi = b + (L + φ) / Δt
 
 | 文件 | 职责 |
 | --- | --- |
-| `main.cpp` | 正式入口。组装、串口、阶段转移、投放子状态、计时、速度下发和显示。阶段枚举、扫描计时和连续计数等小结构留在匿名命名空间 |
+| `main.cpp` | 正式入口。组装、串口、阶段转移、投放子状态、计时、速度下发和显示。发布本帧最终速度，传递最新观测与定位给阶段判断 |
 | `include/deliver_window.hpp`、`src/deliver_window.cpp` | 纯函数，根据位置误差、航向误差、可选表观速度、可投状态和配置判断单帧窗口。实测资格和计数归 main |
-| `include/limits.hpp`、`src/limits.cpp` | Follow 角速度限制、所有动作的分轴线速度限制。纯函数，不保存观测和计时状态 |
+| `include/limits.hpp`、`src/limits.cpp` | 速度平滑、法向投影、统一限速和方位缩放 |
+| `src/round.hpp`、`src/round.cpp` | 轮次状态、扫描方向及阶段转移，供正式入口和主机测试共用 |
 | `include/app_config.hpp`、`include/app_config_loader.hpp`、`src/app_config_loader.cpp`、`config/app.yaml` | 主程序参数和加载器，沿用 [动作配置](../src/actions_config_loader.cpp) 写法 |
-| `tests/` | 独立主机测试，覆盖配置、窗口和限幅。阶段切换与串口时序用连续输入回放核对 |
+| `tests/` | 独立主机测试，覆盖配置、窗口、限幅、搜索与阶段确认。串口时序见首版回放 |
 
-- 三个库源文件编入 [app 目标](../CMakeLists.txt)。正式入口放在 `src/` 外，避开部署仓现有的 `app/src/*.cpp` 收集规则。视觉顶层才加可执行目标 `main`，独立构建保留 CTest，不引入相机和显示的板端依赖。
+- 主程序组件编入 [app 目标](../CMakeLists.txt)。正式入口放在 `src/` 外，避开部署仓现有的 `app/src/*.cpp` 收集规则。视觉顶层才加可执行目标 `main`，独立构建保留 CTest，不引入相机和显示的板端依赖。
 - [显示](../../display/README.md#输入)开启时才构造 Display，显示阶段、窗口状态、最终速度、可用反馈和当前目标观测。阶段文字如 `FOLLOW_MARK WINDOW`、`FOLLOW_MARK -`、`EXIT_SEARCH_TAG`。关闭时不构造、不推屏。
 - [跟随工具](../tools/app-test/README.md#构建)保留原 CMake 目标，也可在工具目录独立打包。通过 `PNX_DEPLOY_DIR` 复用部署仓 OpenCV 组件、SDK 兼容头和 AprilTag 依赖，保留原应用 ID，随包带运行所需共享库和许可，直接读板上已有配置。[骨架与构建验证](main-skeleton-report.md)
 - 部署仓编译 [main.cpp](../main.cpp)，正式应用 `pnx_vision`（PNX 视觉）从 0.1.0 起独立发布。打包清单 `app.yaml` 和运行参数 `config/app.yaml` 分开。两应用可共存，沿用板上 `/root/config` 的各库参数。[测试与打包报告](main-test-report.md) · [升级步骤](../../docs/maixcam-app-update.md)
@@ -148,7 +131,7 @@ hi = b + (L + φ) / Δt
 display_enabled: 1
 
 # 连续确认。帧数越大越稳，切换越慢，短暂投放机会也越容易错过。
-# 找到目标、TAG 位置到位、对正
+# 找到目标、卡边、TAG 位置到位、对正
 settle_frames: 3
 # 投放窗口，独立计数
 deliver_settle_frames: 5
@@ -156,11 +139,14 @@ deliver_settle_frames: 5
 # 搜索。进场间隔翻转和角度界扫共用 adapter 的 scan_angular_velocity。
 # 进场首段用 T，之后每 2T 换向。增大 T 扫得更宽，回头更晚。
 scan_flip_interval_s: 2.0
-# 锚定后按角度界扫的最长秒数，增大后更晚转整圈扫。
+# 锚定后按普通左右界扫的最长秒数，增大后更晚转第三层摆扫。
 search_rotate_timeout_s: 8.0
-# 仅用于 MARK 或 TAG 角度界扫超时后的持续单向整圈扫，rad/s，正值向左。
-# 转得越快，剩余时间内能扫的圈数越多，但目标在画面内停留更短。
-full_circle_scan_angular_velocity_radps: 1.0
+# 第三层左界，rad。减小后向左扫得更远。
+fallback_scan_min_heading_rad: -1.57
+# 第三层右界，rad。增大后向右扫得更远。
+fallback_scan_max_heading_rad: 1.57
+# 第三层的扫描速率，rad/s。只取绝对值，越大目标在画面内停留越短。
+fallback_scan_angular_velocity_radps: 1.0
 # 有效控制命令最长保留秒数。过短易因卡帧停车，过长会延长失去图像后的运动。
 camera_failure_timeout_s: 0.5
 
@@ -190,9 +176,14 @@ exit_tolerance_x_m: 0.04
 # TAG 横向位置容差，m
 exit_tolerance_y_m: 0.03
 
-# 限幅限速。允许偏角越小越早限制转动，设为 0 禁用。
-# Follow 有效允许偏角，rad，约 24°
-omega_limit_bearing_rad: 0.42
+# Follow 速度低通时间常数，s。越大越平滑，换向越慢，0 直通。
+speed_filter_tau_s: 0.1
+# 近距法向投影阈值，m。增大后更早限制靠近，0 关闭。
+min_distance_m: 0.2
+# 实测 Follow 左偏角上限，rad。越小越早限制向左出画。
+follow_left_bearing_rad: 0.42
+# 实测 Follow 右偏角幅度，rad。越小越早限制向右出画，任一侧为 0 关闭方位限制。
+follow_right_bearing_rad: 0.25
 # 纵向速度上限，m/s，调小可减轻接近时的过冲
 max_vx_mps: 0.4
 # 横向速度上限，m/s，给 0.5 m/s 移动框留修正余量
@@ -204,5 +195,5 @@ max_vy_mps: 0.8
 1. **电控与协议。** 确认电控在非 Auto、投放执行中和已投完时能阻止重复动作，每轮先通知进入 Auto，再重新上报可投状态，旧轮事件不会串入下一轮。确认 `Delivered` 的上报时机已经允许车转动退出。核对正常有图搜索和无图超时归零与协议 §5 的“视觉丢失”口径。涉及协议变更时按[两端约定](../../../protocol/README.md)另行处理。
 2. **出口标记。** 规则手册图 3-8 按 TAG36H11 解码得到 ID 1，部署仓当前 `pose.yaml` 仅允许 ID 0、边长 0.15 m。以实物核对 ID、黑框外边长、安装方向及与 MARK 法线同向的前提，再确定白名单和米制尺寸。首版保留部署模板。
 3. **对位与视场。** [MARK 模型原点](../../pipeline/src/pose/estimation/pose_estimator.cpp)在左上角，80 mm 图案中心离左边 40 mm。[TAG 原点](../../pipeline/src/pose/tag/tag_detector.cpp)在中心。相机装在车右侧，当前外参平移为零。先让车按机构实际投放位置对正，读显示的车体系 y，实测调整 `follow_target_position.y`。单纯把相机光轴对准图案中心只能测图案偏移。以后补外参时重新核对两种目标的期望位置。
-4. **实车边界。** 部署标定宽 1440 px，fx 约 1143.45，cx 约 666.89，水平半视场约左 30.3°、右 34.1°。0.42 rad 约束的是位置点，近距离还要检查整幅图案和安装偏差。用轨道最近端、最远端分别验证右移时间、出口可见性和 RFID 触发距离。当前部署模板 `approach_target_position.x` 与 `backup_target_position.x` 同为 0.5 m，正对到位后可能没有退车速度，须按实测拉开距离。
-5. **回放与验收。** 核对重复 Auto、同轮重复事件、带待确认动作退出、迟到 ACK 或 Delivered、连续多轮、断帧与恢复、两种目标的搜索切换和 TAG 对正后位置超差。分别实测 MARK 和 TAG 整圈扫时每次经过视场能否连续确认，单独调整兜底转速。MARK 丢检时核对预测帧不计投放、到期当帧转搜索、搜索中等待计时连续、收到 Delivered 优先退出。固定框、匀速往复和随机往复按[实车调参顺序](../../docs/mark-follow-tuning.md#实车调参顺序)验证。
+4. **实车边界。** 部署标定宽 1440 px，fx 约 1143.45，cx 约 666.89，水平半视场约左 30.3°、右 34.1°。左 0.42、右 0.25 rad 约束的是位置点，近距离还要检查整幅图案和安装偏差。用轨道最近端、最远端分别验证右移时间、出口可见性和 RFID 触发距离。当前部署模板 `approach_target_position.x` 与 `backup_target_position.x` 同为 0.5 m，正对到位后可能没有退车速度，须按实测拉开距离。
+5. **回放与验收。** 核对重复 Auto、同轮重复事件、带待确认动作退出、迟到 ACK 或 Delivered、连续多轮、断帧与恢复、两种目标的搜索切换和 TAG 对正后位置超差。分别实测 MARK 和 TAG 第三层摆扫经过视场时能否连续确认，单独调整兜底转速。MARK 丢检时核对预测帧不计投放、到期当帧转搜索、搜索中等待计时连续、收到 Delivered 优先退出。固定框、匀速往复和随机往复按[实车调参顺序](../../docs/mark-follow-tuning.md#实车调参顺序)验证。

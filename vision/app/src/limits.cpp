@@ -1,4 +1,4 @@
-// Follow 航向限幅和分轴线速度限速，接口见 include/limits.hpp。
+// 速度处理的纯计算，调用顺序见 main.cpp。
 #include "limits.hpp"
 
 #include <algorithm>
@@ -6,44 +6,83 @@
 
 namespace app
 {
-    double limit_follow_omega(double omega, adapter::Target target,
-                              const controller::CurrentState &current, double dt_s,
-                              const AppConfig &config)
+    controller::Command smooth_follow(controller::Command command,
+                                      const controller::Command &previous, double dt_s,
+                                      double tau_s)
     {
-        const double limit = config.omega_limit_bearing_rad;
-        if (limit <= 0.0 || !current.target_position)
-            return omega;
+        if (tau_s == 0.0)
+            return command;
+
+        const double alpha = dt_s / (tau_s + dt_s);
+        return {{previous.velocity.x + alpha * (command.velocity.x - previous.velocity.x),
+                 previous.velocity.y + alpha * (command.velocity.y - previous.velocity.y)},
+                previous.angular_velocity + alpha * (command.angular_velocity - previous.angular_velocity)};
+    }
+
+    controller::Command limit_approach(controller::Command command,
+                                       const std::optional<localization::State> &state,
+                                       double min_distance_m)
+    {
+        if (min_distance_m > 0.0 && state && state->lateral_distance < min_distance_m)
+        {
+            const double nx = std::cos(state->heading);
+            const double ny = std::sin(state->heading);
+            const double approach = command.velocity.x * nx + command.velocity.y * ny;
+            if (approach > 0.0)
+            {
+                command.velocity.x -= approach * nx;
+                command.velocity.y -= approach * ny;
+            }
+        }
+        return command;
+    }
+
+    controller::Command limit_velocity(controller::Command command, const AppConfig &config)
+    {
+        double scale = 1.0;
+        const double vx = std::abs(command.velocity.x);
+        const double vy = std::abs(command.velocity.y);
+        if (vx > config.max_vx_mps)
+            scale = config.max_vx_mps / vx;
+        if (vy > config.max_vy_mps)
+            scale = std::min(scale, config.max_vy_mps / vy);
+
+        return {{scale * command.velocity.x, scale * command.velocity.y},
+                scale * command.angular_velocity};
+    }
+
+    double follow_scale(const controller::Command &command, adapter::Target target,
+                        const controller::CurrentState &current, double dt_s,
+                        const AppConfig &config)
+    {
+        const double left = config.follow_left_bearing_rad;
+        const double right = config.follow_right_bearing_rad;
+        if (left <= 0.0 || right <= 0.0 || !current.target_position ||
+            (target == adapter::Target::Mark && !current.target_velocity))
+            return 1.0;
 
         const auto &p = *current.target_position;
         const double r2 = p.x * p.x + p.y * p.y;
         if (r2 == 0.0)
-            return omega;
+            return 1.0;
 
-        // b 是相对平移引起的方位变化率。静止 TAG 用车速反推，MARK 未测速时只考虑转动。
-        double b = 0.0;
-        if (target == adapter::Target::Tag)
+        // MARK 表观速度补偿实际车速，目标运动项不随候选车速缩放。TAG 按静止处理。
+        double target_rate = 0.0;
+        if (target == adapter::Target::Mark)
         {
-            const auto &v = current.car_velocity;
-            b = (p.y * v.x - p.x * v.y) / r2;
-        }
-        else if (current.target_velocity)
-        {
-            // MARK 表观速度已含自车转动，加回当前车角速度。
             const auto &u = *current.target_velocity;
-            b = (p.x * u.y - p.y * u.x) / r2 + current.car_angular_velocity;
+            const double wx = u.x + current.car_velocity.x - current.car_angular_velocity * p.y;
+            const double wy = u.y + current.car_velocity.y + current.car_angular_velocity * p.x;
+            target_rate = (p.x * wy - p.y * wx) / r2;
         }
+        const auto &v = command.velocity;
+        const double car_rate = (p.y * v.x - p.x * v.y) / r2 - command.angular_velocity;
 
-        // 下一帧方位约为 φ + (b - ω) · dt。把区间扩到包含零，只减速，不反转。
-        const double phi = std::atan2(p.y, p.x);
-        const double dt = dt_s > 0.0 ? dt_s : 1.0 / 23.0;
-        const double lo = b - (limit - phi) / dt;
-        const double hi = b + (limit + phi) / dt;
-        return std::clamp(omega, std::min(lo, 0.0), std::max(hi, 0.0));
-    }
-
-    controller::Vec2 limit_velocity(controller::Vec2 velocity, const AppConfig &config)
-    {
-        return {std::clamp(velocity.x, -config.max_vx_mps, config.max_vx_mps),
-                std::clamp(velocity.y, -config.max_vy_mps, config.max_vy_mps)};
+        // 方位按 A + kD 预测。满速越界时取最靠近满速的可行点，整段越界时取最近端点。
+        const double a = std::atan2(p.y, p.x) + dt_s * target_rate;
+        const double d = dt_s * car_rate;
+        const double end = a + d;
+        const double bound = std::clamp(end, -right, left);
+        return d == 0.0 || end == bound ? 1.0 : std::clamp((bound - a) / d, 0.0, 1.0);
     }
 } // namespace app
