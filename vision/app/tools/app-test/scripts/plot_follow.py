@@ -32,19 +32,38 @@ def read_run(source, run):
     return number, start, rows
 
 
+def join_auto_segments(rows):
+    # 只累计同一 Auto 段内的帧间隔。下一段首帧沿用上一段末帧的累计时间。
+    result = []
+    elapsed_us = 0
+    previous_us = None
+    for row in rows:
+        if row[-1] != 1:
+            previous_us = None
+            continue
+        if previous_us is not None:
+            elapsed_us += row[0] - previous_us
+        elif result:
+            # 拼接处插入一行 nan，让指令、反馈和模式曲线同时断开。
+            result.append((float("nan"),) * len(row))
+        result.append((elapsed_us, *row[1:]))
+        previous_us = row[0]
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=argparse.FileType("r", encoding="utf-8", errors="replace"),
                         help="日志路径，传 - 从标准输入读取")
     parser.add_argument("--run", type=int, help="启动序号，从 1 开始，默认最后一次")
-    parser.add_argument("--auto", action="store_true", help="只画所选启动段中 mode=1 的自动帧")
+    parser.add_argument("--auto", action="store_true", help="只画 mode=1 的自动帧，按各段累计时间拼接")
     parser.add_argument("-o", default="follow.png", help="输出图片，默认 follow.png")
     args = parser.parse_args()
     if args.run is not None and args.run < 1:
         parser.error("启动序号从 1 开始")
     number, start, rows = read_run(args.log, args.run)
     if args.auto:
-        rows = [row for row in rows if row[-1] == 1]
+        rows = join_auto_segments(rows)
         if not rows:
             raise SystemExit(f"第 {number} 段没有 Auto 模式的 DATA 记录")
 
@@ -62,7 +81,7 @@ def main():
     axes[0].legend(ncol=2)
     axes[3].step(seconds, columns[7], ".-", where="post", color="0.3")
     axes[3].set_yticks([0, 1, 2], ["Manual", "Auto", "Fault"])
-    axes[3].set_xlabel("Time (s)")
+    axes[3].set_xlabel("Cumulative Auto time (s)" if args.auto else "Time (s)")
     fig.savefig(args.o, dpi=150)
 
 
