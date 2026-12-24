@@ -56,14 +56,19 @@ namespace
     {
         const auto defaults = gyro::load_gyro_config("../config/gyro.yaml");
         check(defaults.axis == gyro::Axis::Z && defaults.sign == 1 &&
-                  defaults.calibration_samples == 200, "default config");
+                  defaults.calibration_samples == 200 && defaults.scale == 1.0,
+              "default config");
         const auto tuned = gyro::load_gyro_config("config/override.yaml");
         check(tuned.axis == gyro::Axis::Y && tuned.sign == -1 &&
-                  tuned.calibration_samples == 2, "overridden config");
+                  tuned.calibration_samples == 2 && tuned.scale == 1.25,
+              "overridden config");
         const auto partial = gyro::load_gyro_config("config/partial.yaml");
         check(partial.axis == gyro::Axis::X && partial.sign == 1 &&
-                  partial.calibration_samples == 200, "partial config");
+                  partial.calibration_samples == 200 && partial.scale == 1.0,
+              "partial config");
         check_error([] { gyro::load_gyro_config("config/bad-axis.yaml"); }, "GYRO_CONFIG_INVALID_AXIS");
+        check_error([] { gyro::load_gyro_config("config/bad-scale.yaml"); },
+                    "GYRO_CONFIG_INVALID_SCALE");
         check_error([] { gyro::load_gyro_config("config/missing.yaml"); }, "GYRO_CONFIG_OPEN_FAILED");
     }
 
@@ -75,8 +80,10 @@ namespace
         {
             samples.clear();
             writes.clear();
-            const int sign = axis == Axis::Y ? -1 : 1;
-            gyro::Gyro device({axis, sign, 2});
+            // Y 轴用配置文件同时验证反向和比例修正，X、Z 轴沿用默认比例。
+            const auto config = axis == Axis::Y ? gyro::load_gyro_config("config/override.yaml")
+                                                : gyro::GyroConfig{axis, 1, 2};
+            gyro::Gyro device(config);
             check(writes == std::vector<std::pair<int, int>>{{8, 0}, {2, 0x40}, {4, 0x45}, {8, 2}},
                   "wrong QMI8658 initialization");
             // 平均零偏分别为 +15、-30、+100 计数。每轴取不同方向的后续角速度。
@@ -88,7 +95,7 @@ namespace
             samples.emplace_back(); // I2C 失败，本帧无数据
             check(!device.read(), "failed read did not return empty");
             sample(143, -286, -284);
-            const std::array<double, 3> expected{rad, 2 * rad, -3 * rad};
+            const std::array<double, 3> expected{rad, 2.5 * rad, -3 * rad};
             const auto omega = device.read();
             check(omega && std::abs(*omega - expected[static_cast<int>(axis)]) < 1e-12,
                   "wrong axis, sign, bias or scale after read failure");

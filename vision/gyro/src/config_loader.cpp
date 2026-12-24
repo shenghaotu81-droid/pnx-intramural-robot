@@ -2,6 +2,7 @@
 #include "gyro/config_loader.hpp"
 
 #include <opencv2/core.hpp>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 
@@ -31,10 +32,14 @@ namespace gyro
             fs["sign"] >> config.sign;
         if (!fs["calibration_samples"].empty())
             fs["calibration_samples"] >> config.calibration_samples;
+        if (!fs["scale"].empty())
+            fs["scale"] >> config.scale;
         if (config.sign != 1 && config.sign != -1)
             throw std::runtime_error("GYRO_CONFIG_INVALID_SIGN:" + path.string());
         if (config.calibration_samples <= 0)
             throw std::runtime_error("GYRO_CONFIG_INVALID_SAMPLE_COUNT:" + path.string());
+        if (!std::isfinite(config.scale) || config.scale <= 0.0)
+            throw std::runtime_error("GYRO_CONFIG_INVALID_SCALE:" + path.string());
         return config;
     }
 } // namespace gyro

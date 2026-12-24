@@ -90,6 +90,8 @@ namespace gyro
         const auto counts = read_counts();
         if (!counts)
             return std::nullopt;
-        return (*counts - bias_counts_) * config_.sign * radians_per_degree / counts_per_dps;
+        const double omega =
+            (*counts - bias_counts_) * config_.sign * radians_per_degree / counts_per_dps;
+        return omega * config_.scale;
     }
 } // namespace gyro

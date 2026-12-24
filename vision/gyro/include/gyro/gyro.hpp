@@ -23,7 +23,7 @@ namespace gyro
         // 车体静止时取样求零偏。采样失败时抛 std::runtime_error。
         void calibrate();
 
-        // 校准后读出角速度，单位 rad/s，俯视逆时针为正。读取失败时返回空。
+        // 扣除零偏并按 scale 修正角速度，单位 rad/s，俯视逆时针为正。读取失败时返回空。
         std::optional<double> read();
 
       private:

@@ -3,3 +3,4 @@
 axis: y
 sign: -1
 calibration_samples: 2
+scale: 1.25

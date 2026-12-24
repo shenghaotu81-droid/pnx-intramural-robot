@@ -1,6 +1,6 @@
 # 正式视觉程序后续工作
 
-正式版 **PNX 视觉 1.0.2** 已打包。先确认电控和实物，再验证整轮流程，最后调移动跟随。每次对照保留两仓提交、安装包版本、板上实际读取的 `/root/config` 和测试条件。[测试与打包报告](../app/docs/main-test-report.md) · [首装](maixcam-app-first-build.md) · [升级与回退](maixcam-app-update.md)
+正式版 **PNX 视觉 1.0.3** 已打包。先确认电控和实物，再验证整轮流程，最后调移动跟随。每次对照保留两仓提交、安装包版本、板上实际读取的 `/root/config` 和测试条件。[测试与打包报告](../app/docs/main-test-report.md) · [首装](maixcam-app-first-build.md) · [升级与回退](maixcam-app-update.md)
 
 ## 上板前核对
 
@@ -10,7 +10,7 @@
 | 出口 TAG | 部署模板只允许 ID 0，黑框外边长 0.15 m。规则图示与模板 ID 有差异 | 以实物核对 ID、黑框外边长、安装方向和法线，`pose.yaml` 只配出口 ID 及对应尺寸 |
 | 退车距离 | `adapter.yaml` 的接近和后退目标 x 都是 0.5 m，正对到位时可能给零速 | 实测经过结束 RFID 时的 d，把 `backup_target_position.x` 设得更大。Backup 是双向 P 环，距离超过期望会前进 |
 | 板端参数 | [板上现值](mark-follow-tuning.md#实车基准)为位置增益 x / y = 1.5 / 2.5，`ff_x = 0`、`ff_y = 0.7`，航向增益 0.5 | 保留板上 `controller.yaml`、标定和阈值，合入 [app.yaml](../app/config/app.yaml) 的新增键并删除旧键，保留已调过的运行参数。补齐 [actions.yaml](../app/config/actions.yaml) |
-| 板载陀螺 | 启动静止校准，模板为 z 轴、正号 | 合入 [gyro.yaml](../gyro/config/gyro.yaml)，启动时保持静止，用[陀螺测试工具](../gyro/tools/gyro_test/README.md)核对左转为正和已知角度的积分结果 |
+| 板载陀螺 | 启动静止校准，模板为 z 轴、正号、`scale` 为 1.0 | 合入 [gyro.yaml](../gyro/config/gyro.yaml)，启动时保持静止，用[陀螺测试工具](../gyro/tools/gyro_test/README.md)核对左转为正和已知角度的积分结果，按需[修正比例](../gyro/README.md#比例标定) |
 
 ## 实车验收顺序
 

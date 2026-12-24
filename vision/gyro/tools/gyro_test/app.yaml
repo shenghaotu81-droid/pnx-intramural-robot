@@ -1,7 +1,7 @@
 id: gyro_test
 name: Gyro Test
 name[zh]: 陀螺测试
-version: '0.1.0'
+version: '0.1.1'
 author: PNX Intramural Robot
 desc: Display yaw rate and accumulated angle from the onboard gyroscope.
 files:
