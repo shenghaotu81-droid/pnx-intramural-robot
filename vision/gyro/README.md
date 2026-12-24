@@ -53,3 +53,7 @@ ctest --test-dir build/gyro-test --output-on-failure
 ```
 
 [实施、回归与安装包报告](docs/gyro-implementation-report.md)
+
+## 板端测试工具
+
+独立工具显示静止校准后的角速度与累计角度，可用于核对轴向、符号和已知转角。 [构建与运行](tools/gyro_test/README.md)

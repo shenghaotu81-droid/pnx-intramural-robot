@@ -1,0 +1,10 @@
+id: gyro_test
+name: Gyro Test
+name[zh]: 陀螺测试
+version: '0.1.0'
+author: PNX Intramural Robot
+desc: Display yaw rate and accumulated angle from the onboard gyroscope.
+files:
+  app.yaml: app.yaml
+  build/config/gyro.yaml: config/gyro.yaml
+  build/licenses/opencv: licenses/opencv
