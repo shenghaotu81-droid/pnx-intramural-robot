@@ -36,7 +36,7 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 else()
     # 两个板端入口只在视觉顶层构建，独立测试不依赖相机、串口设备和显示。
     add_executable(main main.cpp)
-    target_link_libraries(main PRIVATE app camera vision_pipeline serial display)
+    target_link_libraries(main PRIVATE app camera vision_pipeline serial display gyro)
 
     add_subdirectory(tools/app-test)
 endif()

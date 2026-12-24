@@ -11,6 +11,7 @@
 - `localization/`：定位状态库。用量测锚定相对参照的朝向角和有符号垂直距离，量测间按车体系速度推算。[定位接口](localization/README.md#接口)
 - `adapter/`：适配层库。把 pipeline 的相机系输出转成车体系，按 mode 拼出 G5 要的 CurrentState/DesiredState，只做几何 + 语义，不做判断。
 - `camera/`：相机库。MaixCDK 相机 → 管线帧，无缓冲读。
+- `gyro/` 读取板载陀螺仪并在启动时校准零偏，为正式程序提供车体系角速度。 [接口与配置](gyro/README.md)
 - `display/`：显示库。纯渲染器，把算好的东西画出来再上屏。
 - `serial/`：串口库。MaixCAM 与控制板之间的串口通信（协议 v0.5）。同一实例的收发、轮询和重发可跨线程调用。[串口调用约定](serial/README.md#行为)
 - `app/`：应用层。[正式主程序](app/README.md#正式主程序)选动作和目标，[动作库](app/README.md#动作库)通过 adapter、controller 和 localization 计算速度，速度发送线程定拍发送。部署工程打包正式程序，[跟随工具](app/tools/app-test/README.md#构建)独立打包，供单独调参与导出曲线。[测试与打包报告](app/docs/main-test-report.md) · [后续工作](docs/maixcam-app-next-steps.md)

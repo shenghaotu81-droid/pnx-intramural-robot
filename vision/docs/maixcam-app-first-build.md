@@ -97,7 +97,7 @@ endif()
 
 ### `main/CMakeLists.txt`
 
-直接使用部署仓的定义。主组件以 C++17 编译[正式入口](../app/main.cpp)、视觉管线及 camera、controller、adapter、localization、serial、display、app，并链接 AprilTag 静态库和 MaixCDK 的 OpenCV 等组件。 [主组件构建文件](https://github.com/shenghaotu81-droid/pnx-maixcam-app/blob/main/main/CMakeLists.txt)
+直接使用部署仓的定义。主组件以 C++17 编译[正式入口](../app/main.cpp)、视觉管线及 camera、controller、adapter、localization、serial、display、gyro、app，并链接 AprilTag 静态库和 MaixCDK 的 OpenCV 等组件。 [主组件构建文件](https://github.com/shenghaotu81-droid/pnx-maixcam-app/blob/main/main/CMakeLists.txt)
 
 ### `app.yaml`
 
@@ -105,7 +105,7 @@ endif()
 id: pnx_vision
 name: PNX Vision
 name[zh]: PNX 视觉
-version: '0.1.0'
+version: '1.0.2'
 author: PNX Intramural Robot
 desc: Track MARK, deliver ore and follow the exit AprilTag.
 files:
@@ -124,11 +124,11 @@ dist/
 
 ## 4. 准备配置并打包
 
-部署仓的 `config/` 已包含配置。手工创建工程时用下列命令复制模板，再放入这台相机的标定和调试参数。已有实车配置时只补缺少的文件。`pose.yaml` 引用同目录的 `calibration.yaml`，`tracking.yaml` 引用 `tracking_profile.yaml`。当前相机用 1440×1080 原图与 832×624 工作图，VPSS 双路 NV21。相机库模板的 `buff_num` 为 1，部署仓当前为 2。 [应用配置](../app/README.md#板端部署配置) · [相机配置](../camera/config/camera.yaml) · [标定说明](resolution-change-impact.md#比赛标定的适用条件)
+部署仓的 `config/` 已包含配置。手工创建工程时用下列命令复制模板，再放入这台相机的标定和调试参数。已有实车配置时只补缺少的文件。`pose.yaml` 引用同目录的 `calibration.yaml`，`tracking.yaml` 引用 `tracking_profile.yaml`。当前相机用 1440×1080 原图与 832×624 工作图，VPSS 双路 NV21。相机库模板的 `buff_num` 为 1，部署仓当前为 2。 [应用配置](../app/docs/main-design.md#主程序配置) · [相机配置](../camera/config/camera.yaml) · [标定说明](resolution-change-impact.md#比赛标定的适用条件)
 
 ```bash
 mkdir -p config
-for module in camera adapter controller serial; do
+for module in camera adapter controller serial gyro; do
   cp "$PNX_VISION_DIR/$module/config/$module.yaml" config/
 done
 cp "$PNX_VISION_DIR"/pipeline/config/{detector,pose,calibration,tracking,tracking_profile}.yaml config/
@@ -137,7 +137,7 @@ cp "$PNX_VISION_DIR"/app/config/{app,actions}.yaml config/
 
 手工复制的 `pose.yaml` 默认未配 TAG。用实测出口 ID 和黑框外边长填写 `tag.allowed_ids` 和 `tag.sizes`，核对安装方向。部署仓现值 ID 0、边长 0.15 m 仍待核实。
 
-配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，包内有 RISC-V musl 程序、十一份配置、八个 OpenCV 共享库和许可证。根目录 `app.yaml` 为打包清单，`config/app.yaml` 为主程序参数，`config/actions.yaml` 为动作参数。
+配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，1.0.2 包内有 RISC-V musl 程序、十二份配置、八个 OpenCV 共享库和许可证。根目录 `app.yaml` 为打包清单，`config/app.yaml` 为主程序参数，`config/actions.yaml` 为动作参数。
 
 ```bash
 maixcdk release -p maixcam --toolchain-id default
@@ -145,13 +145,13 @@ maixcdk release -p maixcam --toolchain-id default
 
 ## 5. 安装和首测
 
-电脑与板子在同一局域网时，在板端应用商店扫描命令生成的二维码。也可以用 SCP 上传 ZIP 到板上的 `/root/`，再在板上执行 `app_store_cli install /root/pnx_vision_v0.1.0.zip`。以下以正式首版为例，后续以部署工程 `app.yaml` 为准。 [Sipeed 安装说明](https://wiki.sipeed.com/maixpy/doc/zh/basic/app.html)
+电脑与板子在同一局域网时，在板端应用商店扫描命令生成的二维码。也可以用 SCP 上传 ZIP 到板上的 `/root/`，再在板上执行 `app_store_cli install /root/pnx_vision_v1.0.2.zip`。以下以 1.0.2 为例，后续以部署工程 `app.yaml` 为准。 [Sipeed 安装说明](https://wiki.sipeed.com/maixpy/doc/zh/basic/app.html)
 
 ```bash
-maixtool deploy --pkg dist/pnx_vision_v0.1.0.zip
+maixtool deploy --pkg dist/pnx_vision_v1.0.2.zip
 ```
 
-正式程序读取 **`/root/config`**。在板上 SSH 终端只补缺少的文件。已有的相机标定、阈值和控制器实测值要保留，配置格式有变化时按[升级步骤](maixcam-app-update.md)逐项合并。切换应用前先退出占用相机和串口的程序。
+正式程序读取 **`/root/config`**。在板上 SSH 终端补齐缺少的文件，包括 1.0.2 随包的 `gyro.yaml`。确认陀螺轴与正负号，启动校准时保持车体静止。已有的相机标定、阈值和控制器实测值要保留，配置格式有变化时按[升级步骤](maixcam-app-update.md)逐项合并。切换应用前先退出占用相机和串口的程序。 [陀螺配置](../gyro/README.md#配置-gyroyaml)
 
 ```sh
 mkdir -p /root/config

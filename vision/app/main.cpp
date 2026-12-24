@@ -7,6 +7,8 @@
 #include "camera/config_loader.hpp"
 #include "controller/config_loader.hpp"
 #include "display/display.hpp"
+#include "gyro/config_loader.hpp"
+#include "gyro/gyro.hpp"
 #include "limits.hpp"
 #include "serial/config_loader.hpp"
 #include "serial/serial.hpp"
@@ -221,6 +223,19 @@ namespace
         app::SpeedSender sender([&](const serial::VelocityCommand &v) { link.send_velocity(v); });
         sender.start();
 
+        // 上电保持静止校准一次。初始化失败只停用本次运行的陀螺，零速发送照常。
+        std::optional<gyro::Gyro> imu;
+        try
+        {
+            imu.emplace(gyro::load_gyro_config(dir / "gyro.yaml"));
+            imu->calibrate();
+        }
+        catch (const std::exception &error)
+        {
+            imu.reset();
+            std::fprintf(stderr, "GYRO_UNAVAILABLE: %s\n", error.what());
+        }
+
         serial::Mode mode = serial::Mode::Manual;
         Round round;
         serial::VelocityCommand last_sent{};
@@ -288,10 +303,13 @@ namespace
                 const auto out = pipeline.process(frame.work_gray, frame.original_gray,
                                                   {frame.frame_id, frame.timestamp_us});
 
-                // 画面处理期间若跨轮，丢掉旧图。退出 Auto 已置零，本帧只预览。
+                // 处理后至第二次轮询前读取一次。跨轮时图像和角速度一起丢弃。
+                const auto gyro_omega =
+                    mode == serial::Mode::Auto && imu ? imu->read() : std::nullopt;
                 if (poll())
                     continue;
 
+                // 退出 Auto 已置零，本帧只预览。命令年龄包含本轮 I2C 耗时。
                 const auto now = Clock::now();
                 const double dt = previous_us ? (frame.timestamp_us - *previous_us) * 1e-6 : 0.0;
                 previous_us = frame.timestamp_us;
@@ -315,7 +333,9 @@ namespace
                     input.now_us = frame.timestamp_us;
                     input.car_velocity = feedback ? controller::Vec2{feedback->vx, feedback->vy}
                                                   : controller::Vec2{last_sent.vx, last_sent.vy};
-                    input.car_angular_velocity = feedback ? feedback->omega : last_sent.omega;
+                    // 同一份角速度供定位、控制器前馈和方位预测。实测零值同样有效。
+                    input.car_angular_velocity =
+                        gyro_omega.value_or(feedback ? feedback->omega : last_sent.omega);
                     (target == Target::Mark ? input.mark : input.tag) = obs;
                     current.car_velocity = input.car_velocity;
                     current.car_angular_velocity = input.car_angular_velocity;
