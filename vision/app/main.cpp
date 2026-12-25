@@ -382,7 +382,8 @@ namespace
                                                      config.speed_filter_tau_s);
                     }
                     round.follow_history = smooth;
-                    command = app::limit_approach(command, state, config.min_distance_m);
+                    command = app::limit_approach(command, state, config.min_distance_m,
+                                                  round.recovery_gain(config));
                     command = app::limit_velocity(command, config);
                     const double scale = follow && pose
                         ? app::follow_scale(command, target, current, frame_period, config)

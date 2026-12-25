@@ -59,6 +59,8 @@ namespace app
             fs["speed_filter_tau_s"] >> config.speed_filter_tau_s;
         if (!fs["min_distance_m"].empty())
             fs["min_distance_m"] >> config.min_distance_m;
+        if (!fs["approach_recovery_gain"].empty())
+            fs["approach_recovery_gain"] >> config.approach_recovery_gain;
         if (!fs["follow_left_bearing_rad"].empty())
             fs["follow_left_bearing_rad"] >> config.follow_left_bearing_rad;
         if (!fs["follow_right_bearing_rad"].empty())

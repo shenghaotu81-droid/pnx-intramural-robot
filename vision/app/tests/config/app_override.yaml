@@ -26,6 +26,7 @@ exit_tolerance_y_m: 0.05
 # 平滑、近距投影、左右方位界和两轴速度上限。
 speed_filter_tau_s: 0.12
 min_distance_m: 0.24
+approach_recovery_gain: 0.0
 follow_left_bearing_rad: 0.35
 follow_right_bearing_rad: 0.28
 max_vx_mps: 0.3

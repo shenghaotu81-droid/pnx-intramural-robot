@@ -33,6 +33,7 @@ namespace app
 
         double speed_filter_tau_s = 0.1;        // Follow 速度低通时间常数，s，0 直通
         double min_distance_m = 0.2;           // 近距法向投影阈值，m，0 关闭
+        double approach_recovery_gain = 1.5;   // 过近时的法向退让增益，1/s，0 只禁止靠近
         double follow_left_bearing_rad = 0.42; // Follow 左允许偏角，rad
         double follow_right_bearing_rad = 0.25; // Follow 右允许偏角幅度，rad，任一侧为 0 关闭
         double max_vx_mps = 0.4;               // 纵向速度绝对值上限，m/s

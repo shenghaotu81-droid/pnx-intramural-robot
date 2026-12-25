@@ -14,7 +14,7 @@ namespace app
     {
         EnterSearchMark, // 进场旋转找 MARK
         FollowMark,      // 跟随 MARK，判断投放窗口
-        SearchMark,      // MARK 丢检超时，旋转重找
+        SearchMark,      // MARK 丢检超时或卡边，旋转重找
         ExitAlignMark,   // 投放完成，原地对正 MARK
         ExitLateralTag,  // 向右平移找 TAG
         ExitSearchTag,   // 原地旋转找 TAG
@@ -50,6 +50,14 @@ namespace app
         DeliverState delivery = DeliverState::WaitWindow;
         Clock::time_point ack_at; // 收到投放 ACK 后才开始等 Delivered
         int window_frames = 0;
+
+        // 只有跟随和重找 MARK 时主动退让。进场和退出段只禁止继续靠近。
+        double recovery_gain(const AppConfig &config) const
+        {
+            return stage == Stage::FollowMark || stage == Stage::SearchMark
+                       ? config.approach_recovery_gain
+                       : 0.0;
+        }
 
         void clear_counts()
         {

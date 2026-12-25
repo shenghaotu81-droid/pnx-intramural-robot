@@ -105,7 +105,7 @@ endif()
 id: pnx_vision
 name: PNX Vision
 name[zh]: PNX 视觉
-version: '1.0.3'
+version: '1.0.4'
 author: PNX Intramural Robot
 desc: Track MARK, deliver ore and follow the exit AprilTag.
 files:
@@ -137,7 +137,7 @@ cp "$PNX_VISION_DIR"/app/config/{app,actions}.yaml config/
 
 手工复制的 `pose.yaml` 默认未配 TAG。用实测出口 ID 和黑框外边长填写 `tag.allowed_ids` 和 `tag.sizes`，核对安装方向。部署仓现值 ID 0、边长 0.15 m 仍待核实。
 
-配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，1.0.3 包内有 RISC-V musl 程序、十二份配置、八个 OpenCV 共享库和许可证。根目录 `app.yaml` 为打包清单，`config/app.yaml` 为主程序参数，`config/actions.yaml` 为动作参数。
+配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，1.0.4 包内有 RISC-V musl 程序、十二份正式配置、随板端基线保留的一份跟随工具配置、八个 OpenCV 共享库和许可证。根目录 `app.yaml` 为打包清单，`config/app.yaml` 为主程序参数，`config/actions.yaml` 为动作参数。
 
 ```bash
 maixcdk release -p maixcam --toolchain-id default
@@ -145,13 +145,13 @@ maixcdk release -p maixcam --toolchain-id default
 
 ## 5. 安装和首测
 
-电脑与板子在同一局域网时，在板端应用商店扫描命令生成的二维码。也可以用 SCP 上传 ZIP 到板上的 `/root/`，再在板上执行 `app_store_cli install /root/pnx_vision_v1.0.3.zip`。以下以 1.0.3 为例，后续以部署工程 `app.yaml` 为准。 [Sipeed 安装说明](https://wiki.sipeed.com/maixpy/doc/zh/basic/app.html)
+电脑与板子在同一局域网时，在板端应用商店扫描命令生成的二维码。也可以用 SCP 上传 ZIP 到板上的 `/root/`，再在板上执行 `app_store_cli install /root/pnx_vision_v1.0.4.zip`。以下以 1.0.4 为例，后续以部署工程 `app.yaml` 为准。 [Sipeed 安装说明](https://wiki.sipeed.com/maixpy/doc/zh/basic/app.html)
 
 ```bash
-maixtool deploy --pkg dist/pnx_vision_v1.0.3.zip
+maixtool deploy --pkg dist/pnx_vision_v1.0.4.zip
 ```
 
-正式程序读取 **`/root/config`**。在板上 SSH 终端补齐缺少的文件，包括 1.0.3 随包的 `gyro.yaml`。确认陀螺轴与正负号，启动校准时保持车体静止。角速度比例 `scale` 默认 1.0，按[已知转角](../gyro/README.md#比例标定)实测后再调。已有的相机标定、阈值和控制器实测值要保留，配置格式有变化时按[升级步骤](maixcam-app-update.md)逐项合并。切换应用前先退出占用相机和串口的程序。 [陀螺配置](../gyro/README.md#配置-gyroyaml)
+正式程序读取 **`/root/config`**。在板上 SSH 终端补齐缺少的文件，包括 1.0.4 随包的 `gyro.yaml`。保留该板的实测参数，核对 `app.yaml` 的近距线和[退让增益](../app/docs/main-approach-recovery-report.md)。确认陀螺轴与正负号，启动校准时保持车体静止。角速度比例 `scale` 缺项取 1.0，板端基线为 1.085，按[已知转角](../gyro/README.md#比例标定)实测后再调。已有的相机标定、阈值和控制器实测值要保留，配置格式有变化时按[升级步骤](maixcam-app-update.md)逐项合并。切换应用前先退出占用相机和串口的程序。 [陀螺配置](../gyro/README.md#配置-gyroyaml)
 
 ```sh
 mkdir -p /root/config

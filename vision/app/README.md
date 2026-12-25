@@ -34,6 +34,8 @@ MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计
 - [投放窗口](src/deliver_window.cpp)的 `in_deliver_window` 接收车体系位置误差、航向误差、表观速度和可投状态。位置和包角后的航向误差含容差边界，速度模长须严格低于上限。缺速度、预测或断帧均中断计数。[投放条件](docs/main-design.md#投放)
 - Follow 先在主循环平滑，所有动作随后执行近距法向投影与三轴统一限速。实测 Follow 再按左右方位界同比缩放。搜索、Align 和 Backup 直接使用原动作输出进入保护。默认第三层扫角 ±1.57 rad，速率 1.0 rad/s。[速度计算](src/limits.cpp) · [计算说明](docs/main-design.md#速度限制)
 
+仅跟随 MARK 和旋转重找 MARK 时，若已锚定且 `d < min_distance_m`，按 `approach_recovery_gain` 沿法向退让。缺测时可用推算的 d，原动作只有转动或为零也能退。增益默认 1.5 /s，设为 0 或处在其他阶段时只禁止继续靠近。投放窗口照常判断。 [退让与验证](docs/main-approach-recovery-report.md)
+
 投放等待独立于 MARK 跟随和搜索。ACK 后等 `Delivered`，失败或超时从零重数窗口。`CannotDeliver` 清除可投状态。本轮 `Delivered` 优先退出，早于 ACK 时也生效。切出 Auto 或收到这两种事件时[取消本地重发](../serial/README.md#行为)，已发指令无法撤回。**上板前须确认电控能防止新序号重复触发投放。** [联调条件](docs/main-design.md#联调条件)
 
 [视觉顶层构建](CMakeLists.txt)分别生成正式入口 `main` 和[跟随工具](tools/app-test/README.md#构建)。独立构建 `vision/app` 只编组件库和[主机测试](tests/README.md#运行)。

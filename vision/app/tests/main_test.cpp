@@ -60,6 +60,7 @@ namespace
               "exit config mismatch");
         check(actual.speed_filter_tau_s == expected.speed_filter_tau_s &&
                   actual.min_distance_m == expected.min_distance_m &&
+                  actual.approach_recovery_gain == expected.approach_recovery_gain &&
                   actual.follow_left_bearing_rad == expected.follow_left_bearing_rad &&
                   actual.follow_right_bearing_rad == expected.follow_right_bearing_rad &&
                   actual.max_vx_mps == expected.max_vx_mps &&
@@ -75,7 +76,8 @@ namespace
                                                   0.25,  1.75, 0.75,             // 无图与两路丢检
                                                   0.06,  0.02, 0.12,  0.09, 3.5, // 投放
                                                   5.5,   0.08, 0.05,             // 退出
-                                                  0.12, 0.24, 0.35, 0.28, 0.3, 0.6}); // 速度处理
+                                                  0.12, 0.24, 0.0,                // 平滑和近距保护
+                                                  0.35, 0.28, 0.3, 0.6});         // 方位和速度上限
         AppConfig disabled;
         disabled.follow_right_bearing_rad = 0;
         check_config("config/omega_off.yaml", disabled);
@@ -153,25 +155,76 @@ namespace
         check(app::smooth_follow(raw, previous, 0.03, 0).velocity.y == 1.6,
               "filter did not pass through");
 
-        // 先滤波再投影，历史中的前进分量也要清掉。
+        // 先滤波再投影，历史中的前进分量也要清掉。增益为零时只禁止靠近。
         const localization::State near_line{0, 0.19};
-        const auto projected = app::limit_approach(smooth, near_line, 0.2);
+        const auto projected = app::limit_approach(smooth, near_line, 0.2, 0.0);
         check(projected.velocity.x == 0.0, "filter history escaped approach limit");
-        check(app::limit_approach(smooth, localization::State{0, 0.2}, 0.2).velocity.x ==
+        check(app::limit_approach(smooth, localization::State{0, 0.2}, 0.2, 1.5).velocity.x ==
                   smooth.velocity.x &&
-              app::limit_approach(smooth, std::nullopt, 0.2).velocity.x == smooth.velocity.x &&
-              app::limit_approach(smooth, near_line, 0).velocity.x == smooth.velocity.x,
+              app::limit_approach(smooth, std::nullopt, 0.2, 1.5).velocity.x == smooth.velocity.x &&
+              app::limit_approach(smooth, localization::State{0, -0.1}, 0, 1.5).velocity.x ==
+                  smooth.velocity.x,
               "inapplicable projection changed command");
-        check(app::limit_approach({{-0.1, 0.3}, 0.4}, near_line, 0.2).velocity.x == -0.1 &&
-              app::limit_approach({{0, 0.3}, 0.4}, near_line, 0.2).velocity.y == 0.3,
+        const auto tangent = app::limit_approach({{0, 0.3}, 0.4}, near_line, 0.2, 0);
+        check(app::limit_approach({{-0.1, 0.3}, 0.4}, near_line, 0.2, 0).velocity.x == -0.1 &&
+              tangent.velocity.x == 0 && tangent.velocity.y == 0.3,
               "retreat or tangent motion changed");
 
         const auto lateral = app::limit_approach({{0, -0.1}, 0.4},
                                                  localization::State{-std::acos(-1.0) / 6, 0.19},
-                                                 0.2);
+                                                 0.2, 0.0);
         check(near(lateral.velocity.x, -0.025 * std::sqrt(3.0)) &&
                   near(lateral.velocity.y, -0.075) && lateral.angular_velocity == 0.4,
               "oblique lateral projection");
+    }
+
+    void approach_recovery()
+    {
+        using app::Stage;
+        AppConfig config;
+        config.min_distance_m = 0.22;
+        app::Round round;
+        const auto limit = [&](Command command, double heading = 0.0)
+        {
+            return app::limit_approach(command, localization::State{heading, 0.20},
+                                       config.min_distance_m, round.recovery_gain(config));
+        };
+
+        // 板端近距线以内 2 cm，法向速度上限为 −0.03 m/s。
+        round.stage = Stage::FollowMark;
+        for (double vx : {0.3, 0.0, -0.01})
+        {
+            const auto result = limit({{vx, 0.2}, 0.4});
+            check(near(result.velocity.x, -0.03) && result.velocity.y == 0.2 &&
+                      result.angular_velocity == 0.4, "wrong normal recovery");
+        }
+        check(limit({{-0.1, 0}, 0}).velocity.x == -0.1, "faster retreat was reduced");
+        const auto capped = app::limit_velocity(limit({{0, 1.6}, 0.4}), config);
+        check(near(capped.velocity.x, -0.015) && near(capped.velocity.y, 0.8) &&
+                  near(capped.angular_velocity, 0.2), "recovery bypassed common scaling");
+
+        // 斜向重找时沿法向退，保留扫转。进场和退出段仍只去掉靠近分量。
+        round.stage = Stage::SearchMark;
+        const auto scan = limit({{}, -0.5}, std::acos(-1.0) / 6);
+        check(near(scan.velocity.x, -0.015 * std::sqrt(3.0)) &&
+                  near(scan.velocity.y, -0.015) && scan.angular_velocity == -0.5,
+              "oblique search recovery");
+        for (Stage stage : {Stage::EnterSearchMark, Stage::ExitAlignMark, Stage::ExitLateralTag,
+                            Stage::ExitSearchTag, Stage::ExitFollowTag, Stage::ExitAlignTag,
+                            Stage::Backup})
+        {
+            round.stage = stage;
+            check(limit({}).velocity.x == 0 && limit({{0.1, 0}, 0}).velocity.x == 0,
+                  "unexpected recovery or approach outside MARK follow and search");
+        }
+        round.stage = Stage::FollowMark;
+        config.approach_recovery_gain = 2.0;
+        check(near(limit({}).velocity.x, -0.04), "custom gain ignored on stopped command");
+        config.approach_recovery_gain = 0;
+        check(limit({}).velocity.x == 0 && limit({{0.1, 0}, 0}).velocity.x == 0,
+              "zero gain did not restore approach-only limit");
+        config.approach_recovery_gain = -1.0;
+        check(limit({{0.1, 0}, 0}).velocity.x == 0, "negative gain allowed approach");
     }
 
     void follow_bearing()
@@ -320,19 +373,33 @@ namespace
         round.enter(app::Stage::FollowMark, now);
         round.delivery = app::DeliverState::WaitDelivered;
         app::Input input{};
-        input.mark.stamp_us = 0;
+        input.mark = {cv::Vec3d{0, 0, 0.21}, std::nullopt, cv::Vec3d{}, 0};
         actions.update(input);
-        input.mark.stamp_us.reset();
+        actions.tick(app::Action::Follow, Target::Mark);
+        input.mark = {};
+        input.now_us = 1900000;
+        actions.update(input);
+        actions.tick(app::Action::Follow, Target::Mark);
+
+        // 丢检最后 0.1 s 前进 3 cm。切搜索当帧按推算的 d = 0.18 m 退让。
+        input.car_velocity.x = 0.3;
         input.now_us = 1999999;
         actions.update(input);
         app::check_timeout(round, actions, now, config);
         check(round.stage == app::Stage::FollowMark, "MARK left follow before timeout");
+        actions.tick(app::Action::Follow, Target::Mark);
+
         input.now_us = 2000000;
         actions.update(input);
         app::check_timeout(round, actions, now, config);
         check(round.stage == app::Stage::SearchMark && round.edge_side == 0.0 &&
               round.delivery == app::DeliverState::WaitDelivered,
               "MARK timeout lost pending delivery or selected edge search");
+        const auto scan = actions.tick(app::Action::SearchRotate, Target::Mark);
+        const auto result = app::limit_approach(scan, actions.state(), config.min_distance_m,
+                                                round.recovery_gain(config));
+        check(near(result.velocity.x, -0.03) && result.angular_velocity == 0.5,
+              "MARK search did not recover from integrated distance");
     }
 } // namespace
 
@@ -347,6 +414,7 @@ int main()
         {"deliver window", deliver_window},
         {"follow bearing", follow_bearing},
         {"velocity", velocity},
+        {"approach recovery", approach_recovery},
         {"search", search},
         {"confirmation", confirmation},
         {"freshness", freshness},

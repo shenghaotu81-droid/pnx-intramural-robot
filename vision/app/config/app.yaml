@@ -53,6 +53,8 @@ exit_tolerance_y_m: 0.03
 speed_filter_tau_s: 0.1
 # 近距法向投影阈值，m。增大后更早限制靠近，0 关闭。
 min_distance_m: 0.2
+# 跟随和重找 MARK 时的法向退让增益，1/s。越大退得越快，0 只禁止靠近。
+approach_recovery_gain: 1.5
 # 实测 Follow 左偏角上限，rad。越小越早限制向左出画。
 follow_left_bearing_rad: 0.42
 # 实测 Follow 右偏角幅度，rad。越小越早限制向右出画，任一侧为 0 关闭方位限制。

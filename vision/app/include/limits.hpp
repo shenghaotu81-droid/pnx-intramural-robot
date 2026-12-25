@@ -15,10 +15,10 @@ namespace app
                                       const controller::Command &previous, double dt_s,
                                       double tau_s);
 
-    // 近距时去掉朝参照线靠近的平移分量，保留切向运动和角速度。
+    // 过近时沿法向退让，保留切向运动和角速度。增益为零时只禁止靠近。
     controller::Command limit_approach(controller::Command command,
                                        const std::optional<localization::State> &state,
-                                       double min_distance_m);
+                                       double min_distance_m, double recovery_gain);
 
     // 按车体系两轴上限同比例缩放 vx、vy、ω。
     controller::Command limit_velocity(controller::Command command, const AppConfig &config);

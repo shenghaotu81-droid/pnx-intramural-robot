@@ -15,9 +15,10 @@
 
 ### 历次配置迁移
 
+- **升级正式版 1.0.4 时**，在板上 `/root/config/app.yaml` 增加 `approach_recovery_gain: 1.5`，缺项也会启用。保留板端 `min_distance_m: 0.22` 及其他实测参数。仅跟随和重找 MARK 时主动退让。增益设为 0 恢复只禁止靠近，近距线设为 0 则关闭整项保护。改后重启。[退让与核包](../app/docs/main-approach-recovery-report.md)
 - **升级正式版 1.0.3 时**，沿用板上 `/root/config/gyro.yaml`，缺少 `scale` 时取 1.0。需要修正角速度比例时，用陀螺测试工具 0.1.1 [按已知转角标定](../gyro/README.md#比例标定)，在原配置中补入 `scale`，重启生效。 [实施与核包](../gyro/docs/gyro-scale-report.md)
 - **升级正式版 1.0.2 时**，从安装包将 `config/gyro.yaml` 补到板端 `/root/config`，按实际安装确认轴和符号。启动时保持车体静止，待校准完成再进入 Auto。沿用原跟随参数，并合入下条正式程序改动的配置。 [陀螺配置](../gyro/README.md#配置-gyroyaml) · [核包与验证](../gyro/docs/gyro-implementation-report.md)
-- **更新正式程序的跟随与摆扫时**，将 [25 项模板](../app/config/app.yaml) 的新增键合入板端的 `/root/config/app.yaml`，删除 `full_circle_scan_angular_velocity_radps` 和 `omega_limit_bearing_rad`。其余已调参数继续沿用。新增配置的含义和默认值见[跟随改动报告](../app/docs/main-follow-implementation-report.md)。
+- **更新正式程序的跟随与摆扫时**，将 [主程序配置](../app/config/app.yaml) 的新增键合入板端的 `/root/config/app.yaml`，删除 `full_circle_scan_angular_velocity_radps` 和 `omega_limit_bearing_rad`。其余已调参数继续沿用。新增配置的含义和默认值见[跟随改动报告](../app/docs/main-follow-implementation-report.md)。
 
 下面保留各库和原跟随工具的升级记录。检测开关、500 ms 平移保护及 0.1.12 至 0.1.14 的版本号属于跟随工具。正式程序按阶段选择目标，两应用共用控制器的分轴配置。
 
@@ -47,17 +48,17 @@ export PNX_VISION_DIR="$HOME/projects/pnx-intramural-robot/vision"
 maixcdk release -p maixcam --toolchain-id default
 ```
 
-在 `dist/` 取本次版本的 ZIP。先结束板上正在运行的旧版，再在应用商店扫新包的二维码。以下以 App ID `pnx_vision`、版本 `1.0.3` 为例，执行时使用 `app.yaml` 中的实际值。
+在 `dist/` 取本次版本的 ZIP。先结束板上正在运行的旧版，再在应用商店扫新包的二维码。以下以 App ID `pnx_vision`、版本 `1.0.4` 为例，执行时使用 `app.yaml` 中的实际值。
 
 ```bash
-maixtool deploy --pkg dist/pnx_vision_v1.0.3.zip
+maixtool deploy --pkg dist/pnx_vision_v1.0.4.zip
 ```
 
 也可以用 SSH 安装，把下面的地址换成板子 IP。
 
 ```bash
-scp dist/pnx_vision_v1.0.3.zip root@192.168.1.50:/root/
-ssh root@192.168.1.50 'app_store_cli install /root/pnx_vision_v1.0.3.zip'
+scp dist/pnx_vision_v1.0.4.zip root@192.168.1.50:/root/
+ssh root@192.168.1.50 'app_store_cli install /root/pnx_vision_v1.0.4.zip'
 ```
 
 ## 3. 同步改过的配置并启动

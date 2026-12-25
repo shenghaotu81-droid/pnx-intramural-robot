@@ -21,17 +21,20 @@ namespace app
 
     controller::Command limit_approach(controller::Command command,
                                        const std::optional<localization::State> &state,
-                                       double min_distance_m)
+                                       double min_distance_m, double recovery_gain)
     {
         if (min_distance_m > 0.0 && state && state->lateral_distance < min_distance_m)
         {
             const double nx = std::cos(state->heading);
             const double ny = std::sin(state->heading);
             const double approach = command.velocity.x * nx + command.velocity.y * ny;
-            if (approach > 0.0)
+            // 靠近为正。只减去超过上限的分量，原本退得更快时不干预。
+            const double limit = -std::max(0.0, recovery_gain) *
+                                 (min_distance_m - state->lateral_distance);
+            if (approach > limit)
             {
-                command.velocity.x -= approach * nx;
-                command.velocity.y -= approach * ny;
+                command.velocity.x -= (approach - limit) * nx;
+                command.velocity.y -= (approach - limit) * ny;
             }
         }
         return command;
