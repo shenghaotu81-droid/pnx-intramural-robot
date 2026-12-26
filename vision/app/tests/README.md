@@ -6,15 +6,18 @@
 
 ### 正式主程序
 
-[`main_test`](main_test.cpp) 共 8 组。配置通过 OpenCV FileStorage 实读。阶段测试直接调用正式程序的扫描与确认逻辑。[跟随与摆扫](../docs/main-follow-implementation-report.md) · [近距退让](../docs/main-approach-recovery-report.md)
+[`main_test`](main_test.cpp) 共 11 组。配置通过 OpenCV FileStorage 实读。阶段测试直接调用正式程序的扫描与确认逻辑。[跟随与摆扫](../docs/main-follow-implementation-report.md) · [方位前瞻与退让](../docs/main-bearing-lookahead-report.md)
 
 | 测试组 | 检查内容 |
 | --- | --- |
-| 配置 | [正式模板](../config/app.yaml)、[26 项覆盖](config/app_override.yaml)、[关闭方位限制](config/omega_off.yaml)、缺项默认值和缺文件异常 |
+| 配置 | [正式模板](../config/app.yaml)、[27 项覆盖](config/app_override.yaml)、[关闭方位限制](config/omega_off.yaml)、缺项默认值和缺文件异常 |
 | 投放窗口 | 位置和航向边界、包角、速度模长上限、缺速度、不可投、配置覆盖 |
 | 方位缩放 | 纵横平移与转动的共同系数、左右异界、MARK 补偿、静止 TAG、无速度、无方位、越界取端点及跨越对侧 |
 | 速度处理 | 滤波过零与关闭、滤波后投影、斜向投影、切向和退离、单轴超限三量同缩、纯转 |
-| 近距退让 | 前进、切向、慢退与快退，斜向扫转、阶段范围、增益为零和退让后三量同缩 |
+| 近距退让 | 前进、切向、慢退与快退，斜向扫转、阶段范围和增益开关 |
+| 预留退速 | 斜向投影后两轴限速、退速自身上限、方位压停时仍退、部分缩放和卡边计数 |
+| 方位前瞻 | 0.2 s 默认预测、自定义时长、0 回到一帧和单侧关限幅 |
+| TAG 退让 | 横移不退、首次校正前沿用 MARK 参照线、切换参照线、缺测时按推算距离退让 |
 | 旋转搜索 | 计时翻转、第三层到时启用、延续方向、过普通界、到界折返和卡边起转 |
 | 连续确认 | 缺测清计数、保持投放等待、仍贴边不恢复、实测回界、TAG 到位与卡边计数分开 |
 | 丢检超时 | MARK 在时限内继续跟随，达到时限当帧进入搜索，按推算距离退让并保留投放等待 |

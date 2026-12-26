@@ -17,7 +17,7 @@ namespace app
         SearchMark,      // MARK 丢检超时或卡边，旋转重找
         ExitAlignMark,   // 投放完成，原地对正 MARK
         ExitLateralTag,  // 向右平移找 TAG
-        ExitSearchTag,   // 原地旋转找 TAG
+        ExitSearchTag,   // 旋转找 TAG
         ExitFollowTag,   // 跟随 TAG 到退出位置
         ExitAlignTag,    // 对正 TAG 并确认位置
         Backup           // 后退扫 RFID，等电控切出 Auto
@@ -51,12 +51,13 @@ namespace app
         Clock::time_point ack_at; // 收到投放 ACK 后才开始等 Delivered
         int window_frames = 0;
 
-        // 只有跟随和重找 MARK 时主动退让。进场和退出段只禁止继续靠近。
+        // 两个目标的跟随和旋转重找可主动退让。进场、横移、对正和后退只禁止靠近。
         double recovery_gain(const AppConfig &config) const
         {
-            return stage == Stage::FollowMark || stage == Stage::SearchMark
-                       ? config.approach_recovery_gain
-                       : 0.0;
+            if (stage == Stage::FollowMark || stage == Stage::SearchMark ||
+                stage == Stage::ExitFollowTag || stage == Stage::ExitSearchTag)
+                return config.approach_recovery_gain;
+            return 0.0;
         }
 
         void clear_counts()
@@ -91,7 +92,7 @@ namespace app
     bool mark_in_place(const controller::CurrentState &current, const AppConfig &config,
                        const adapter::AdapterConfig &adapter);
 
-    // tick 后累计连续帧，转移在下一帧执行。edge_stop 表示方位约束压停了非零命令。
+    // tick 后累计连续帧，转移在下一帧执行。edge_stop 表示方位约束压停了退让以外的运动。
     void confirm_stage(Round &round, bool measured, bool aligned, bool edge_stop,
                        const controller::CurrentState &current, Clock::time_point now,
                        const AppConfig &config, const adapter::AdapterConfig &adapter);

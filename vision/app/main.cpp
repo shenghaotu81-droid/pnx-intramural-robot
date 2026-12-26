@@ -358,7 +358,7 @@ namespace
                         window = check_window(round, link, pose != nullptr, current, config,
                                               adapter_config);
 
-                    // 6. 先平滑，再投影和限速。三量同缩后直接发布，不再改动单轴。
+                    // 6. 平滑后预留法向退速。剩余三量同比限速，实测 Follow 再按方位缩放。
                     const bool follow = step.action == Action::Follow;
                     const auto moving = [](const controller::Command &value)
                     {
@@ -382,18 +382,18 @@ namespace
                                                      config.speed_filter_tau_s);
                     }
                     round.follow_history = smooth;
-                    command = app::limit_approach(command, state, config.min_distance_m,
-                                                  round.recovery_gain(config));
-                    command = app::limit_velocity(command, config);
+                    const auto projected = app::limit_approach(command, state, config.min_distance_m,
+                                                               round.recovery_gain(config));
+                    const auto limited = app::limit_velocity(projected, config);
                     const double scale = follow && pose
-                        ? app::follow_scale(command, target, current, frame_period, config)
+                        ? app::follow_scale(limited, target, current, frame_period, config)
                         : 1.0;
-                    const bool edge_stop = scale == 0.0 && moving(command);
+                    const bool edge_stop = scale == 0.0 && moving(limited.motion);
 
                     app::confirm_stage(round, pose != nullptr, aligned, edge_stop, current, now,
                                        config, adapter_config);
-                    last_sent = {scale * command.velocity.x, scale * command.velocity.y,
-                                 scale * command.angular_velocity};
+                    command = limited.scaled(scale);
+                    last_sent = {command.velocity.x, command.velocity.y, command.angular_velocity};
                     valid_until = Clock::now() + lifetime;
                     sender.set_velocity(last_sent, valid_until);
                 }

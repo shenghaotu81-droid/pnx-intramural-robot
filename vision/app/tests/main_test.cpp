@@ -61,6 +61,7 @@ namespace
         check(actual.speed_filter_tau_s == expected.speed_filter_tau_s &&
                   actual.min_distance_m == expected.min_distance_m &&
                   actual.approach_recovery_gain == expected.approach_recovery_gain &&
+                  actual.bearing_lookahead_s == expected.bearing_lookahead_s &&
                   actual.follow_left_bearing_rad == expected.follow_left_bearing_rad &&
                   actual.follow_right_bearing_rad == expected.follow_right_bearing_rad &&
                   actual.max_vx_mps == expected.max_vx_mps &&
@@ -77,7 +78,7 @@ namespace
                                                   0.06,  0.02, 0.12,  0.09, 3.5, // 投放
                                                   5.5,   0.08, 0.05,             // 退出
                                                   0.12, 0.24, 0.0,                // 平滑和近距保护
-                                                  0.35, 0.28, 0.3, 0.6});         // 方位和速度上限
+                                                  0.0, 0.35, 0.28, 0.3, 0.6});   // 方位和速度上限
         AppConfig disabled;
         disabled.follow_right_bearing_rad = 0;
         check_config("config/omega_off.yaml", disabled);
@@ -136,15 +137,15 @@ namespace
     {
         const AppConfig config;
         const Command raw{{0.3, 1.6}, 0.4};
-        const auto capped = app::limit_velocity(raw, config);
+        const auto capped = app::limit_velocity({raw, {}}, config).scaled(1);
         check(near(capped.velocity.x, 0.15) && near(capped.velocity.y, 0.8) &&
                   near(capped.angular_velocity, 0.2),
               "lateral limit did not scale all axes");
-        const auto reverse = app::limit_velocity({{-0.8, -0.6}, -0.4}, config);
+        const auto reverse = app::limit_velocity({{{-0.8, -0.6}, -0.4}, {}}, config).scaled(1);
         check(near(reverse.velocity.x, -0.4) && near(reverse.velocity.y, -0.3) &&
                   near(reverse.angular_velocity, -0.2),
               "longitudinal limit did not scale all axes");
-        check(app::limit_velocity({{}, -1.0}, config).angular_velocity == -1.0,
+        check(app::limit_velocity({{{}, -1.0}, {}}, config).scaled(1).angular_velocity == -1.0,
               "pure rotation scaled");
 
         // 换向经过零点，角速度与平移同步平滑。时间常数为零时原样通过。
@@ -157,22 +158,22 @@ namespace
 
         // 先滤波再投影，历史中的前进分量也要清掉。增益为零时只禁止靠近。
         const localization::State near_line{0, 0.19};
-        const auto projected = app::limit_approach(smooth, near_line, 0.2, 0.0);
-        check(projected.velocity.x == 0.0, "filter history escaped approach limit");
-        check(app::limit_approach(smooth, localization::State{0, 0.2}, 0.2, 1.5).velocity.x ==
-                  smooth.velocity.x &&
-              app::limit_approach(smooth, std::nullopt, 0.2, 1.5).velocity.x == smooth.velocity.x &&
-              app::limit_approach(smooth, localization::State{0, -0.1}, 0, 1.5).velocity.x ==
-                  smooth.velocity.x,
+        const auto project = [&](const std::optional<localization::State> &state, double distance)
+        {
+            return app::limit_approach(smooth, state, distance, 0.0).scaled(1);
+        };
+        check(project(near_line, 0.2).velocity.x == 0, "filter history escaped approach limit");
+        check(project(localization::State{0, 0.2}, 0.2).velocity.x == smooth.velocity.x &&
+              project(std::nullopt, 0.2).velocity.x == smooth.velocity.x &&
+              project(localization::State{0, -0.1}, 0).velocity.x == smooth.velocity.x,
               "inapplicable projection changed command");
-        const auto tangent = app::limit_approach({{0, 0.3}, 0.4}, near_line, 0.2, 0);
-        check(app::limit_approach({{-0.1, 0.3}, 0.4}, near_line, 0.2, 0).velocity.x == -0.1 &&
-              tangent.velocity.x == 0 && tangent.velocity.y == 0.3,
+        const auto tangent = app::limit_approach({{0, 0.3}, 0.4}, near_line, 0.2, 0).scaled(1);
+        const auto retreat = app::limit_approach({{-0.1, 0.3}, 0.4}, near_line, 0.2, 0).scaled(1);
+        check(retreat.velocity.x == -0.1 && tangent.velocity.x == 0 && tangent.velocity.y == 0.3,
               "retreat or tangent motion changed");
 
-        const auto lateral = app::limit_approach({{0, -0.1}, 0.4},
-                                                 localization::State{-std::acos(-1.0) / 6, 0.19},
-                                                 0.2, 0.0);
+        const localization::State oblique{-std::acos(-1.0) / 6, 0.19};
+        const auto lateral = app::limit_approach({{0, -0.1}, 0.4}, oblique, 0.2, 0).scaled(1);
         check(near(lateral.velocity.x, -0.025 * std::sqrt(3.0)) &&
                   near(lateral.velocity.y, -0.075) && lateral.angular_velocity == 0.4,
               "oblique lateral projection");
@@ -187,7 +188,7 @@ namespace
         const auto limit = [&](Command command, double heading = 0.0)
         {
             return app::limit_approach(command, localization::State{heading, 0.20},
-                                       config.min_distance_m, round.recovery_gain(config));
+                                       config.min_distance_m, round.recovery_gain(config)).scaled(1);
         };
 
         // 板端近距线以内 2 cm，法向速度上限为 −0.03 m/s。
@@ -199,23 +200,23 @@ namespace
                       result.angular_velocity == 0.4, "wrong normal recovery");
         }
         check(limit({{-0.1, 0}, 0}).velocity.x == -0.1, "faster retreat was reduced");
-        const auto capped = app::limit_velocity(limit({{0, 1.6}, 0.4}), config);
-        check(near(capped.velocity.x, -0.015) && near(capped.velocity.y, 0.8) &&
-                  near(capped.angular_velocity, 0.2), "recovery bypassed common scaling");
 
-        // 斜向重找时沿法向退，保留扫转。进场和退出段仍只去掉靠近分量。
-        round.stage = Stage::SearchMark;
-        const auto scan = limit({{}, -0.5}, std::acos(-1.0) / 6);
-        check(near(scan.velocity.x, -0.015 * std::sqrt(3.0)) &&
-                  near(scan.velocity.y, -0.015) && scan.angular_velocity == -0.5,
-              "oblique search recovery");
+        // 两种目标的跟随和旋转重找都可退让，缺位置时也可用已锚定的距离。
+        for (Stage stage : {Stage::FollowMark, Stage::SearchMark, Stage::ExitFollowTag,
+                            Stage::ExitSearchTag})
+        {
+            round.stage = stage;
+            const auto scan = limit({{}, -0.5}, std::acos(-1.0) / 6);
+            check(near(scan.velocity.x, -0.015 * std::sqrt(3.0)) &&
+                      near(scan.velocity.y, -0.015) && scan.angular_velocity == -0.5,
+                  "oblique recovery lost translation or rotation");
+        }
         for (Stage stage : {Stage::EnterSearchMark, Stage::ExitAlignMark, Stage::ExitLateralTag,
-                            Stage::ExitSearchTag, Stage::ExitFollowTag, Stage::ExitAlignTag,
-                            Stage::Backup})
+                            Stage::ExitAlignTag, Stage::Backup})
         {
             round.stage = stage;
             check(limit({}).velocity.x == 0 && limit({{0.1, 0}, 0}).velocity.x == 0,
-                  "unexpected recovery or approach outside MARK follow and search");
+                  "unexpected recovery or approach outside follow and search");
         }
         round.stage = Stage::FollowMark;
         config.approach_recovery_gain = 2.0;
@@ -227,9 +228,61 @@ namespace
         check(limit({{0.1, 0}, 0}).velocity.x == 0, "negative gain allowed approach");
     }
 
+    void reserved_recovery()
+    {
+        AppConfig config;
+        config.min_distance_m = 0.22;
+        const auto limit = [&](Command q, double heading = 0.0)
+        {
+            const auto projected = app::limit_approach(q, localization::State{heading, 0.20},
+                                                       config.min_distance_m,
+                                                       config.approach_recovery_gain);
+            return app::limit_velocity(projected, config);
+        };
+
+        // 横向超限只压缩剩余运动。斜向投影后 vx 也不能突破 0.4 m/s。
+        const auto capped = limit({{0, 1.6}, 0.4}).scaled(1);
+        check(near(capped.velocity.x, -0.03) && near(capped.velocity.y, 0.8) &&
+                  near(capped.angular_velocity, 0.2), "speed limit weakened recovery");
+        const auto oblique = limit({{-0.4, 0.8}, 0.5}, std::acos(-1.0) / 4);
+        const auto full = oblique.scaled(1);
+        check(near(full.velocity.x, -0.4) &&
+                  near(full.velocity.x + full.velocity.y, -0.03 * std::sqrt(2.0)),
+              "oblique recovery exceeded axis limit or lost normal speed");
+
+        // TAG 贴边。方位限制压停追踪时仍保留退速，原有的卡边计数继续生效。
+        app::Round round;
+        round.stage = app::Stage::ExitFollowTag;
+        controller::CurrentState current{};
+        current.target_position = Vec2{0.20, 0.10};
+        const auto limited = limit({{-0.1, -0.04}, -0.1});
+        const double scale = app::follow_scale(limited, Target::Tag, current, 0.04, config);
+        const auto stop = limited.scaled(scale);
+        check(scale == 0.0 && near(stop.velocity.x, -0.03) && stop.velocity.y == 0 &&
+                  stop.angular_velocity == 0, "edge stop lost recovery");
+        for (int i = 0; i < config.settle_frames; ++i)
+            app::confirm_stage(round, true, false, scale == 0.0, current, {}, config, {});
+        check(round.stage == app::Stage::ExitSearchTag, "recovery blocked edge search");
+
+        // 固定退速贡献 −0.06 rad/s，剩余平移和转动贡献 +0.26 rad/s。
+        config.follow_left_bearing_rad = std::atan2(0.10, 0.20) + 0.02;
+        const auto mixed = limit({{0, -0.04}, -0.1});
+        const double partial = app::follow_scale(mixed, Target::Tag, current, 0.04, config);
+        const auto sent = mixed.scaled(partial);
+        check(near(partial, 0.16 / 0.26) && near(sent.velocity.x, -0.03) &&
+                  near(sent.velocity.y, -0.04 * partial) && near(sent.angular_velocity, -0.1 * partial),
+              "bearing prediction and final velocity disagree");
+
+        config.approach_recovery_gain = 50;
+        const auto retreat = limit({{}, 0.5}).scaled(1);
+        check(near(retreat.velocity.x, -0.4) && retreat.angular_velocity == 0.5,
+              "reserved retreat exceeded axis limit or suppressed scan");
+    }
+
     void follow_bearing()
     {
         AppConfig config;
+        config.bearing_lookahead_s = 0; // 旧的一帧预测，仍限制方位
         controller::CurrentState current{};
         const auto position = [&](double phi)
         {
@@ -237,7 +290,7 @@ namespace
         };
         const auto scale = [&](Command q, Target target = Target::Tag)
         {
-            return app::follow_scale(q, target, current, 0.1, config);
+            return app::follow_scale({q, {}}, target, current, 0.1, config);
         };
 
         position(0.4);
@@ -272,6 +325,45 @@ namespace
         position(0.5);
         config.follow_right_bearing_rad = 0.0;
         check(scale({{}, -1}) == 1.0, "disabled bearing limit applied");
+    }
+
+    void bearing_lookahead()
+    {
+        AppConfig config;
+        config.follow_left_bearing_rad = 0.25;
+        controller::CurrentState current{};
+        current.target_position = Vec2{std::cos(0.20), std::sin(0.20)};
+        current.target_velocity = Vec2{};
+        const app::LimitedCommand turn{{{}, -0.5}, {}};
+        const auto scale = [&](double dt)
+        {
+            return app::follow_scale(turn, Target::Mark, current, dt, config);
+        };
+
+        // 还在界内。0.2 s 前瞻先减半，改为一帧后按实测周期决定是否限速。
+        check(near(scale(0.04), 0.5) && near(scale(0.08), 0.5), "wrong default lookahead");
+        config.bearing_lookahead_s = 0;
+        check(scale(0.04) == 1 && near(scale(0.2), 0.5), "zero did not use frame period");
+        config.bearing_lookahead_s = 0.4;
+        check(near(scale(0.04), 0.25), "custom lookahead ignored");
+        config.follow_left_bearing_rad = 0;
+        check(scale(0.04) == 1, "zero left bound did not disable bearing limit");
+
+        // 换向后目标向右，低通仍给向左的速度。前瞻可压停旧方向，但不会代替控制器反向。
+        config.follow_left_bearing_rad = 0.25;
+        config.follow_right_bearing_rad = 0.42;
+        config.bearing_lookahead_s = 0.2;
+        current.target_position = Vec2{0.25, 0};
+        current.target_velocity = Vec2{0, -1.2};
+        current.car_velocity = Vec2{0, 0.6};
+        const double dt = 1.0 / 23;
+        const auto filtered = app::smooth_follow({{0, -0.6}, 0}, {{0, 0.6}, 0}, dt, 0.1);
+        check(filtered.velocity.y > 0 &&
+                  app::follow_scale({filtered, {}}, Target::Mark, current, dt, config) == 0,
+              "lookahead missed MARK reversal");
+        config.bearing_lookahead_s = 0;
+        check(app::follow_scale({filtered, {}}, Target::Mark, current, dt, config) == 1,
+              "one-frame baseline unexpectedly limited reversal");
     }
 
     void search()
@@ -364,6 +456,44 @@ namespace
         check(round.stage == Stage::ExitAlignTag, "TAG did not reacquire and align");
     }
 
+    void tag_recovery()
+    {
+        using app::Stage;
+        AppConfig config;
+        config.min_distance_m = 0.22;
+        app::Round round;
+        app::StateMachine actions({}, {}, {});
+        app::Input input{};
+        input.mark = {cv::Vec3d{0, 0, 0.20}, std::nullopt, cv::Vec3d{}, 0};
+        actions.update(input);
+        actions.tick(app::Action::Align, Target::Mark);
+        input.mark = {};
+        const auto step = [&](Stage stage, app::Action action)
+        {
+            round.stage = stage;
+            input.now_us += 40000;
+            actions.update(input);
+            const auto q = actions.tick(action, Target::Tag);
+            return app::limit_approach(q, actions.state(), config.min_distance_m,
+                                       round.recovery_gain(config)).scaled(1);
+        };
+
+        // 横移不主动退。TAG 首次校正前按 MARK 参照线退，校正后按 TAG 距离判断。
+        check(step(Stage::ExitLateralTag, app::Action::SearchLateral).velocity.x == 0,
+              "lateral search used active recovery");
+        check(near(step(Stage::ExitSearchTag, app::Action::SearchRotate).velocity.x, -0.03),
+              "TAG search ignored previous reference");
+        input.tag = {cv::Vec3d{0, 0, 0.24}, std::nullopt, cv::Vec3d{}, 120000};
+        check(step(Stage::ExitSearchTag, app::Action::SearchRotate).velocity.x == 0,
+              "TAG search kept previous reference after correction");
+        input.tag = {};
+        check(step(Stage::ExitFollowTag, app::Action::Follow).velocity.x == 0,
+              "missing TAG above threshold caused retreat");
+        input.car_velocity.x = 0.75;
+        check(near(step(Stage::ExitFollowTag, app::Action::Follow).velocity.x, -0.015),
+              "missing TAG below threshold lost recovery");
+    }
+
     void freshness()
     {
         const AppConfig config;
@@ -397,7 +527,7 @@ namespace
               "MARK timeout lost pending delivery or selected edge search");
         const auto scan = actions.tick(app::Action::SearchRotate, Target::Mark);
         const auto result = app::limit_approach(scan, actions.state(), config.min_distance_m,
-                                                round.recovery_gain(config));
+                                                round.recovery_gain(config)).scaled(1);
         check(near(result.velocity.x, -0.03) && result.angular_velocity == 0.5,
               "MARK search did not recover from integrated distance");
     }
@@ -415,6 +545,9 @@ int main()
         {"follow bearing", follow_bearing},
         {"velocity", velocity},
         {"approach recovery", approach_recovery},
+        {"reserved recovery", reserved_recovery},
+        {"bearing lookahead", bearing_lookahead},
+        {"TAG recovery", tag_recovery},
         {"search", search},
         {"confirmation", confirmation},
         {"freshness", freshness},

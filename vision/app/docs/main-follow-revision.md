@@ -2,7 +2,7 @@
 
 2026-12-24，基于 `main` 的 `972f002` 和当日四组实车日志。本文记录对《五项改动设计》的修订。代码和回归结果见[实施报告](main-follow-implementation-report.md)，完整流程见[主程序设计](main-design.md)。
 
-**版本说明。** 本文保留当日参数和首版投影方案。1.0.4 的[板端基线](../../docs/mark-follow-tuning.md#实车基准)已有调整，跟随和重找 MARK 时增加[近距退让](main-approach-recovery-report.md)。
+**版本说明。** 本文保留当日参数和首版投影方案。[板端基线](../../docs/mark-follow-tuning.md#实车基准)已有调整。1.0.4 增加 [MARK 近距退让](main-approach-recovery-report.md)。1.0.5 扩展到 TAG，方位预测计入退速并支持配置时长，现行公式见[方位前瞻与退让报告](main-bearing-lookahead-report.md)。
 
 **审核结论。** 保留五项改动，改为主循环先平滑 Follow、再做距离投影和两次三量同缩。方位左右分开定，卡边及过久无实测复用有界搜索。可以消除按旧速度预测却按另一组速度下发的计算矛盾，减少指令跳变和持续盲追。整标可见、车辆实际响应和机械臂扫转余量仍需实车验证。
 

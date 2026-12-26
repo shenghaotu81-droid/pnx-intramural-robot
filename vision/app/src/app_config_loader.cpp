@@ -61,6 +61,8 @@ namespace app
             fs["min_distance_m"] >> config.min_distance_m;
         if (!fs["approach_recovery_gain"].empty())
             fs["approach_recovery_gain"] >> config.approach_recovery_gain;
+        if (!fs["bearing_lookahead_s"].empty())
+            fs["bearing_lookahead_s"] >> config.bearing_lookahead_s;
         if (!fs["follow_left_bearing_rad"].empty())
             fs["follow_left_bearing_rad"] >> config.follow_left_bearing_rad;
         if (!fs["follow_right_bearing_rad"].empty())

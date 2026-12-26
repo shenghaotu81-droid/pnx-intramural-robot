@@ -32,9 +32,8 @@ MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计
 
 - [主程序配置](include/app_config.hpp)由 [`app::load_app_config(path)`](include/app_config_loader.hpp) 从 [app.yaml](config/app.yaml) 读取。省略的字段沿用默认值，文件打不开时抛 `std::runtime_error` 并带路径。显示开关用 1/0。[配置说明](docs/main-design.md#主程序配置)
 - [投放窗口](src/deliver_window.cpp)的 `in_deliver_window` 接收车体系位置误差、航向误差、表观速度和可投状态。位置和包角后的航向误差含容差边界，速度模长须严格低于上限。缺速度、预测或断帧均中断计数。[投放条件](docs/main-design.md#投放)
-- Follow 先在主循环平滑，所有动作随后执行近距法向投影与三轴统一限速。实测 Follow 再按左右方位界同比缩放。搜索、Align 和 Backup 直接使用原动作输出进入保护。默认第三层扫角 ±1.57 rad，速率 1.0 rad/s。[速度计算](src/limits.cpp) · [计算说明](docs/main-design.md#速度限制)
-
-仅跟随 MARK 和旋转重找 MARK 时，若已锚定且 `d < min_distance_m`，按 `approach_recovery_gain` 沿法向退让。缺测时可用推算的 d，原动作只有转动或为零也能退。增益默认 1.5 /s，设为 0 或处在其他阶段时只禁止继续靠近。投放窗口照常判断。 [退让与验证](docs/main-approach-recovery-report.md)
+- Follow 先按实际帧周期平滑。所有动作随后做近距投影和两轴限速。实测 Follow 再预测方位。`bearing_lookahead_s` 默认 0.2 s，设为 0 时用一帧，任一方位界设为 0 时关闭方位限制。搜索、Align 和 Backup 跳过平滑与方位预测。默认第三层扫角 ±1.57 rad，速率 1.0 rad/s。[速度计算](src/limits.cpp) · [计算说明](docs/main-design.md#速度限制)
+- MARK 和 TAG 跟随、旋转重找时，已锚定且 d 小于启用的近距线就预留法向退速。切到 TAG 后首次校正前沿用 MARK 参照线，缺测时按推算距离处理。退速本身受轴限约束，剩余三量同比缩放。卡边压停时仍可退。进场搜索、横移、对正和 Backup 只限制继续靠近。投放条件不变。[方位前瞻与退让报告](docs/main-bearing-lookahead-report.md)
 
 投放等待独立于 MARK 跟随和搜索。ACK 后等 `Delivered`，失败或超时从零重数窗口。`CannotDeliver` 清除可投状态。本轮 `Delivered` 优先退出，早于 ACK 时也生效。切出 Auto 或收到这两种事件时[取消本地重发](../serial/README.md#行为)，已发指令无法撤回。**上板前须确认电控能防止新序号重复触发投放。** [联调条件](docs/main-design.md#联调条件)
 
@@ -150,7 +149,7 @@ namespace app
 - 仅当所选目标有同帧位置且本帧 yaw 被滤波器采纳时，用平滑 yaw 作 θ，按车体系位置投影 `d = px·cosθ + py·sinθ`，一并校正[定位状态](../localization/README.md#接口)。其余帧按车速、角速度和 `dt` 积分。θ 与控制器角同一物理量且为其超集，统一作角度来源喂航向环。
 - `dt` 取相邻两次 `now_us` 之差换算为秒。首帧和 `reset()` 后首帧取零，积分步长上限为 0.2 s。新鲜度按实际时间差计算。
 - 定位更新后，航向环通过 [`compute(current, desired, θ)`](../controller/README.md#航向滤波与速度计算) 使用当帧 θ。同一帧不再调控制器的 `update()`。
-- follow 和 align 经 adapter 取期望状态，由控制器算速度。follow 边走边对，不加航向死区。已锚定但缺位置时，平移为零，继续按 θ 控航向。align 只转不移。未锚定时，follow 有位置就只平移，无位置给零速，align 给零速。
+- follow 和 align 经 adapter 取期望状态，由控制器算速度。follow 边走边对，不加航向死区。已锚定但缺位置时，动作输出零平移，继续按 θ 控航向。主程序随后按定位距离处理退让。align 只转不移。未锚定时，follow 有位置就只平移，无位置给零速，align 给零速。
 - search_rotate 未锚定时按 adapter 的 `scan_angular_velocity` 原地单向转，锚定后在左右界之间来回扫。左转时 θ 减小，到左界改右转。右转时 θ 增大，到右界改左转。
 - search_lateral 按当前设定的速度平移。已锚定时保持进入动作时的 θ。未锚定时角速度为零，平移中首次锚定就保持当时的 θ。换向时保持角不变，离开该动作时清除保持角。主程序负责计时、限距，决定何时换向或停止。
 - backup 双向调距并保角。没有当前目标的有效 d 时，线速度和角速度都为零。

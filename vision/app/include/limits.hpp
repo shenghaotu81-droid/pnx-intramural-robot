@@ -15,17 +15,27 @@ namespace app
                                       const controller::Command &previous, double dt_s,
                                       double tau_s);
 
-    // 过近时沿法向退让，保留切向运动和角速度。增益为零时只禁止靠近。
-    controller::Command limit_approach(controller::Command command,
-                                       const std::optional<localization::State> &state,
-                                       double min_distance_m, double recovery_gain);
+    // 退让单独保留，方位缩放只作用于剩余的三轴运动。
+    struct LimitedCommand
+    {
+        controller::Command motion; // 去掉预留退速后的平移和转动
+        controller::Vec2 recovery;  // 沿参照线法向退让的速度，m/s
 
-    // 按车体系两轴上限同比例缩放 vx、vy、ω。
-    controller::Command limit_velocity(controller::Command command, const AppConfig &config);
+        // 按方位系数缩放剩余运动，再合入预留退速。
+        controller::Command scaled(double scale) const;
+    };
 
-    // 在 Follow 实测帧求三量的共同缩放系数，dt_s 为视觉帧周期（s）。
+    // 过近时分出退速，保留切向运动和更快的退离。增益为零时只禁止靠近。
+    LimitedCommand limit_approach(controller::Command command,
+                                  const std::optional<localization::State> &state,
+                                  double min_distance_m, double recovery_gain);
+
+    // 先限制退速，再按两轴剩余的速度余量同比缩放其余三量。
+    LimitedCommand limit_velocity(LimitedCommand command, const AppConfig &config);
+
+    // 实测 Follow 预测计入退速。配置时长为零时用视觉帧周期 dt_s（s）。
     // MARK 缺速度或方位约束关闭时返回 1。
-    double follow_scale(const controller::Command &command, adapter::Target target,
+    double follow_scale(const LimitedCommand &command, adapter::Target target,
                         const controller::CurrentState &current, double dt_s,
                         const AppConfig &config);
 } // namespace app

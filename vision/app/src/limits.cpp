@@ -19,42 +19,58 @@ namespace app
                 previous.angular_velocity + alpha * (command.angular_velocity - previous.angular_velocity)};
     }
 
-    controller::Command limit_approach(controller::Command command,
-                                       const std::optional<localization::State> &state,
-                                       double min_distance_m, double recovery_gain)
+    controller::Command LimitedCommand::scaled(double scale) const
     {
-        if (min_distance_m > 0.0 && state && state->lateral_distance < min_distance_m)
+        return {{recovery.x + scale * motion.velocity.x, recovery.y + scale * motion.velocity.y},
+                scale * motion.angular_velocity};
+    }
+
+    LimitedCommand limit_approach(controller::Command command,
+                                  const std::optional<localization::State> &state,
+                                  double min_distance_m, double recovery_gain)
+    {
+        if (!(min_distance_m > 0.0 && state && state->lateral_distance < min_distance_m))
+            return {command, {}};
+
+        const double nx = std::cos(state->heading);
+        const double ny = std::sin(state->heading);
+        const double approach = command.velocity.x * nx + command.velocity.y * ny;
+        const double retreat = std::max(0.0, recovery_gain) *
+                               (min_distance_m - state->lateral_distance);
+
+        // 靠近为正。剩余运动只含切向、超出预留量的退速和角速度。
+        const double remove = std::max(approach, -retreat);
+        command.velocity.x -= remove * nx;
+        command.velocity.y -= remove * ny;
+        return {command, {-retreat * nx, -retreat * ny}};
+    }
+
+    LimitedCommand limit_velocity(LimitedCommand command, const AppConfig &config)
+    {
+        // 从已占用的速度 base 出发，沿增量方向算到正界或负界的余量。
+        const auto scale_for = [](double base, double delta, double limit)
         {
-            const double nx = std::cos(state->heading);
-            const double ny = std::sin(state->heading);
-            const double approach = command.velocity.x * nx + command.velocity.y * ny;
-            // 靠近为正。只减去超过上限的分量，原本退得更快时不干预。
-            const double limit = -std::max(0.0, recovery_gain) *
-                                 (min_distance_m - state->lateral_distance);
-            if (approach > limit)
-            {
-                command.velocity.x -= (approach - limit) * nx;
-                command.velocity.y -= (approach - limit) * ny;
-            }
-        }
+            if (delta == 0.0)
+                return 1.0;
+            const double room = delta > 0.0 ? limit - base : limit + base;
+            return std::clamp(room / std::abs(delta), 0.0, 1.0);
+        };
+        auto &r = command.recovery;
+        const double retreat = std::min(scale_for(0, r.x, config.max_vx_mps),
+                                        scale_for(0, r.y, config.max_vy_mps));
+        r.x *= retreat;
+        r.y *= retreat;
+
+        auto &v = command.motion.velocity;
+        const double scale = std::min(scale_for(r.x, v.x, config.max_vx_mps),
+                                      scale_for(r.y, v.y, config.max_vy_mps));
+        v.x *= scale;
+        v.y *= scale;
+        command.motion.angular_velocity *= scale;
         return command;
     }
 
-    controller::Command limit_velocity(controller::Command command, const AppConfig &config)
-    {
-        double scale = 1.0;
-        const double vx = std::abs(command.velocity.x);
-        const double vy = std::abs(command.velocity.y);
-        if (vx > config.max_vx_mps)
-            scale = config.max_vx_mps / vx;
-        if (vy > config.max_vy_mps)
-            scale = std::min(scale, config.max_vy_mps / vy);
-
-        return {{scale * command.velocity.x, scale * command.velocity.y},
-                scale * command.angular_velocity};
-    }
-
-    double follow_scale(const controller::Command &command, adapter::Target target,
+    double follow_scale(const LimitedCommand &command, adapter::Target target,
                         const controller::CurrentState &current, double dt_s,
                         const AppConfig &config)
     {
@@ -78,12 +94,13 @@ namespace app
             const double wy = u.y + current.car_velocity.y + current.car_angular_velocity * p.x;
             target_rate = (p.x * wy - p.y * wx) / r2;
         }
-        const auto &v = command.velocity;
-        const double car_rate = (p.y * v.x - p.x * v.y) / r2 - command.angular_velocity;
+        // 固定退速和目标运动计入 A，只有剩余运动产生的方位变化 D 随系数缩放。
+        const auto rate = [&](const controller::Vec2 &v) { return (p.y * v.x - p.x * v.y) / r2; };
+        const double t = config.bearing_lookahead_s > 0.0 ? config.bearing_lookahead_s : dt_s;
+        const double a = std::atan2(p.y, p.x) + t * (target_rate + rate(command.recovery));
+        const double d = t * (rate(command.motion.velocity) - command.motion.angular_velocity);
 
-        // 方位按 A + kD 预测。满速越界时取最靠近满速的可行点，整段越界时取最近端点。
-        const double a = std::atan2(p.y, p.x) + dt_s * target_rate;
-        const double d = dt_s * car_rate;
+        // 满速越界时取最靠近满速的可行点，整段越界时取最近端点。
         const double end = a + d;
         const double bound = std::clamp(end, -right, left);
         return d == 0.0 || end == bound ? 1.0 : std::clamp((bound - a) / d, 0.0, 1.0);

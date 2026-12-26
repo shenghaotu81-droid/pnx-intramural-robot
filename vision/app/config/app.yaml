@@ -26,7 +26,7 @@ camera_failure_timeout_s: 0.5
 # 跟随丢检。从各自最后一次实测算起，单位为秒。
 # MARK 预测跟随到期转搜索。调大能容忍更长遮挡，也更依赖外推，待实车调。
 mark_freshness_timeout_s: 2.0
-# TAG 转搜索的时限，缺位置当帧就停止平移
+# TAG 转搜索的时限，缺位置当帧停止位置跟随，过近时仍可退让。
 tag_freshness_timeout_s: 0.5
 
 # 投放窗口。位置和航向容差越大越容易投，也允许更大的落点偏差。
@@ -53,8 +53,11 @@ exit_tolerance_y_m: 0.03
 speed_filter_tau_s: 0.1
 # 近距法向投影阈值，m。增大后更早限制靠近，0 关闭。
 min_distance_m: 0.2
-# 跟随和重找 MARK 时的法向退让增益，1/s。越大退得越快，0 只禁止靠近。
+# MARK、TAG 跟随和旋转重找时的法向退让增益，1/s。越大退得越快，0 只禁止靠近。
 approach_recovery_gain: 1.5
+# 实测 Follow 的方位预测时长，初值 0.2 s。调大更早减速，可能拖慢回追，调小更晚介入。
+# 0 沿用一帧的实际周期。关闭方位限制请将下方任一方位界设为 0。
+bearing_lookahead_s: 0.2
 # 实测 Follow 左偏角上限，rad。越小越早限制向左出画。
 follow_left_bearing_rad: 0.42
 # 实测 Follow 右偏角幅度，rad。越小越早限制向右出画，任一侧为 0 关闭方位限制。
