@@ -27,20 +27,6 @@ namespace app
         return controller.compute(target.current, desired, heading.value_or(0.0));
     }
 
-    controller::Command search_rotate(const ActionsConfig &config, double scan_angular_velocity,
-                                      std::optional<double> heading, bool &reversed)
-    {
-        // 左转时 θ 减小。到左界要右转，到右界要左转，配置的初始转速可正可负。
-        if (!heading)
-            reversed = false;
-        else if (*heading <= config.search_rotate_min_heading)
-            reversed = scan_angular_velocity > 0.0;
-        else if (*heading >= config.search_rotate_max_heading)
-            reversed = scan_angular_velocity < 0.0;
-
-        return {{}, reversed ? -scan_angular_velocity : scan_angular_velocity};
-    }
-
     controller::Command search_lateral(const controller::Controller &controller,
                                        const ActionsConfig &config, std::optional<double> heading,
                                        std::optional<double> &held_heading)

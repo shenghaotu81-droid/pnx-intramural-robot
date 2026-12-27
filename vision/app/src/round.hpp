@@ -38,13 +38,16 @@ namespace app
     struct Round
     {
         Stage stage = Stage::EnterSearchMark;
-        Clock::time_point entered;                  // 阶段开始时刻
-        std::optional<Clock::time_point> sweep_start; // 锚定后开始角度界扫
-        double scan_direction = 0.0;                // 上一拍扫向，+1 左转、−1 右转
-        double edge_side = 0.0;                     // 卡边侧，非零时须实测回到方位界内
-        bool counting_edge = false;                 // 区分 TAG 到位计数与压停计数
-        bool follow_history = false;                // 上一拍最终命令可作为 Follow 滤波起点
-        int settled = 0;                            // 当前条件连续满足的帧数
+        Clock::time_point entered;                    // 阶段开始时刻
+        std::optional<Clock::time_point> sweep_start; // 开始小范围摆扫的时刻
+        Clock::time_point scan_at;                    // 未锚定重找时上一拍扫转时刻
+        Clock::duration scan_time{};                  // 未锚定重找累计有效转动时间，右转为正
+        double scan_direction = 0.0;                  // +1 左转、−1 右转
+        double last_side = 0.0;                       // 实测丢失侧，+1 左、−1 右、0 未知
+        double edge_side = 0.0;                       // 卡边侧，非零时须实测回到方位界内
+        bool counting_edge = false;                   // 区分 TAG 到位计数与压停计数
+        bool follow_history = false;                  // 上一拍最终命令可作为 Follow 滤波起点
+        int settled = 0;                              // 当前条件连续满足的帧数
 
         bool deliverable = false;
         DeliverState delivery = DeliverState::WaitWindow;
@@ -52,12 +55,10 @@ namespace app
         int window_frames = 0;
 
         // 两个目标的跟随和旋转重找可主动退让。进场、横移、对正和后退只禁止靠近。
-        double recovery_gain(const AppConfig &config) const
+        bool active_recovery() const
         {
-            if (stage == Stage::FollowMark || stage == Stage::SearchMark ||
-                stage == Stage::ExitFollowTag || stage == Stage::ExitSearchTag)
-                return config.approach_recovery_gain;
-            return 0.0;
+            return stage == Stage::FollowMark || stage == Stage::SearchMark ||
+                   stage == Stage::ExitFollowTag || stage == Stage::ExitSearchTag;
         }
 
         void clear_counts()
@@ -72,7 +73,10 @@ namespace app
             stage = next;
             entered = now;
             sweep_start.reset();
-            scan_direction = edge;
+            scan_time = {};
+            scan_direction = 0.0;
+            if (next == Stage::ExitLateralTag)
+                last_side = 0.0; // 切到 TAG，横移超时直接扫全区。
             edge_side = edge;
             follow_history = false;
             clear_counts();
@@ -83,10 +87,13 @@ namespace app
     void check_timeout(Round &round, const StateMachine &actions, Clock::time_point now,
                        const AppConfig &config);
 
-    // 未锚定按时间扫。普通搜索沿用动作库，第三层和卡边搜索由 Round 持有方向。
-    double scan_omega(Round &round, double omega, std::optional<double> heading,
-                      Clock::time_point now, const AppConfig &config,
-                      const ActionsConfig &actions);
+    // 只记录本帧实测。进入摆扫后固定本次丢失侧。
+    void record_side(Round &round, bool measured, const controller::CurrentState &current,
+                     const AppConfig &config);
+
+    // 开局未锚定时用 adapter 转速。重找按定位航向或未锚定时的相对角摆扫。
+    double scan_omega(Round &round, double opening_omega, std::optional<double> heading,
+                      Clock::time_point now, const AppConfig &config);
 
     // MARK 的几何和速度条件同时供投放窗口与卡边判定使用。
     bool mark_in_place(const controller::CurrentState &current, const AppConfig &config,

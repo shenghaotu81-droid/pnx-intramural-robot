@@ -29,7 +29,7 @@ namespace app
         // 同一量测只滤一次。同帧位置和已采纳的 yaw 齐全时校正 θ 和 d，其余帧按车速积分。
         controller::Command tick(Action action, adapter::Target target);
 
-        // 重新进入兑换区时调用，换目标不调。清除定位锚定、航向滤波、搜索方向、保持角、
+        // 重新进入兑换区时调用，换目标不调。清除定位锚定、航向滤波、保持角、
         // 上帧命令、两路观测、新鲜度及去重和计时用的时戳。保留当前平移搜索速度。
         void reset();
 
@@ -68,7 +68,6 @@ namespace app
         std::optional<std::int64_t> previous_us_;    // 上帧时刻，首帧为空
         std::optional<adapter::Target> last_target_; // 上帧目标，切换时打断航向重捕
         bool distance_valid_ = false;                // 当前目标是否已校正过 d
-        bool scan_reversed_ = false;                 // 是否反向使用配置的扫描角速度
         std::optional<double> held_heading_;         // 平移搜索保持角，rad，未锚定时为空
         controller::Command last_command_{};         // 上帧 tick 返回的速度指令
     };

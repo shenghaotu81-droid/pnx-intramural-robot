@@ -13,10 +13,6 @@ namespace app
 
         // 只覆盖 YAML 中给出的字段，其余沿用 ActionsConfig 的默认值。
         ActionsConfig config;
-        if (!fs["search_rotate_min_heading"].empty())
-            fs["search_rotate_min_heading"] >> config.search_rotate_min_heading;
-        if (!fs["search_rotate_max_heading"].empty())
-            fs["search_rotate_max_heading"] >> config.search_rotate_max_heading;
         if (!fs["search_lateral_velocity"].empty())
             fs["search_lateral_velocity"] >> config.search_lateral_velocity;
         if (!fs["heading_deadband"].empty())

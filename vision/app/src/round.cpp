@@ -3,6 +3,7 @@
 
 #include "deliver_window.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace app
@@ -22,45 +23,69 @@ namespace app
             round.enter(Stage::ExitSearchTag, now);
     }
 
-    double scan_omega(Round &round, double omega, std::optional<double> heading,
-                      Clock::time_point now, const AppConfig &config,
-                      const ActionsConfig &actions)
+    void record_side(Round &round, bool measured, const controller::CurrentState &current,
+                     const AppConfig &config)
     {
-        const auto remember = [&](double speed)
+        const bool mark = round.stage == Stage::FollowMark ||
+                          (round.stage == Stage::EnterSearchMark && !round.sweep_start);
+        const bool tag = round.stage == Stage::ExitFollowTag || round.stage == Stage::ExitAlignTag;
+        if (!measured || (!mark && !tag) || !current.target_position)
+            return;
+
+        // 左右方位界各取一半。中心区只有 MARK 用表观横速更新侧别。
+        const auto &p = *current.target_position;
+        const double phi = std::atan2(p.y, p.x);
+        if (phi > 0.5 * config.follow_left_bearing_rad)
+            round.last_side = 1.0;
+        else if (phi < -0.5 * config.follow_right_bearing_rad)
+            round.last_side = -1.0;
+        else if (mark && current.target_velocity && current.target_velocity->y != 0.0)
+            round.last_side = std::copysign(1.0, current.target_velocity->y);
+    }
+
+    double scan_omega(Round &round, double opening_omega, std::optional<double> heading,
+                      Clock::time_point now, const AppConfig &config)
+    {
+        if (round.stage == Stage::EnterSearchMark && !heading)
         {
-            round.scan_direction = speed == 0.0 ? 0.0 : std::copysign(1.0, speed);
-            return speed;
-        };
-        if (!heading)
-        {
-            // 未锚定时先扫 T 秒，之后每 2T 秒反向。卡边起转沿目标所在侧。
+            // 开局先扫 T 秒，之后每 2T 秒反向。
             const double t = config.scan_flip_interval_s;
             const double elapsed = Seconds(now - round.entered).count();
-            const double start = round.edge_side != 0.0
-                ? std::copysign(std::abs(omega), round.edge_side)
-                : omega;
             const bool reverse = t > 0.0 && std::fmod(elapsed + t, 4.0 * t) >= 2.0 * t;
-            return remember(reverse ? -start : start);
+            return reverse ? -opening_omega : opening_omega;
         }
 
+        const double speed = std::abs(config.search_angular_velocity_radps);
         if (!round.sweep_start)
+        {
             round.sweep_start = now;
-        const bool fallback = now - *round.sweep_start >= Seconds(config.search_rotate_timeout_s);
-        if (!fallback && round.edge_side == 0.0)
-            return remember(omega);
+            round.scan_direction = round.last_side > 0.0 ? 1.0 : -1.0;
+        }
+        else if (!heading)
+        {
+            // 无锚点时只累计上一拍转速有效的时间，命令过期后的停车不计转角。
+            const auto lifetime = std::chrono::duration_cast<Clock::duration>(
+                Seconds(config.camera_failure_timeout_s));
+            const auto dt = std::min(now - round.scan_at, lifetime);
+            if (round.scan_direction != 0.0)
+                round.scan_time += round.scan_direction > 0.0 ? -dt : dt;
+        }
+        round.scan_at = now;
 
-        // 左转时 θ 减小。界内延续上一拍方向，到界或越界时转回界内。
-        const double lo = fallback ? config.fallback_scan_min_heading_rad
-                                   : actions.search_rotate_min_heading;
-        const double hi = fallback ? config.fallback_scan_max_heading_rad
-                                   : actions.search_rotate_max_heading;
-        const double speed = std::abs(fallback ? config.fallback_scan_angular_velocity_radps : omega);
-        if (*heading <= lo)
-            return remember(-speed);
-        if (*heading >= hi)
-            return remember(speed);
-        const double direction = round.scan_direction != 0.0 ? round.scan_direction : omega;
-        return remember(std::copysign(speed, direction));
+        // 半区以 0 为内界。超时后放开内界，延续上一拍扫向。
+        const bool half = now - *round.sweep_start < Seconds(config.search_half_zone_timeout_s);
+        const double lo = half && round.last_side < 0.0 ? 0.0 : config.search_left_heading_rad;
+        const double hi = half && round.last_side > 0.0 ? 0.0 : config.search_right_heading_rad;
+        const double theta = heading.value_or(Seconds(round.scan_time).count() * speed);
+
+        // 左转时 θ 减小。到界或在界外时先转回区内。
+        if (lo == hi && theta == lo)
+            round.scan_direction = 0.0;
+        else if (theta <= lo)
+            round.scan_direction = -1.0;
+        else if (theta >= hi)
+            round.scan_direction = 1.0;
+        return round.scan_direction * speed;
     }
 
     bool mark_in_place(const controller::CurrentState &current, const AppConfig &config,

@@ -92,7 +92,7 @@ private:
 - 缺数据原样传 nullopt：位置/速度/rvec 丢了就是 nullopt，CurrentState 里对应字段也是 nullopt，不编值。G5 按 nullopt 处理，G3 按 P + 量测新鲜度判“真丢了”。
 - DesiredState 按 mode + target 拼：
   - FOLLOW：target 是 Mark 取 `follow_target_position`，是 Tag 取 `approach_target_position`；期望朝向取 follow_target_heading。
-  - SEARCH：期望角速度取 `scan_angular_velocity`；期望位置、期望朝向都是 nullopt。
+  - SEARCH：期望角速度取 `scan_angular_velocity`，默认 +0.2 rad/s。期望位置、期望朝向都是 nullopt。主程序只在未锚定进场时使用这项转速，[旋转重找](../app/docs/main-design.md#搜索与丢检)另设速率。
   - ALIGN：期望朝向取 `align_target_heading`；期望位置 nullopt（只转不移）。
   - BACKUP：期望位置取 `backup_target_position`；期望朝向取 backup_target_heading。
 - 几何变换只有一套，MARK 和 TAG 走同一套；分叉只在 FOLLOW 时取哪个期望位置。

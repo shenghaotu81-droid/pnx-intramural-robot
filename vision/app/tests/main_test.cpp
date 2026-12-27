@@ -37,11 +37,10 @@ namespace
                   actual.deliver_settle_frames == expected.deliver_settle_frames,
               "display or confirmation frames mismatch");
         check(actual.scan_flip_interval_s == expected.scan_flip_interval_s &&
-                  actual.search_rotate_timeout_s == expected.search_rotate_timeout_s &&
-                  actual.fallback_scan_min_heading_rad == expected.fallback_scan_min_heading_rad &&
-                  actual.fallback_scan_max_heading_rad == expected.fallback_scan_max_heading_rad &&
-                  actual.fallback_scan_angular_velocity_radps ==
-                      expected.fallback_scan_angular_velocity_radps,
+                  actual.search_angular_velocity_radps == expected.search_angular_velocity_radps &&
+                  actual.search_left_heading_rad == expected.search_left_heading_rad &&
+                  actual.search_right_heading_rad == expected.search_right_heading_rad &&
+                  actual.search_half_zone_timeout_s == expected.search_half_zone_timeout_s,
               "scan config mismatch");
         check(actual.camera_failure_timeout_s == expected.camera_failure_timeout_s &&
                   actual.mark_freshness_timeout_s == expected.mark_freshness_timeout_s &&
@@ -61,6 +60,7 @@ namespace
         check(actual.speed_filter_tau_s == expected.speed_filter_tau_s &&
                   actual.min_distance_m == expected.min_distance_m &&
                   actual.approach_recovery_gain == expected.approach_recovery_gain &&
+                  actual.approach_lookahead_s == expected.approach_lookahead_s &&
                   actual.bearing_lookahead_s == expected.bearing_lookahead_s &&
                   actual.follow_left_bearing_rad == expected.follow_left_bearing_rad &&
                   actual.follow_right_bearing_rad == expected.follow_right_bearing_rad &&
@@ -73,11 +73,11 @@ namespace
     {
         check_config("../config/app.yaml", {});
         check_config("config/app_override.yaml", {false, 4,    7,                // 显示和连续确认
-                                                  1.5, 9.0, -1.45, 1.65, -1.25,  // 搜索
+                                                  1.5, -0.35, -0.4, 0.65, 9.0,   // 搜索
                                                   0.25,  1.75, 0.75,             // 无图与两路丢检
                                                   0.06,  0.02, 0.12,  0.09, 3.5, // 投放
                                                   5.5,   0.08, 0.05,             // 退出
-                                                  0.12, 0.24, 0.0,                // 平滑和近距保护
+                                                  0.12, 0.24, 0.0, 0.0,          // 平滑和近距保护
                                                   0.0, 0.35, 0.28, 0.3, 0.6});   // 方位和速度上限
         AppConfig disabled;
         disabled.follow_right_bearing_rad = 0;
@@ -160,20 +160,22 @@ namespace
         const localization::State near_line{0, 0.19};
         const auto project = [&](const std::optional<localization::State> &state, double distance)
         {
-            return app::limit_approach(smooth, state, distance, 0.0).scaled(1);
+            auto limits = config;
+            limits.min_distance_m = distance;
+            return app::limit_approach(smooth, state, {}, false, limits).scaled(1);
         };
         check(project(near_line, 0.2).velocity.x == 0, "filter history escaped approach limit");
         check(project(localization::State{0, 0.2}, 0.2).velocity.x == smooth.velocity.x &&
               project(std::nullopt, 0.2).velocity.x == smooth.velocity.x &&
               project(localization::State{0, -0.1}, 0).velocity.x == smooth.velocity.x,
               "inapplicable projection changed command");
-        const auto tangent = app::limit_approach({{0, 0.3}, 0.4}, near_line, 0.2, 0).scaled(1);
-        const auto retreat = app::limit_approach({{-0.1, 0.3}, 0.4}, near_line, 0.2, 0).scaled(1);
+        const auto tangent = app::limit_approach({{0, 0.3}, 0.4}, near_line, {}, false, config).scaled(1);
+        const auto retreat = app::limit_approach({{-0.1, 0.3}, 0.4}, near_line, {}, false, config).scaled(1);
         check(retreat.velocity.x == -0.1 && tangent.velocity.x == 0 && tangent.velocity.y == 0.3,
               "retreat or tangent motion changed");
 
         const localization::State oblique{-std::acos(-1.0) / 6, 0.19};
-        const auto lateral = app::limit_approach({{0, -0.1}, 0.4}, oblique, 0.2, 0).scaled(1);
+        const auto lateral = app::limit_approach({{0, -0.1}, 0.4}, oblique, {}, false, config).scaled(1);
         check(near(lateral.velocity.x, -0.025 * std::sqrt(3.0)) &&
                   near(lateral.velocity.y, -0.075) && lateral.angular_velocity == 0.4,
               "oblique lateral projection");
@@ -184,11 +186,12 @@ namespace
         using app::Stage;
         AppConfig config;
         config.min_distance_m = 0.22;
+        config.approach_lookahead_s = 0.0; // 对照 1.0.5 的当前距离投影
         app::Round round;
         const auto limit = [&](Command command, double heading = 0.0)
         {
             return app::limit_approach(command, localization::State{heading, 0.20},
-                                       config.min_distance_m, round.recovery_gain(config)).scaled(1);
+                                       {}, round.active_recovery(), config).scaled(1);
         };
 
         // 板端近距线以内 2 cm，法向速度上限为 −0.03 m/s。
@@ -228,15 +231,73 @@ namespace
         check(limit({{0.1, 0}, 0}).velocity.x == 0, "negative gain allowed approach");
     }
 
+    void approach_prediction()
+    {
+        using app::Stage;
+        AppConfig config;
+        config.min_distance_m = 0.22;
+        app::Round round;
+        const localization::State state{0, 0.27};
+        const auto limit = [&](double command, double actual)
+        {
+            return app::limit_approach({{command, 0}, 0}, state, {actual, 0},
+                                       round.active_recovery(), config).scaled(1).velocity.x;
+        };
+
+        // 0.27 m 处以 0.3 m/s 接近，预测到 0.21 m，退速为 0.015 m/s。
+        for (Stage stage : {Stage::FollowMark, Stage::SearchMark, Stage::ExitFollowTag,
+                            Stage::ExitSearchTag})
+        {
+            round.stage = stage;
+            check(near(limit(0.3, 0.1), -0.015) && near(limit(0.0, 0.3), -0.015) &&
+                  near(limit(0.3, 0.4), -0.045) && near(limit(0.4, 0.3), -0.045),
+                  "wrong predicted closing speed");
+        }
+        for (Stage stage : {Stage::EnterSearchMark, Stage::ExitAlignMark, Stage::ExitLateralTag,
+                            Stage::ExitAlignTag, Stage::Backup})
+        {
+            round.stage = stage;
+            check(limit(0.3, 0.4) == 0.3, "prediction outside active recovery");
+        }
+        round.stage = Stage::FollowMark;
+        check(limit(0.249, 0) == 0.249 && limit(0.25, 0) == 0.25 &&
+              near(limit(0.251, 0), -0.0003), "prediction threshold not strict");
+        check(limit(-0.1, -0.3) == -0.1 && limit(-0.1, 0.3) == -0.1,
+              "prediction changed faster retreat");
+        config.approach_lookahead_s = 0;
+        check(limit(0.4, 0.4) == 0.4, "zero lookahead still predicted");
+        config.approach_lookahead_s = 0.1;
+        check(limit(0.3, 0.4) == 0.3, "custom lookahead ignored");
+        config.approach_lookahead_s = 0.2;
+        config.approach_recovery_gain = 0;
+        check(limit(0.3, 0.4) == 0, "zero gain did not stop predicted approach");
+        config.approach_recovery_gain = 1.5;
+
+        // 斜向时只取法向分量。方位压停后保留预测退速。
+        const localization::State oblique{std::acos(-1.0) / 2, 0.27};
+        const auto q = app::limit_approach({{0.4, 0}, -0.3}, oblique, {0, 0.3}, true, config);
+        check(near(q.scaled(1).velocity.x, 0.4) && near(q.scaled(1).velocity.y, -0.015),
+              "prediction did not project both velocities");
+        controller::CurrentState current{};
+        current.target_position = Vec2{0.27, 0.15};
+        current.car_velocity = {0.3, 0};
+        const auto projected = app::limit_approach({{0, -0.2}, 0}, state,
+                                                   current.car_velocity, true, config);
+        const auto capped = app::limit_velocity(projected, config);
+        const double scale = app::follow_scale(capped, Target::Tag, current, 0.04, config);
+        check(scale == 0 && near(capped.scaled(scale).velocity.x, -0.015),
+              "bearing limit erased predicted retreat");
+    }
+
     void reserved_recovery()
     {
         AppConfig config;
         config.min_distance_m = 0.22;
+        config.approach_lookahead_s = 0.0;
         const auto limit = [&](Command q, double heading = 0.0)
         {
             const auto projected = app::limit_approach(q, localization::State{heading, 0.20},
-                                                       config.min_distance_m,
-                                                       config.approach_recovery_gain);
+                                                       {}, true, config);
             return app::limit_velocity(projected, config);
         };
 
@@ -369,30 +430,157 @@ namespace
     void search()
     {
         using namespace std::chrono_literals;
-        const AppConfig config;
-        const app::ActionsConfig actions;
+        using app::Stage;
+        AppConfig config;
         const app::Clock::time_point now{};
         app::Round round;
-        round.enter(app::Stage::EnterSearchMark, now);
-        const auto speed = [&](double omega, std::optional<double> heading, auto elapsed)
+        const auto speed = [&](std::optional<double> heading, auto elapsed, double opening = 0.2)
         {
-            return app::scan_omega(round, omega, heading, now + elapsed, config, actions);
+            return app::scan_omega(round, opening, heading, now + elapsed, config);
         };
-        check(speed(0.5, {}, 1s) == 0.5 && speed(0.5, {}, 2s) == -0.5 &&
-              speed(0.5, {}, 6s) == 0.5, "timed sweep directions");
-        check(speed(-0.5, 0.0, 7s) == -0.5 && speed(-0.5, 0.0, 14999ms) == -0.5,
-              "fallback ran before timeout");
-        check(speed(0.5, 1.05, 15s) == -1.0 && speed(0.5, 1.3, 16s) == -1.0,
-              "fallback lost direction past ordinary bound");
-        check(speed(-0.5, 1.57, 17s) == 1.0 && speed(-0.5, -1.7, 18s) == -1.0,
-              "fallback did not turn inward");
 
-        round.enter(app::Stage::ExitSearchTag, now, -1.0);
-        check(speed(0.5, {}, 0s) == -0.5 && speed(0.5, {}, 2s) == 0.5,
-              "unanchored edge search ignored starting side");
-        round.enter(app::Stage::ExitSearchTag, now, 1.0);
-        check(speed(-0.5, 0.1, 0s) == 0.5 && speed(-0.5, 0.0, 1s) == 0.5 &&
-              speed(0.5, -1.05, 2s) == -0.5, "anchored edge search lost direction");
+        // 进场按时间换向。首次锚定后立即改按小范围摆扫，半区计时从这一拍开始。
+        round.enter(Stage::EnterSearchMark, now);
+        check(speed({}, 2499ms) == 0.2 && speed({}, 2500ms) == -0.2 &&
+              speed({}, 7500ms) == 0.2 && speed({}, 8s, -0.3) == -0.3 &&
+              speed({}, 9s, 0) == 0, "opening sweep timing or sign");
+        round.last_side = 1;
+        check(speed(-0.1, 10s, 0) == 0.2 && speed(-0.3, 11s) == -0.2 &&
+              speed(0, 17999ms) == 0.2, "anchored entry used opening speed or timer");
+
+        // 进搜索时在半区两侧之外，先朝内转。半区结束时不在中心反向。
+        for (double side : {-1.0, 1.0})
+        {
+            const double bound = side > 0 ? -0.3 : 0.5;
+            const double toward = side * 0.2;
+            round.last_side = side;
+            for (double edge : {0.0, side})
+            {
+                round.enter(Stage::SearchMark, now, edge);
+                check(speed(2 * bound, 0s) == -toward, "initial turn past outer bound");
+                round.enter(Stage::SearchMark, now, edge);
+                check(speed(-bound, 0s) == toward && speed(bound, 2s) == -toward &&
+                      speed(bound / 2, 3s) == -toward && speed(0, 4s) == toward &&
+                      speed(bound, 7999ms) == -toward && speed(0, 8s) == -toward,
+                      "half-zone reversal or expansion");
+                check(speed(-0.3, 10s) == -0.2 && speed(0.5, 14s) == 0.2,
+                      "full sweep bounds");
+            }
+        }
+
+        round.last_side = 0;
+        round.enter(Stage::SearchMark, now);
+        config.search_angular_velocity_radps = -0.35;
+        check(speed(0, 0s) == -0.35 && speed(0.5, 2s) == 0.35 &&
+              speed(0, 4s) == 0.35, "unknown side did not use full sweep");
+        config.search_angular_velocity_radps = 0;
+        check(speed(-0.4, 5s) == 0, "disabled search rotated");
+        config.search_angular_velocity_radps = 0.2;
+        config.search_half_zone_timeout_s = 0;
+        round.last_side = 1;
+        round.enter(Stage::SearchMark, now);
+        check(speed(-0.3, 0s) == -0.2 && speed(0, 1s) == -0.2,
+              "zero timeout kept half zone");
+    }
+
+    void timed_search()
+    {
+        using namespace std::chrono_literals;
+        const AppConfig config;
+        const app::Clock::time_point now{};
+        app::Round round;
+        const auto speed = [&](auto elapsed)
+        {
+            return app::scan_omega(round, 0, {}, now + elapsed, config);
+        };
+
+        // 每 100 ms 一拍，未锚定时相对起点摆扫。半区内每一段只走一次半区宽度。
+        for (double side : {-1.0, 1.0})
+        {
+            round.last_side = side;
+            round.enter(app::Stage::SearchMark, now);
+            const int steps = side > 0 ? 15 : 25;
+            for (int i = 0; i < 80; ++i)
+                check(speed(i * 100ms) == (i / steps % 2 ? -side : side) * 0.2,
+                      "unanchored sweep crossed center or missed bound");
+            check(speed(8s) == -side * 0.2, "timed expansion reset direction");
+        }
+
+        // 30 Hz 左扫 45 拍再回中心，恰好 3 s 时应已换向。
+        round.last_side = 1;
+        round.enter(app::Stage::SearchMark, now);
+        for (int i = 0; i <= 90; ++i)
+            check(speed(i * 1'000'000'000ns / 30) == (i < 45 || i == 90 ? 0.2 : -0.2),
+                  "timed sweep accumulated rounding error");
+
+        round.last_side = 0;
+        round.enter(app::Stage::SearchMark, now);
+        check(speed(0s) == -0.2 && speed(3s) == -0.2, "expired scan kept integrating");
+        for (int i = 1; i <= 60; ++i)
+        {
+            const double expected = i < 20 || i >= 60 ? -0.2 : 0.2;
+            check(speed(3s + i * 100ms) == expected, "unanchored full sweep bounds");
+        }
+    }
+
+    void lost_side()
+    {
+        using namespace std::chrono_literals;
+        using app::Stage;
+        AppConfig config;
+        config.follow_left_bearing_rad = 0.25;
+        config.follow_right_bearing_rad = 0.32;
+        config.exit_search_timeout_s = 8;
+        app::Round round;
+        controller::CurrentState current{};
+        const app::Clock::time_point now{};
+        const auto observe = [&](double phi, double vy, bool measured = true)
+        {
+            current.target_position = Vec2{1, std::tan(phi)};
+            current.target_velocity = Vec2{0, vy};
+            app::record_side(round, measured, current, config);
+            return round.last_side;
+        };
+        check(observe(0.13, -1) == 1, "entry missed MARK side");
+        app::scan_omega(round, 0.2, -0.12, now, config);
+        check(observe(-0.2, -1) == 1, "entry changed side after sweep started");
+        round.enter(Stage::FollowMark, now);
+        check(observe(-0.15, 0) == 1 && observe(-0.17, 1) == -1 &&
+              observe(0.11, 1) == 1 && observe(0, -1) == -1 &&
+              observe(0.3, 1, false) == -1, "MARK side, velocity or coast");
+        current.target_velocity.reset();
+        app::record_side(round, true, current, config);
+        check(round.last_side == 1, "MARK without velocity lost bearing");
+        round.enter(Stage::SearchMark, now);
+        check(observe(-0.2, -1) == 1, "flash changed search zone");
+
+        // 换到 TAG 后不沿用 MARK。平移超时直接全区，跟随和对正丢检走半区。
+        app::StateMachine actions({}, {}, {});
+        round.enter(Stage::ExitLateralTag, now);
+        check(observe(0.2, 1) == 0, "lateral search inherited a side");
+        app::check_timeout(round, actions, now + 8s, config);
+        check(round.stage == Stage::ExitSearchTag &&
+              app::scan_omega(round, 0.2, 0.0, now + 8s, config) == -0.2 &&
+              app::scan_omega(round, 0.2, 0.5, now + 9s, config) == 0.2 &&
+              app::scan_omega(round, 0.2, 0.0, now + 10s, config) == 0.2,
+              "lateral timeout did not search full range");
+        app::Input input{};
+        input.tag.stamp_us = 0;
+        input.now_us = 500001;
+        actions.update(input);
+        for (Stage stage : {Stage::ExitFollowTag, Stage::ExitAlignTag})
+        {
+            round.enter(stage, now);
+            check(observe(0.2, 0) == 1 && observe(-0.1, -1) == 1, "TAG center flipped side");
+            app::check_timeout(round, actions, now, config);
+            check(round.stage == Stage::ExitSearchTag &&
+                  app::scan_omega(round, 0, -0.1, now, config) == 0.2 &&
+                  app::scan_omega(round, 0, -0.3, now + 1s, config) == -0.2 &&
+                  app::scan_omega(round, 0, 0, now + 2s, config) == 0.2,
+                  "TAG loss did not use half zone");
+        }
+        round = {};
+        check(round.last_side == 0 && !round.sweep_start, "round retained search state");
     }
 
     void confirmation()
@@ -406,18 +594,23 @@ namespace
         controller::CurrentState current{};
         const auto confirm = [&](bool measured, bool edge_stop)
         {
+            app::record_side(round, measured, current, config);
             app::confirm_stage(round, measured, false, edge_stop, current, now, config, adapter);
         };
 
-        round.enter(Stage::FollowMark, now);
-        round.delivery = app::DeliverState::WaitAck;
+        // 普通重找不要求回到方位界内，同样的实测在卡边重找时不能计数。
+        round.enter(Stage::SearchMark, now);
         current.target_position = Vec2{0.3, 0.2};
+        confirm(true, false);
+        confirm(true, false);
+        check(round.stage == Stage::FollowMark, "ordinary search required in-bounds bearing");
+        round.delivery = app::DeliverState::WaitAck;
         confirm(true, true);
         confirm(false, false);
         confirm(true, true);
         check(round.stage == Stage::FollowMark, "edge count crossed missing observation");
         confirm(true, true);
-        check(round.stage == Stage::SearchMark && round.edge_side == 1.0 &&
+        check(round.stage == Stage::SearchMark && round.edge_side == 1.0 && round.last_side == 1 &&
               round.delivery == app::DeliverState::WaitAck, "MARK edge transition or delivery state");
         confirm(true, false);
         confirm(true, false);
@@ -446,7 +639,7 @@ namespace
         confirm(true, true);
         check(round.stage == Stage::ExitFollowTag, "TAG alignment frames counted toward search");
         confirm(true, true);
-        check(round.stage == Stage::ExitSearchTag && round.edge_side == -1.0,
+        check(round.stage == Stage::ExitSearchTag && round.edge_side == -1.0 && round.last_side == -1,
               "right edge did not start TAG search");
         current.target_position = adapter.approach_target_position;
         confirm(true, false);
@@ -461,6 +654,7 @@ namespace
         using app::Stage;
         AppConfig config;
         config.min_distance_m = 0.22;
+        config.approach_lookahead_s = 0.0; // 对照 1.0.5 的当前距离投影
         app::Round round;
         app::StateMachine actions({}, {}, {});
         app::Input input{};
@@ -474,8 +668,8 @@ namespace
             input.now_us += 40000;
             actions.update(input);
             const auto q = actions.tick(action, Target::Tag);
-            return app::limit_approach(q, actions.state(), config.min_distance_m,
-                                       round.recovery_gain(config)).scaled(1);
+            return app::limit_approach(q, actions.state(), input.car_velocity,
+                                       round.active_recovery(), config).scaled(1);
         };
 
         // 横移不主动退。TAG 首次校正前按 MARK 参照线退，校正后按 TAG 距离判断。
@@ -511,7 +705,7 @@ namespace
         actions.update(input);
         actions.tick(app::Action::Follow, Target::Mark);
 
-        // 丢检最后 0.1 s 前进 3 cm。切搜索当帧按推算的 d = 0.18 m 退让。
+        // 最后 0.1 s 前进 3 cm。重找时 d = 0.18 m，按车速再预测 0.06 m。
         input.car_velocity.x = 0.3;
         input.now_us = 1999999;
         actions.update(input);
@@ -525,10 +719,12 @@ namespace
         check(round.stage == app::Stage::SearchMark && round.edge_side == 0.0 &&
               round.delivery == app::DeliverState::WaitDelivered,
               "MARK timeout lost pending delivery or selected edge search");
-        const auto scan = actions.tick(app::Action::SearchRotate, Target::Mark);
-        const auto result = app::limit_approach(scan, actions.state(), config.min_distance_m,
-                                                round.recovery_gain(config)).scaled(1);
-        check(near(result.velocity.x, -0.03) && result.angular_velocity == 0.5,
+        auto scan = actions.tick(app::Action::SearchRotate, Target::Mark);
+        scan.angular_velocity = app::scan_omega(round, scan.angular_velocity,
+                                                actions.state()->heading, now, config);
+        const auto result = app::limit_approach(scan, actions.state(), input.car_velocity,
+                                                round.active_recovery(), config).scaled(1);
+        check(near(result.velocity.x, -0.12) && result.angular_velocity == -0.2,
               "MARK search did not recover from integrated distance");
     }
 } // namespace
@@ -545,10 +741,13 @@ int main()
         {"follow bearing", follow_bearing},
         {"velocity", velocity},
         {"approach recovery", approach_recovery},
+        {"approach prediction", approach_prediction},
         {"reserved recovery", reserved_recovery},
         {"bearing lookahead", bearing_lookahead},
         {"TAG recovery", tag_recovery},
         {"search", search},
+        {"timed search", timed_search},
+        {"lost side", lost_side},
         {"confirmation", confirmation},
         {"freshness", freshness},
     };

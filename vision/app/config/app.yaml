@@ -9,17 +9,16 @@ settle_frames: 3
 # 投放窗口，独立计数
 deliver_settle_frames: 5
 
-# 搜索。进场间隔翻转和角度界扫共用 adapter 的 scan_angular_velocity。
-# 进场首段用 T，之后每 2T 换向。增大 T 扫得更宽，回头更晚。
-scan_flip_interval_s: 2.0
-# 锚定后按普通左右界扫的最长秒数，增大后更晚转第三层摆扫。
-search_rotate_timeout_s: 8.0
-# 第三层左界，rad。减小后向左扫得更远。
-fallback_scan_min_heading_rad: -1.57
-# 第三层右界，rad。增大后向右扫得更远。
-fallback_scan_max_heading_rad: 1.57
-# 第三层的扫描速率，rad/s。只取绝对值，越大目标在画面内停留越短。
-fallback_scan_angular_velocity_radps: 1.0
+# 开局未锚定时先转 T 秒，之后每 2T 秒换向。越大扫得越宽，0 不换向。
+scan_flip_interval_s: 2.5
+# 锚定后及丢检重找的转速，rad/s。取绝对值，越大扫得越快，0 停转。
+search_angular_velocity_radps: 0.2
+# 摆扫左界，rad。越小越靠左，0 到中心为止。
+search_left_heading_rad: -0.3
+# 摆扫右界，rad。越大越靠右，0 到中心为止。
+search_right_heading_rad: 0.5
+# 半区摆扫时限，s。越大在丢失侧停留越久，0 直接扫全区。
+search_half_zone_timeout_s: 8.0
 # 有效控制命令最长保留秒数。过短易因卡帧停车，过长会延长失去图像后的运动。
 camera_failure_timeout_s: 0.5
 
@@ -34,7 +33,7 @@ tag_freshness_timeout_s: 0.5
 deliver_tolerance_x_m: 0.04
 # 横向位置误差，m
 deliver_tolerance_y_m: 0.03
-# 航向误差，rad，约 8.6°
+# 航向误差，rad
 deliver_heading_tolerance_rad: 0.15
 # 表观速度模长上限，m/s，调大易在换向时误投
 deliver_relative_speed_max_mps: 0.1
@@ -55,6 +54,8 @@ speed_filter_tau_s: 0.1
 min_distance_m: 0.2
 # MARK、TAG 跟随和旋转重找时的法向退让增益，1/s。越大退得越快，0 只禁止靠近。
 approach_recovery_gain: 1.5
+# 近距退让预测时长，初值 0.2 s。调大更早刹车，调小更晚介入，0 只看当前距离。
+approach_lookahead_s: 0.2
 # 实测 Follow 的方位预测时长，初值 0.2 s。调大更早减速，可能拖慢回追，调小更晚介入。
 # 0 沿用一帧的实际周期。关闭方位限制请将下方任一方位界设为 0。
 bearing_lookahead_s: 0.2

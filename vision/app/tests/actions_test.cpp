@@ -61,9 +61,7 @@ namespace
     void check_config(const std::string &path, const app::ActionsConfig &expected)
     {
         const auto actual = app::load_actions_config(path);
-        if (actual.search_rotate_min_heading != expected.search_rotate_min_heading ||
-            actual.search_rotate_max_heading != expected.search_rotate_max_heading ||
-            actual.search_lateral_velocity != expected.search_lateral_velocity ||
+        if (actual.search_lateral_velocity != expected.search_lateral_velocity ||
             actual.heading_deadband != expected.heading_deadband)
             throw std::runtime_error(path + " config mismatch");
     }
@@ -71,9 +69,9 @@ namespace
     void configuration()
     {
         check_config("../config/actions.yaml", {});
-        check_config("config/actions_override.yaml", {-0.25, 0.5, 0.2, 0.125});
+        check_config("config/actions_override.yaml", {0.2, 0.125});
 
-        // 平移速度显式写零，省略的三项保留默认值。
+        // 平移速度显式写零，省略的死区保留默认值。
         app::ActionsConfig stopped;
         stopped.search_lateral_velocity = 0;
         check_config("config/lateral_stop.yaml", stopped);
@@ -263,7 +261,7 @@ namespace
     void rotate()
     {
         const auto config = app::load_actions_config("config/actions_override.yaml");
-        for (double speed : {0.6, -0.6})
+        for (double speed : {0.6, -0.6, 0.0})
         {
             adapter::AdapterConfig adapter;
             adapter.scan_angular_velocity = speed;
@@ -277,20 +275,16 @@ namespace
             input.mark = observation(0, 1, 0, 0);
             expect_command(scan(), 0, 0, speed);
 
-            // 用车速积分精确到达左右界，再在界外停一帧，检查不会反复翻转方向。
+            // 搜索动作照常积分定位，扫向和边界已移到正式主程序。
             input.mark = {};
             input.now_us += 125000;
-            input.car_angular_velocity = 2;
-            expect_command(scan(), 0, 0, -0.6);
-            input.now_us += 125000;
-            expect_command(scan(), 0, 0, -0.6);
-            input.car_angular_velocity = -4;
-            input.now_us += 125000;
-            expect_command(scan(), 0, 0, -0.6);
-            input.now_us += 125000;
-            expect_command(scan(), 0, 0, 0.6);
-            input.now_us += 125000;
-            expect_command(scan(), 0, 0, 0.6);
+            input.car_angular_velocity = 4;
+            expect_command(scan(), 0, 0, speed);
+            expect_state(machine, -0.5, 1);
+            input.car_angular_velocity = -6;
+            input.now_us += 200000;
+            expect_command(scan(), 0, 0, speed);
+            expect_state(machine, 0.7, 1);
 
             machine.reset();
             input.mark = observation(0, 1, 0, 0);

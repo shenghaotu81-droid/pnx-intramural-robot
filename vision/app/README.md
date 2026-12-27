@@ -20,7 +20,7 @@ MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计
 | --- | --- | --- |
 | 串口和换轮 | `poll`、`handle_delivery` | 取图前和处理后各轮询至空。先处理取消再驱动重发。处理图像期间跨轮就丢掉该帧 |
 | 选目标和取数 | `step_for`、`measured_pose`、`observation` | 进场至投放后对正只开 MARK，之后只开 TAG。MARK 实测须 G2 唯一位姿和 G4 量测均与图像同帧。TAG 白名单只配出口 ID，缺测不沿用旧位置 |
-| 搜索和丢检 | [round.cpp](src/round.cpp) 的 `check_timeout`、`scan_omega` | MARK 预测可跟随，新鲜度到期当帧转搜索。TAG 只横移找一次。卡边复用旋转搜索。未锚定按时间换向，锚定后按左右界扫，超时转第三层摆扫 |
+| 搜索和丢检 | [round.cpp](src/round.cpp) 的 `check_timeout`、`scan_omega` | MARK 预测可跟随，新鲜度到期当帧转搜索。TAG 只横移找一次。卡边复用旋转搜索。开局按时间换向。重找先扫丢失侧，超时、无侧别或横移超时扫全区 |
 | 投放和退出 | `check_window`、`confirm_stage` | 每个有效自动帧调用一次 `update` 和 `tick`。用更新后的定位判断，当帧满足投放帧数就发指令。连续确认的阶段转移下一帧生效。TAG 对正还须位置到位，后退等电控切出 Auto |
 | 下发和显示 | `sender.set_velocity`、`show_target` | 平移取本轮反馈或上帧有效命令，角速度优先取板载陀螺。显示本帧实际执行的阶段和电控回传速度 |
 
@@ -32,8 +32,9 @@ MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计
 
 - [主程序配置](include/app_config.hpp)由 [`app::load_app_config(path)`](include/app_config_loader.hpp) 从 [app.yaml](config/app.yaml) 读取。省略的字段沿用默认值，文件打不开时抛 `std::runtime_error` 并带路径。显示开关用 1/0。[配置说明](docs/main-design.md#主程序配置)
 - [投放窗口](src/deliver_window.cpp)的 `in_deliver_window` 接收车体系位置误差、航向误差、表观速度和可投状态。位置和包角后的航向误差含容差边界，速度模长须严格低于上限。缺速度、预测或断帧均中断计数。[投放条件](docs/main-design.md#投放)
-- Follow 先按实际帧周期平滑。所有动作随后做近距投影和两轴限速。实测 Follow 再预测方位。`bearing_lookahead_s` 默认 0.2 s，设为 0 时用一帧，任一方位界设为 0 时关闭方位限制。搜索、Align 和 Backup 跳过平滑与方位预测。默认第三层扫角 ±1.57 rad，速率 1.0 rad/s。[速度计算](src/limits.cpp) · [计算说明](docs/main-design.md#速度限制)
-- MARK 和 TAG 跟随、旋转重找时，已锚定且 d 小于启用的近距线就预留法向退速。切到 TAG 后首次校正前沿用 MARK 参照线，缺测时按推算距离处理。退速本身受轴限约束，剩余三量同比缩放。卡边压停时仍可退。进场搜索、横移、对正和 Backup 只限制继续靠近。投放条件不变。[方位前瞻与退让报告](docs/main-bearing-lookahead-report.md)
+- Follow 先按实际帧周期平滑。所有动作随后做近距投影和两轴限速。实测 Follow 再预测方位。`bearing_lookahead_s` 默认 0.2 s，设为 0 时用一帧，任一方位界设为 0 时关闭方位限制。搜索、Align 和 Backup 跳过平滑与方位预测。[速度计算](src/limits.cpp) · [计算说明](docs/main-design.md#速度限制)
+- 开局未锚定时按 adapter 的 +0.2 rad/s 先转 2.5 s，之后每 5 s 换向。重找由主程序按实测侧别摆扫，左侧 [−0.3, 0] rad，右侧 [0, 0.5] rad，8 s 后扩到全区，速率均为 0.2 rad/s。无侧别先向右，边界优先。卡边须实测回到方位界内再确认。[搜索与丢检](docs/main-design.md#搜索与丢检)
+- MARK 和 TAG 跟随、旋转重找时，已锚定就取命令和车速中较快的法向接近分量预测距离，预计越过近距线才预留退速。`approach_lookahead_s` 默认 0.2 s，0 只看当前 d。切到 TAG 后首次校正前沿用 MARK 参照线，缺测时按推算距离处理。退速本身受轴限约束，剩余三量同比缩放。卡边压停时仍可退。进场搜索、横移、对正和 Backup 只限制继续靠近。投放条件不变。[方位前瞻与退让报告](docs/main-bearing-lookahead-report.md)
 
 投放等待独立于 MARK 跟随和搜索。ACK 后等 `Delivered`，失败或超时从零重数窗口。`CannotDeliver` 清除可投状态。本轮 `Delivered` 优先退出，早于 ACK 时也生效。切出 Auto 或收到这两种事件时[取消本地重发](../serial/README.md#行为)，已发指令无法撤回。**上板前须确认电控能防止新序号重复触发投放。** [联调条件](docs/main-design.md#联调条件)
 
@@ -122,7 +123,7 @@ namespace app
 - `state()` 返回定位状态 θ 和 d，未锚定时为空。MARK 和 TAG 的法线同向，换目标保留 θ。新目标首次校正前，d 仍对应原参照线，不能用于新目标的 backup。
 - `freshness(target)` 返回距该目标上次检出的秒数，从未检出时为空。预测和沿用旧量测不刷新检出时刻。主程序据此判断量测时效，决定何时切换动作。
 - `target_position(target)` / `target_velocity(target)` 分别返回指定目标的车体系位置和表观速度，供到位、投放、限幅和显示使用。缺哪项就返回空。MARK 预测也可有值，主程序另判本帧实测资格。
-- 重新进入兑换区时调 `StateMachine::reset()`，换目标不调。复位清除定位锚定、航向滤波状态、转动搜索方向、平移保持角、上帧命令、两路观测、新鲜度及去重和计时用的时戳。保留当前配置，包括已设置的平移搜索速度。
+- 重新进入兑换区时调 `StateMachine::reset()`，换目标不调。复位清除定位锚定、航向滤波状态、平移保持角、上帧命令、两路观测、新鲜度及去重和计时用的时戳。保留当前配置，包括已设置的平移搜索速度。
 
 ### 配置
 
@@ -132,8 +133,6 @@ namespace app
     // 以下默认值待实车调。
     struct ActionsConfig
     {
-        double search_rotate_min_heading = -1.05; // 转动搜索左界，rad
-        double search_rotate_max_heading = 1.05;  // 转动搜索右界，rad
         double search_lateral_velocity = -0.1;    // 平移搜索速度，m/s，向右为负
         double heading_deadband = 0.05;           // 静态动作航向死区，rad
     };
@@ -150,7 +149,7 @@ namespace app
 - `dt` 取相邻两次 `now_us` 之差换算为秒。首帧和 `reset()` 后首帧取零，积分步长上限为 0.2 s。新鲜度按实际时间差计算。
 - 定位更新后，航向环通过 [`compute(current, desired, θ)`](../controller/README.md#航向滤波与速度计算) 使用当帧 θ。同一帧不再调控制器的 `update()`。
 - follow 和 align 经 adapter 取期望状态，由控制器算速度。follow 边走边对，不加航向死区。已锚定但缺位置时，动作输出零平移，继续按 θ 控航向。主程序随后按定位距离处理退让。align 只转不移。未锚定时，follow 有位置就只平移，无位置给零速，align 给零速。
-- search_rotate 未锚定时按 adapter 的 `scan_angular_velocity` 原地单向转，锚定后在左右界之间来回扫。左转时 θ 减小，到左界改右转。右转时 θ 增大，到右界改左转。
+- SearchRotate 更新定位后直接返回 adapter 的 `scan_angular_velocity`，平移为零。主程序只在开局未锚定时使用该转速，其他旋转搜索用 `search_angular_velocity_radps`。方向、范围和计时归 [Round](src/round.hpp)。
 - search_lateral 按当前设定的速度平移。已锚定时保持进入动作时的 θ。未锚定时角速度为零，平移中首次锚定就保持当时的 θ。换向时保持角不变，离开该动作时清除保持角。主程序负责计时、限距，决定何时换向或停止。
 - backup 双向调距并保角。没有当前目标的有效 d 时，线速度和角速度都为零。
   - 纵向按 `vx = position.gain_x × (d - d_ref)` 调距，期望距离 `d_ref` 取 adapter 的 `backup_target_position.x`，增益取控制器的纵向位置 P 增益。不加前馈，`vy` 为零。
@@ -170,13 +169,13 @@ cmake --build build/app --target app
 
 ## 换轮
 
-上一轮结束时，主程序用 `sender.set_velocity({0.0, 0.0, 0.0})` 置零，并清零用于车速回退的上帧命令。重新进入兑换区时，在处理首帧前分别调 [`pipeline.reset()`](../pipeline/README.md#换轮复位) 和 `StateMachine::reset()`，清除主程序保留的上轮观测、计时和事件标志。管线保留检测开关，由主程序选好本轮要开的检测。同一轮切换 MARK 和 TAG 时不做整轮复位。
+上一轮结束时，主程序用 `sender.set_velocity({0.0, 0.0, 0.0})` 置零，并清零用于车速回退的上帧命令。重新进入兑换区时，在处理首帧前分别调 [`pipeline.reset()`](../pipeline/README.md#换轮复位) 和 `StateMachine::reset()`，清除主程序保留的上轮观测、丢失侧、扫向、计时和事件标志。管线保留检测开关，由主程序选好本轮要开的检测。同一轮切换 MARK 和 TAG 时不做整轮复位。
 
 ## 状态
 
-[正式主程序](main.cpp)已接入部署工程，应用 ID 为 `pnx_vision`，显示名为 **PNX 视觉**。主机测试、主循环回放和 MaixCAM 打包通过，实车联调待完成。[测试与打包报告](docs/main-test-report.md) · [跟随与摆扫改动](docs/main-follow-implementation-report.md) · [实车联调](../docs/maixcam-app-next-steps.md)
+[正式主程序](main.cpp)已接入部署工程，应用 ID 为 `pnx_vision`，显示名为 **PNX 视觉**。主机测试、主循环回放和 MaixCAM 打包通过，实车联调待完成。[测试与打包报告](docs/main-test-report.md) · [跟随与摆扫改动](docs/main-follow-implementation-report.md) · [1.0.6 搜索与退让](docs/main-search-recovery-report.md) · [实车联调](../docs/maixcam-app-next-steps.md)
 
-[状态机](src/state_machine.cpp)、[五个动作](src/actions.cpp)和[配置加载器](src/actions_config_loader.cpp)已接入正式主程序。主机和 MaixCAM 交叉构建通过。[动作库专项测试](tests/actions_test.cpp) 10 组通过。[实施报告](docs/actions-implementation-report.md) · [测试报告](docs/actions-test-report.md)
+[状态机](src/state_machine.cpp)、[动作计算](src/actions.cpp)和[配置加载器](src/actions_config_loader.cpp)已接入正式主程序。主机和 MaixCAM 交叉构建通过。[动作库专项测试](tests/actions_test.cpp) 10 组通过。[实施报告](docs/actions-implementation-report.md) · [测试报告](docs/actions-test-report.md)
 
 速度发送线程由正式程序和[跟随工具](tools/app-test/README.md)共用。工具独立打包，保留原跟随逻辑。两路检测均开启时，优先跟随 500 ms 内有位置量测的 MARK，MARK 未建轨或量测超时后跟随 AprilTag。Auto 下两种目标都没有可用位置时发送零平移。[MARK 平移保护回放](../docs/performance/implementation/follow-translation-freshness.md)
 

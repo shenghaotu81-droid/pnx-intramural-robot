@@ -27,16 +27,27 @@ namespace app
 
     LimitedCommand limit_approach(controller::Command command,
                                   const std::optional<localization::State> &state,
-                                  double min_distance_m, double recovery_gain)
+                                  controller::Vec2 car_velocity, bool active_recovery,
+                                  const AppConfig &config)
     {
-        if (!(min_distance_m > 0.0 && state && state->lateral_distance < min_distance_m))
+        if (!state || config.min_distance_m <= 0.0)
             return {command, {}};
 
         const double nx = std::cos(state->heading);
         const double ny = std::sin(state->heading);
         const double approach = command.velocity.x * nx + command.velocity.y * ny;
-        const double retreat = std::max(0.0, recovery_gain) *
-                               (min_distance_m - state->lateral_distance);
+        double distance = state->lateral_distance;
+        if (active_recovery)
+        {
+            // 命令取平滑后、限速前的值。命令已减速时仍考虑车体向前的惯性。
+            const double actual = car_velocity.x * nx + car_velocity.y * ny;
+            distance -= std::max({approach, actual, 0.0}) * config.approach_lookahead_s;
+        }
+        if (distance >= config.min_distance_m)
+            return {command, {}};
+
+        const double gain = active_recovery ? std::max(0.0, config.approach_recovery_gain) : 0.0;
+        const double retreat = gain * (config.min_distance_m - distance);
 
         // 靠近为正。剩余运动只含切向、超出预留量的退速和角速度。
         const double remove = std::max(approach, -retreat);

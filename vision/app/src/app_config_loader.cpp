@@ -22,14 +22,14 @@ namespace app
 
         if (!fs["scan_flip_interval_s"].empty())
             fs["scan_flip_interval_s"] >> config.scan_flip_interval_s;
-        if (!fs["search_rotate_timeout_s"].empty())
-            fs["search_rotate_timeout_s"] >> config.search_rotate_timeout_s;
-        if (!fs["fallback_scan_min_heading_rad"].empty())
-            fs["fallback_scan_min_heading_rad"] >> config.fallback_scan_min_heading_rad;
-        if (!fs["fallback_scan_max_heading_rad"].empty())
-            fs["fallback_scan_max_heading_rad"] >> config.fallback_scan_max_heading_rad;
-        if (!fs["fallback_scan_angular_velocity_radps"].empty())
-            fs["fallback_scan_angular_velocity_radps"] >> config.fallback_scan_angular_velocity_radps;
+        if (!fs["search_angular_velocity_radps"].empty())
+            fs["search_angular_velocity_radps"] >> config.search_angular_velocity_radps;
+        if (!fs["search_left_heading_rad"].empty())
+            fs["search_left_heading_rad"] >> config.search_left_heading_rad;
+        if (!fs["search_right_heading_rad"].empty())
+            fs["search_right_heading_rad"] >> config.search_right_heading_rad;
+        if (!fs["search_half_zone_timeout_s"].empty())
+            fs["search_half_zone_timeout_s"] >> config.search_half_zone_timeout_s;
         if (!fs["camera_failure_timeout_s"].empty())
             fs["camera_failure_timeout_s"] >> config.camera_failure_timeout_s;
         if (!fs["mark_freshness_timeout_s"].empty())
@@ -61,6 +61,8 @@ namespace app
             fs["min_distance_m"] >> config.min_distance_m;
         if (!fs["approach_recovery_gain"].empty())
             fs["approach_recovery_gain"] >> config.approach_recovery_gain;
+        if (!fs["approach_lookahead_s"].empty())
+            fs["approach_lookahead_s"] >> config.approach_lookahead_s;
         if (!fs["bearing_lookahead_s"].empty())
             fs["bearing_lookahead_s"] >> config.bearing_lookahead_s;
         if (!fs["follow_left_bearing_rad"].empty())

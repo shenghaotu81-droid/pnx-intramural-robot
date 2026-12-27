@@ -14,10 +14,6 @@ namespace app
     controller::Command follow(const controller::Controller &controller,
                                const adapter::AdapterOutput &target, std::optional<double> heading);
 
-    // 未锚定时单向转。锚定后到左右界反向，reversed 记录相对配置转速的方向。
-    controller::Command search_rotate(const ActionsConfig &config, double scan_angular_velocity,
-                                      std::optional<double> heading, bool &reversed);
-
     // 平移时保持进入动作或首次锚定时的朝向，换向不重取保持角。未锚定时角速度为零。
     controller::Command search_lateral(const controller::Controller &controller,
                                        const ActionsConfig &config, std::optional<double> heading,

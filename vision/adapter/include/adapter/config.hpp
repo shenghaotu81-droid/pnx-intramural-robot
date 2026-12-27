@@ -18,7 +18,7 @@ namespace adapter
         controller::Vec2 backup_target_position{0.5, 0.0};   // BACKUP 的期望目标位置，车体系，m
         double follow_target_heading=0.0;              // FOLLOW 的期望朝向，车体系，rad
         double backup_target_heading=0.0;              // BACKUP 的期望朝向，车体系，rad
-        double scan_angular_velocity=0.5;              // SEARCH 的扫描角速度，rad/s
+        double scan_angular_velocity=0.2;              // SEARCH 的开局角速度，rad/s
         double align_target_heading=0.0;               // ALIGN 的期望朝向，车体系，rad
     };
 

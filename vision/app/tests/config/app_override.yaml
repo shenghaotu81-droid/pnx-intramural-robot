@@ -5,10 +5,10 @@ display_enabled: 0
 settle_frames: 4
 deliver_settle_frames: 7
 scan_flip_interval_s: 1.5
-search_rotate_timeout_s: 9.0
-fallback_scan_min_heading_rad: -1.45
-fallback_scan_max_heading_rad: 1.65
-fallback_scan_angular_velocity_radps: -1.25
+search_angular_velocity_radps: -0.35
+search_left_heading_rad: -0.4
+search_right_heading_rad: 0.65
+search_half_zone_timeout_s: 9.0
 camera_failure_timeout_s: 0.25
 mark_freshness_timeout_s: 1.75
 tag_freshness_timeout_s: 0.75
@@ -27,6 +27,7 @@ exit_tolerance_y_m: 0.05
 speed_filter_tau_s: 0.12
 min_distance_m: 0.24
 approach_recovery_gain: 0.0
+approach_lookahead_s: 0.0
 bearing_lookahead_s: 0.0
 follow_left_bearing_rad: 0.35
 follow_right_bearing_rad: 0.28

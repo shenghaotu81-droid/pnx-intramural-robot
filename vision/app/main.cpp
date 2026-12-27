@@ -358,7 +358,7 @@ namespace
                         window = check_window(round, link, pose != nullptr, current, config,
                                               adapter_config);
 
-                    // 6. 平滑后预留法向退速。剩余三量同比限速，实测 Follow 再按方位缩放。
+                    // 6. 记录实测侧别，确定扫向。平滑后预测近距并预留退速，再限速和预测方位。
                     const bool follow = step.action == Action::Follow;
                     const auto moving = [](const controller::Command &value)
                     {
@@ -366,10 +366,10 @@ namespace
                                value.angular_velocity != 0.0;
                     };
                     const double frame_period = dt > 0.0 && !expired ? dt : 1.0 / 23.0;
+                    app::record_side(round, pose != nullptr, current, config);
                     if (step.action == Action::SearchRotate)
                         command.angular_velocity = app::scan_omega(
-                            round, command.angular_velocity, current.target_heading, now, config,
-                            actions_config);
+                            round, command.angular_velocity, current.target_heading, now, config);
 
                     const bool smooth = follow && current.target_position && moving(command);
                     if (smooth)
@@ -382,8 +382,8 @@ namespace
                                                      config.speed_filter_tau_s);
                     }
                     round.follow_history = smooth;
-                    const auto projected = app::limit_approach(command, state, config.min_distance_m,
-                                                               round.recovery_gain(config));
+                    const auto projected = app::limit_approach(
+                        command, state, current.car_velocity, round.active_recovery(), config);
                     const auto limited = app::limit_velocity(projected, config);
                     const double scale = follow && pose
                         ? app::follow_scale(limited, target, current, frame_period, config)

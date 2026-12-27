@@ -106,8 +106,8 @@ namespace app
             last_command_ = follow(controller_, adapted, heading);
             break;
         case Action::SearchRotate:
-            last_command_ =
-                search_rotate(config_, *adapted.desired.angular_velocity, heading, scan_reversed_);
+            // 搜索范围、扫向和计时由主程序处理。
+            last_command_ = {{}, *adapted.desired.angular_velocity};
             break;
         case Action::SearchLateral:
             last_command_ = search_lateral(controller_, config_, heading, held_heading_);
@@ -136,7 +136,6 @@ namespace app
         previous_us_.reset();
         last_target_.reset();
         distance_valid_ = false;
-        scan_reversed_ = false;
         held_heading_.reset();
         last_command_ = {};
     }

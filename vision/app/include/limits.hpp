@@ -25,10 +25,12 @@ namespace app
         controller::Command scaled(double scale) const;
     };
 
-    // 过近时分出退速，保留切向运动和更快的退离。增益为零时只禁止靠近。
+    // 主动退让按命令和车速中更快的法向接近分量预测。其余阶段只看当前距离，
+    // 过近时禁止继续靠近。保留切向运动和更快的退离。
     LimitedCommand limit_approach(controller::Command command,
                                   const std::optional<localization::State> &state,
-                                  double min_distance_m, double recovery_gain);
+                                  controller::Vec2 car_velocity, bool active_recovery,
+                                  const AppConfig &config);
 
     // 先限制退速，再按两轴剩余的速度余量同比缩放其余三量。
     LimitedCommand limit_velocity(LimitedCommand command, const AppConfig &config);
