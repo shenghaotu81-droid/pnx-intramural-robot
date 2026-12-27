@@ -30,7 +30,7 @@ rfid_retry_y_m: 0.15
 # 锚定后及丢检重找的转速，rad/s。取绝对值，越大扫得越快，0 停转。
 search_angular_velocity_radps: 0.2
 # 摆扫左界，rad。越小越靠左，0 到中心为止。
-search_left_heading_rad: -0.3
+search_left_heading_rad: -0.5
 # 摆扫右界，rad。越大越靠右，0 到中心为止。
 search_right_heading_rad: 0.5
 # 半区摆扫时限，s。越大在丢失侧停留越久，0 直接扫全区。

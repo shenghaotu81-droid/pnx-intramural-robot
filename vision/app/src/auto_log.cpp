@@ -209,7 +209,7 @@ namespace app
         }
         char start[40];
         std::strftime(start, sizeof(start), "%Y-%m-%d %H:%M:%S", &local);
-        if (std::fprintf(file_, "# version 1.0.9\n# start %s\n%s", start, snapshot_.c_str()) < 0)
+        if (std::fprintf(file_, "# version 1.0.10\n# start %s\n%s", start, snapshot_.c_str()) < 0)
             throw std::system_error(errno, std::generic_category(), "header");
         write(row, true);
     }

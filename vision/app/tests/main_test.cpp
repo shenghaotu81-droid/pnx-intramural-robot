@@ -624,7 +624,8 @@ namespace
               speed({}, 9s, 0) == 0, "opening sweep timing or sign");
         round.last_side = 1;
         check(round.zone == app::SearchZone::Opening, "wrong opening zone");
-        check(speed(-0.1, 10s, 0) == 0.2 && speed(-0.3, 11s) == -0.2 &&
+        check(speed(-0.1, 10s, 0) == 0.2 && speed(-0.3, 11s) == 0.2 &&
+              speed(-0.5, 12s) == -0.2 &&
               speed(0, 17999ms) == 0.2, "anchored entry used opening speed or timer");
 
         check(round.zone == app::SearchZone::Half, "wrong half zone");
@@ -632,7 +633,7 @@ namespace
         // 进搜索时在半区两侧之外，先朝内转。半区结束时不在中心反向。
         for (double side : {-1.0, 1.0})
         {
-            const double bound = side > 0 ? -0.3 : 0.5;
+            const double bound = -side * 0.5;
             const double toward = side * 0.2;
             round.last_side = side;
             for (double edge : {0.0, side})
@@ -644,7 +645,7 @@ namespace
                       speed(bound / 2, 3s) == -toward && speed(0, 4s) == toward &&
                       speed(bound, 7999ms) == -toward && speed(0, 8s) == -toward,
                       "half-zone reversal or expansion");
-                check(speed(-0.3, 10s) == -0.2 && speed(0.5, 14s) == 0.2,
+                check(speed(-0.5, 10s) == -0.2 && speed(0.5, 14s) == 0.2,
                       "full sweep bounds");
             }
         }
@@ -660,7 +661,7 @@ namespace
         config.search_half_zone_timeout_s = 0;
         round.last_side = 1;
         round.enter(Stage::ExitSearchTag, now);
-        check(speed(-0.3, 0s) == -0.2 && speed(0, 1s) == -0.2 &&
+        check(speed(-0.5, 0s) == -0.2 && speed(0, 1s) == -0.2 &&
               round.zone == app::SearchZone::Full,
               "zero timeout kept half zone");
     }
@@ -681,26 +682,27 @@ namespace
         {
             round.last_side = side;
             round.enter(app::Stage::ExitSearchTag, now);
-            const int steps = side > 0 ? 15 : 25;
+            const int steps = 25;
             for (int i = 0; i < 80; ++i)
                 check(speed(i * 100ms) == (i / steps % 2 ? -side : side) * 0.2,
                       "unanchored sweep crossed center or missed bound");
             check(speed(8s) == -side * 0.2, "timed expansion reset direction");
         }
 
-        // 30 Hz 左扫 45 拍再回中心，恰好 3 s 时应已换向。
+        // 30 Hz 左扫 75 拍再回中心，恰好 5 s 时应已换向。
         round.last_side = 1;
         round.enter(app::Stage::ExitSearchTag, now);
-        for (int i = 0; i <= 90; ++i)
-            check(speed(i * 1'000'000'000ns / 30) == (i < 45 || i == 90 ? 0.2 : -0.2),
+        for (int i = 0; i <= 150; ++i)
+            check(speed(i * 1'000'000'000ns / 30) == (i < 75 || i == 150 ? 0.2 : -0.2),
                   "timed sweep accumulated rounding error");
 
         round.last_side = 0;
         round.enter(app::Stage::ExitSearchTag, now);
+        // 断帧时首拍命令仅有效 0.5 s，恢复后右界还差 2 s，随后横跨全区需 5 s。
         check(speed(0s) == -0.2 && speed(3s) == -0.2, "expired scan kept integrating");
-        for (int i = 1; i <= 60; ++i)
+        for (int i = 1; i <= 70; ++i)
         {
-            const double expected = i < 20 || i >= 60 ? -0.2 : 0.2;
+            const double expected = i < 20 || i >= 70 ? -0.2 : 0.2;
             check(speed(3s + i * 100ms) == expected, "unanchored full sweep bounds");
         }
     }
@@ -744,8 +746,9 @@ namespace
         check(round.stage == Stage::ExitSearchTag &&
               app::scan_omega(round, 0.2, 0.0, now + 8s, config) == 0.2 &&
               round.zone == app::SearchZone::Full &&
-              app::scan_omega(round, 0.2, -0.3, now + 9s, config) == -0.2 &&
-              app::scan_omega(round, 0.2, 0.5, now + 10s, config) == 0.2,
+              app::scan_omega(round, 0.2, -0.3, now + 9s, config) == 0.2 &&
+              app::scan_omega(round, 0.2, -0.5, now + 11s, config) == -0.2 &&
+              app::scan_omega(round, 0.2, 0.5, now + 16s, config) == 0.2,
               "lateral timeout did not scan left first and reverse at bounds");
         round.enter(Stage::ExitLateralTag, now);
         app::check_timeout(round, actions, now + 8s, config);
@@ -762,8 +765,8 @@ namespace
             app::check_timeout(round, actions, now, config);
             check(round.stage == Stage::ExitSearchTag &&
                   app::scan_omega(round, 0, -0.1, now, config) == 0.2 &&
-                  app::scan_omega(round, 0, -0.3, now + 1s, config) == -0.2 &&
-                  app::scan_omega(round, 0, 0, now + 2s, config) == 0.2,
+                  app::scan_omega(round, 0, -0.5, now + 2s, config) == -0.2 &&
+                  app::scan_omega(round, 0, 0, now + 4s, config) == 0.2,
                   "TAG loss did not use half zone");
         }
         round = {};

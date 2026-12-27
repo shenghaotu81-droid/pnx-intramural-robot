@@ -34,7 +34,7 @@ MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计
 - [主程序配置](include/app_config.hpp)由 [`app::load_app_config(path)`](include/app_config_loader.hpp) 从 [app.yaml](config/app.yaml) 读取。省略的字段沿用默认值，文件打不开时抛 `std::runtime_error` 并带路径。显示开关用 1/0。[配置说明](docs/main-design.md#主程序配置)
 - [投放窗口](src/deliver_window.cpp)的 `in_deliver_window` 返回本帧位置、航向和表观速度的误差与分项结果。`Round::count_window` 合入实测、等窗口状态和电控可投标志，累计连续帧。位置和包角后的航向误差含容差边界，速度模长须严格低于上限。缺速度、预测或断帧均中断计数。[投放条件](docs/main-design.md#投放)
 - Follow 先按实际帧周期平滑。所有动作随后做近距投影和两轴限速。实测 Follow 再预测方位。`bearing_lookahead_s` 默认 0.2 s，设为 0 时用一帧，任一方位界设为 0 时关闭方位限制。搜索、Align 和 Backup 跳过平滑与方位预测。[速度计算](src/limits.cpp) · [计算说明](docs/main-design.md#速度限制)
-- 开局未锚定时按 adapter 的 +0.2 rad/s 先转 2.5 s，之后每 5 s 换向。进场和 TAG 保留原扫描。MARK 重找用 0.2 rad/s 向丢失侧扫 1.0 rad，回正后按路程横扫往返。卡边须实测回到方位界内再确认。[搜索与丢检](docs/main-design.md#搜索与丢检)
+- 开局未锚定时按 adapter 的 +0.2 rad/s 先转 2.5 s，之后每 5 s 换向。进场锚定后的摆扫和 TAG 旋转搜索共用 ±0.50 rad 角度界。MARK 重找用 0.2 rad/s 向丢失侧扫 1.0 rad，回正后按路程横扫往返。卡边须实测回到方位界内再确认。[搜索与丢检](docs/main-design.md#搜索与丢检)
 - MARK 和 TAG 跟随、TAG 旋转重找时，已锚定就取命令和车速中较快的法向接近分量预测距离，预计越过近距线才预留退速。`approach_lookahead_s` 默认 0.2 s，0 只看当前 d。切到 TAG 后首次校正前沿用 MARK 参照线，缺测时按推算距离处理。退速本身受轴限约束，剩余三量同比缩放。卡边压停时仍可退。进场搜索、MARK 重找、横移、对正和 RFID 对位只限制继续靠近。[方位前瞻与退让报告](docs/main-bearing-lookahead-report.md)
 
 投放等待独立于 MARK 跟随和搜索。ACK 后等 `Delivered`，失败或超时从零重数窗口。`CannotDeliver` 清除可投状态。本轮 `Delivered` 优先退出，早于 ACK 时也生效。切出 Auto 或收到这两种事件时[取消本地重发](../serial/README.md#行为)，已发指令无法撤回。**上板前须确认电控能防止新序号重复触发投放。** [联调条件](docs/main-design.md#联调条件)
@@ -199,7 +199,7 @@ cmake --build build/app --target app
 
 ## 状态
 
-[正式主程序](main.cpp)已接入部署工程，应用 ID 为 `pnx_vision`，显示名为 **PNX 视觉**。主机测试、主循环回放和 MaixCAM 打包通过，实车联调待完成。[测试与打包报告](docs/main-test-report.md) · [跟随与摆扫改动](docs/main-follow-implementation-report.md) · [1.0.6 搜索与退让](docs/main-search-recovery-report.md) · [1.0.7 逐轮日志](docs/main-auto-log-report.md) · [1.0.8 进场直行](docs/main-enter-drive-report.md) · [1.0.9 赛前实施报告](docs/main-match-report.md) · [实车联调](../docs/maixcam-app-next-steps.md)
+[正式主程序](main.cpp)已接入部署工程，应用 ID 为 `pnx_vision`，显示名为 **PNX 视觉**。主机测试、主循环回放和 MaixCAM 打包通过，实车联调待完成。[测试与打包报告](docs/main-test-report.md) · [跟随与摆扫改动](docs/main-follow-implementation-report.md) · [1.0.6 搜索与退让](docs/main-search-recovery-report.md) · [1.0.7 逐轮日志](docs/main-auto-log-report.md) · [1.0.8 进场直行](docs/main-enter-drive-report.md) · [1.0.9 赛前实施报告](docs/main-match-report.md) · [1.0.10 对称摆扫界](docs/main-scan-bounds-report.md) · [实车联调](../docs/maixcam-app-next-steps.md)
 
 [状态机](src/state_machine.cpp)、[动作计算](src/actions.cpp)和[配置加载器](src/actions_config_loader.cpp)已接入正式主程序。主机和 MaixCAM 交叉构建通过。[动作库专项测试](tests/actions_test.cpp) 10 组通过。[实施报告](docs/actions-implementation-report.md) · [测试报告](docs/actions-test-report.md)
 

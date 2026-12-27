@@ -22,7 +22,7 @@ namespace app
         double rfid_retry_x_m = 0.15;           // RFID 前后重试单侧幅度，m
         double rfid_retry_y_m = 0.15;           // RFID 左右重试单侧幅度，m
         double search_angular_velocity_radps = 0.2; // 重找速率，rad/s，取绝对值，0 停转
-        double search_left_heading_rad = -0.3;      // 重找左界，rad
+        double search_left_heading_rad = -0.5;      // 重找左界，rad
         double search_right_heading_rad = 0.5;      // 重找右界，rad
         double search_half_zone_timeout_s = 8.0;    // 半区摆扫时限，s，0 直接扫全区
 

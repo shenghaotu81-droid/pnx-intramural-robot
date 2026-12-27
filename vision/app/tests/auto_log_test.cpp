@@ -55,7 +55,7 @@ namespace
         std::string line, comments;
         while (std::getline(file, line) && line[0] == '#')
             comments += line + '\n';
-        check(comments.find("# version 1.0.9\n# start ") == 0 &&
+        check(comments.find("# version 1.0.10\n# start ") == 0 &&
               comments.find("# app.yaml\n# log_enabled: 1") != std::string::npos &&
               comments.find("# serial.yaml\n# missing") != std::string::npos,
               "missing version, start time or original snapshot");
