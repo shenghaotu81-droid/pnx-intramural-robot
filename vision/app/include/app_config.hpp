@@ -12,6 +12,9 @@ namespace app
         int settle_frames = 3;         // 找到目标、卡边、到位和对正的连续确认帧数
         int deliver_settle_frames = 5; // 投放窗口连续确认帧数
 
+        double enter_drive_speed_mps = 0.0; // 进场前进速度，m/s，0 跳过
+        double enter_drive_time_s = 0.0;    // 进场直行时长，s，0 跳过
+
         double scan_flip_interval_s = 2.5;          // 进场先转 T 秒，之后每 2T 秒换向
         double search_angular_velocity_radps = 0.2; // 重找速率，rad/s，取绝对值，0 停转
         double search_left_heading_rad = -0.3;      // 重找左界，rad

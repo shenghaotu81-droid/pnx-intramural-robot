@@ -19,6 +19,7 @@ MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计
 | 要看什么 | 代码位置 | 行为 |
 | --- | --- | --- |
 | 串口和换轮 | `poll`、`handle_delivery` | 取图前和处理后各轮询至空。先处理取消再驱动重发。处理图像期间跨轮就丢掉该帧 |
+| 进场直行 | `start_round`、`finish_enter_drive` | 按实车配置走 0.30 m/s × 0.70 s，任一项为 0 就跳过。直行期间跳过管线，命令到期由发送线程归零 |
 | 选目标和取数 | `step_for`、`measured_pose`、`observation` | 进场至投放后对正只开 MARK，之后只开 TAG。MARK 实测须 G2 唯一位姿和 G4 量测均与图像同帧。TAG 白名单只配出口 ID，缺测不沿用旧位置 |
 | 搜索和丢检 | [round.cpp](src/round.cpp) 的 `check_timeout`、`scan_omega` | MARK 预测可跟随，新鲜度到期当帧转搜索。TAG 只横移找一次。卡边复用旋转搜索。开局按时间换向。重找先扫丢失侧，超时、无侧别或横移超时扫全区 |
 | 投放和退出 | `count_window`、`send_deliver`、`confirm_stage` | 每个有效自动帧调用一次 `update` 和 `tick`。用更新后的定位判断，当帧满足投放帧数就发指令。连续确认的阶段转移下一帧生效。TAG 对正还须位置到位，后退等电控切出 Auto |
@@ -42,7 +43,7 @@ MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计
 
 ### Auto 逐轮日志
 
-正式版 1.0.7 在板上 `/root/config/app.yaml` 读取 `log_enabled`。部署仓调试基线为 **1**，通用模板和缺省值为 **0**。改后重启。每轮进入 Auto 新建 `/root/logs/auto_年月日_时分秒.csv`，切出后后台刷盘关闭。同秒重入追加编号，旧文件保留。比赛前设为 0，关闭时不读快照、不建目录、不启写线程。
+正式程序在板上 `/root/config/app.yaml` 读取 `log_enabled`。部署仓调试基线为 **1**，通用模板和缺省值为 **0**。改后重启。每轮进入 Auto 新建 `/root/logs/auto_年月日_时分秒.csv`，切出后后台刷盘关闭。同秒重入追加编号，旧文件保留。比赛前设为 0，关闭时不读快照、不建目录、不启写线程。
 
 退出 Auto 后在电脑上导出，地址换成板端 IP。
 
@@ -198,7 +199,7 @@ cmake --build build/app --target app
 
 ## 状态
 
-[正式主程序](main.cpp)已接入部署工程，应用 ID 为 `pnx_vision`，显示名为 **PNX 视觉**。主机测试、主循环回放和 MaixCAM 打包通过，实车联调待完成。[测试与打包报告](docs/main-test-report.md) · [跟随与摆扫改动](docs/main-follow-implementation-report.md) · [1.0.6 搜索与退让](docs/main-search-recovery-report.md) · [1.0.7 逐轮日志](docs/main-auto-log-report.md) · [实车联调](../docs/maixcam-app-next-steps.md)
+[正式主程序](main.cpp)已接入部署工程，应用 ID 为 `pnx_vision`，显示名为 **PNX 视觉**。主机测试、主循环回放和 MaixCAM 打包通过，实车联调待完成。[测试与打包报告](docs/main-test-report.md) · [跟随与摆扫改动](docs/main-follow-implementation-report.md) · [1.0.6 搜索与退让](docs/main-search-recovery-report.md) · [1.0.7 逐轮日志](docs/main-auto-log-report.md) · [1.0.8 进场直行](docs/main-enter-drive-report.md) · [实车联调](../docs/maixcam-app-next-steps.md)
 
 [状态机](src/state_machine.cpp)、[动作计算](src/actions.cpp)和[配置加载器](src/actions_config_loader.cpp)已接入正式主程序。主机和 MaixCAM 交叉构建通过。[动作库专项测试](tests/actions_test.cpp) 10 组通过。[实施报告](docs/actions-implementation-report.md) · [测试报告](docs/actions-test-report.md)
 

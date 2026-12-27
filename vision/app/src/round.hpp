@@ -13,6 +13,7 @@ namespace app
     // 本轮 Auto 的阶段。ExitAlignMark 起属于退出段，顺序与 step_for 的表一致。
     enum class Stage
     {
+        EnterDriveMark,  // 进场定时直行
         EnterSearchMark, // 进场旋转找 MARK
         FollowMark,      // 跟随 MARK，判断投放窗口
         SearchMark,      // MARK 丢检超时或卡边，旋转重找
@@ -97,6 +98,11 @@ namespace app
             clear_counts();
         }
     };
+
+    // 每轮 Auto 从直行或开局搜索开始。直行期限从进入 Auto 算起。
+    void start_round(Round &round, Clock::time_point now, const AppConfig &config);
+    Clock::time_point enter_drive_deadline(const Round &round, const AppConfig &config);
+    void finish_enter_drive(Round &round, Clock::time_point now, const AppConfig &config);
 
     // 丢检及横移超时在本帧 tick 前处理。
     void check_timeout(Round &round, const StateMachine &actions, Clock::time_point now,

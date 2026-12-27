@@ -209,7 +209,7 @@ namespace app
         }
         char start[40];
         std::strftime(start, sizeof(start), "%Y-%m-%d %H:%M:%S", &local);
-        if (std::fprintf(file_, "# version 1.0.7\n# start %s\n%s", start, snapshot_.c_str()) < 0)
+        if (std::fprintf(file_, "# version 1.0.8\n# start %s\n%s", start, snapshot_.c_str()) < 0)
             throw std::system_error(errno, std::generic_category(), "header");
         write(row, true);
     }
@@ -359,7 +359,7 @@ namespace app
         col("dt_s", f.dt.value_or(na));
         col("stage", f.stage ? f.stage : "nan");
         col("target", is_mark ? "MARK" : "TAG");
-        col("action", actions[static_cast<int>(f.action)]);
+        col("action", f.action ? actions[static_cast<int>(*f.action)] : "nan");
         col("measured", f.measured);
         col("track", !f.track ? "nan" : *f.track == mark::tracking::TrackState::Measured
                                         ? "Measured" : "Coasting");

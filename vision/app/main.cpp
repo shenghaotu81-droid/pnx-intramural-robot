@@ -44,7 +44,7 @@ namespace
     struct Step
     {
         Target target;
-        Action action;
+        std::optional<Action> action; // 直行直接给速度
         const char *name;
     };
 
@@ -52,6 +52,7 @@ namespace
     {
         // 顺序与 Stage 一致。进场搜索和丢检后的搜索共用动作，计时各自从头开始。
         static constexpr Step steps[] = {
+            {Target::Mark, std::nullopt, "ENTER_DRIVE_MARK"},
             {Target::Mark, Action::SearchRotate, "ENTER_SEARCH_MARK"},
             {Target::Mark, Action::Follow, "FOLLOW_MARK"},
             {Target::Mark, Action::SearchRotate, "SEARCH_MARK"},
@@ -99,6 +100,9 @@ namespace
 
         if (const auto *event = std::get_if<serial::EventReported>(&message))
         {
+            // 进场直行尚未首发投放，迟到的完成事件不能跳过进场。
+            if (round.stage == Stage::EnterDriveMark && event->event == serial::Event::Delivered)
+                return;
             round.deliverable = event->event == serial::Event::Deliverable;
             if (round.deliverable)
                 return;
@@ -299,8 +303,7 @@ namespace
                     new_round = true;
                     pipeline.reset();
                     actions.reset();
-                    round = {};
-                    round.entered = Clock::now();
+                    app::start_round(round, Clock::now(), config);
                     previous_us.reset();
                     feedback.reset();
                 }
@@ -332,13 +335,21 @@ namespace
                 poll();
                 link.update();
 
-                // 所有模式按当前阶段只跑一路。Manual / Fault 的观测只供预览。
+                // 直行结束后才给 MARK 管线送图。非 Auto 恢复当前目标的单路预览。
+                if (mode == serial::Mode::Auto)
+                {
+                    const auto from = round.stage;
+                    app::finish_enter_drive(round, Clock::now(), config);
+                    log_transition(log, from, round.stage, "DriveElapsed");
+                }
+                const bool driving = mode == serial::Mode::Auto && round.stage == Stage::EnterDriveMark;
                 const auto target = step_for(round.stage).target;
                 pipeline.set_mark_detection(target == Target::Mark);
                 pipeline.set_tag_detection(target == Target::Tag);
                 const auto frame = cam.read();
-                const auto out = pipeline.process(frame.work_gray, frame.original_gray,
-                                                  {frame.frame_id, frame.timestamp_us});
+                const auto out = driving ? mark::PipelineOutput{}
+                    : pipeline.process(frame.work_gray, frame.original_gray,
+                                       {frame.frame_id, frame.timestamp_us});
 
                 // 处理后至第二次轮询前读取一次。跨轮时图像和角速度一起丢弃。
                 const auto gyro_omega =
@@ -377,15 +388,19 @@ namespace
                     (target == Target::Mark ? input.mark : input.tag) = obs;
                     current.car_velocity = input.car_velocity;
                     current.car_angular_velocity = input.car_angular_velocity;
-                    actions.update(input);
-                    app::check_timeout(round, actions, now, config);
-                    log_transition(log, executed, round.stage,
-                                   executed == Stage::ExitLateralTag ? "LateralTimeout" : "Lost");
+                    if (!driving)
+                    {
+                        actions.update(input);
+                        app::check_timeout(round, actions, now, config);
+                        log_transition(log, executed, round.stage,
+                                       executed == Stage::ExitLateralTag ? "LateralTimeout" : "Lost");
+                    }
 
                     // 5. 保存当帧阶段，tick 后再看定位和位置。连续确认的转移从下一帧生效。
                     executed = round.stage;
                     const auto &step = step_for(executed);
-                    auto command = actions.tick(step.action, target);
+                    auto command = step.action ? actions.tick(*step.action, target)
+                                               : controller::Command{{config.enter_drive_speed_mps, 0}, 0};
                     const auto state = actions.state();
                     current.target_position = actions.target_position(target);
                     current.target_velocity = actions.target_velocity(target);
@@ -488,6 +503,18 @@ namespace
                     last_sent = {command.velocity.x, command.velocity.y, command.angular_velocity};
                     const auto sent_at = Clock::now();
                     valid_until = sent_at + lifetime;
+                    if (driving)
+                    {
+                        // 读帧阻塞时也不能超过直行期限继续发送前进命令。
+                        const auto deadline = app::enter_drive_deadline(round, config);
+                        if (deadline < valid_until)
+                            valid_until = deadline;
+                        if (sent_at >= deadline)
+                        {
+                            command = {};
+                            last_sent = {};
+                        }
+                    }
                     sender.set_velocity(last_sent, valid_until);
 
                     // 先发布速度，再交付本帧记录。写线程不持有管线缓存。

@@ -27,7 +27,7 @@ namespace app
         std::optional<double> dt;
         const char *stage = nullptr; // 对应执行动作的屏显名
         adapter::Target target{};
-        Action action{};
+        std::optional<Action> action; // 进场直行由主程序给定，不走动作库
         bool measured{}, expired{};
         std::optional<double> freshness;
 

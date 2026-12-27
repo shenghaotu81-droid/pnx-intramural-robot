@@ -11,6 +11,11 @@ settle_frames: 3
 # 投放窗口，独立计数
 deliver_settle_frames: 5
 
+# 进场直行速度，m/s。0 跳过直行，直接扫描。
+enter_drive_speed_mps: 0.0
+# 进场直行时长，s。0 跳过直行，直接扫描。
+enter_drive_time_s: 0.0
+
 # 开局未锚定时先转 T 秒，之后每 2T 秒换向。越大扫得越宽，0 不换向。
 scan_flip_interval_s: 2.5
 # 锚定后及丢检重找的转速，rad/s。取绝对值，越大扫得越快，0 停转。

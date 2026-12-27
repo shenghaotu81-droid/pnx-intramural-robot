@@ -7,6 +7,25 @@
 namespace app
 {
     // 动作选择。丢检和横移超时当帧生效，不等下一次 tick。
+    void start_round(Round &round, Clock::time_point now, const AppConfig &config)
+    {
+        round = {};
+        const bool drive = config.enter_drive_speed_mps > 0 && config.enter_drive_time_s > 0;
+        round.enter(drive ? Stage::EnterDriveMark : Stage::EnterSearchMark, now);
+    }
+
+    Clock::time_point enter_drive_deadline(const Round &round, const AppConfig &config)
+    {
+        return round.entered + std::chrono::duration_cast<Clock::duration>(
+            Seconds(config.enter_drive_time_s));
+    }
+
+    void finish_enter_drive(Round &round, Clock::time_point now, const AppConfig &config)
+    {
+        if (round.stage == Stage::EnterDriveMark && now >= enter_drive_deadline(round, config))
+            round.enter(Stage::EnterSearchMark, now);
+    }
+
     void check_timeout(Round &round, const StateMachine &actions, Clock::time_point now,
                        const AppConfig &config)
     {
@@ -159,6 +178,7 @@ namespace app
                 confirm(in_place && aligned, Stage::Backup);
             break;
         }
+        case Stage::EnterDriveMark:
         case Stage::Backup:
             break;
         }

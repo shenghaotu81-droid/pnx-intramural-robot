@@ -5,6 +5,8 @@ display_enabled: 0
 log_enabled: -2
 settle_frames: 4
 deliver_settle_frames: 7
+enter_drive_speed_mps: 0.3
+enter_drive_time_s: 0.7
 scan_flip_interval_s: 1.5
 search_angular_velocity_radps: -0.35
 search_left_heading_rad: -0.4

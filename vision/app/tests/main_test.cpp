@@ -37,6 +37,9 @@ namespace
                   actual.settle_frames == expected.settle_frames &&
                   actual.deliver_settle_frames == expected.deliver_settle_frames,
               "display or confirmation frames mismatch");
+        check(actual.enter_drive_speed_mps == expected.enter_drive_speed_mps &&
+                  actual.enter_drive_time_s == expected.enter_drive_time_s,
+              "entry drive config mismatch");
         check(actual.scan_flip_interval_s == expected.scan_flip_interval_s &&
                   actual.search_angular_velocity_radps == expected.search_angular_velocity_radps &&
                   actual.search_left_heading_rad == expected.search_left_heading_rad &&
@@ -74,6 +77,7 @@ namespace
     {
         check_config("../config/app.yaml", {});
         check_config("config/app_override.yaml", {false, true, 4, 7,                // 显示和连续确认
+                                                  0.3, 0.7,                     // 进场直行
                                                   1.5, -0.35, -0.4, 0.65, 9.0,   // 搜索
                                                   0.25,  1.75, 0.75,             // 无图与两路丢检
                                                   0.06,  0.02, 0.12,  0.09, 3.5, // 投放
@@ -95,6 +99,40 @@ namespace
             return;
         }
         throw std::runtime_error("missing file accepted");
+    }
+
+    void enter_drive()
+    {
+        using namespace std::chrono_literals;
+        const app::Clock::time_point now{};
+        app::Round round;
+        AppConfig config;
+        app::start_round(round, now, config);
+        check(round.stage == app::Stage::EnterSearchMark, "default entry did not skip drive");
+        config.enter_drive_speed_mps = 0.3;
+        app::start_round(round, now, config);
+        check(round.stage == app::Stage::EnterSearchMark, "zero drive time did not skip drive");
+
+        config.enter_drive_time_s = 0.7;
+        config.enter_drive_speed_mps = 0.0;
+        app::start_round(round, now, config);
+        check(round.stage == app::Stage::EnterSearchMark, "zero drive speed did not skip drive");
+
+        config.enter_drive_speed_mps = 0.3;
+        round.deliverable = true;
+        app::start_round(round, now, config);
+        check(round.stage == app::Stage::EnterDriveMark && !round.deliverable &&
+                  app::enter_drive_deadline(round, config) == now + 700ms,
+              "entry drive did not reset round or set deadline");
+        app::finish_enter_drive(round, now + 699ms, config);
+        check(round.stage == app::Stage::EnterDriveMark, "drive ended early");
+        app::finish_enter_drive(round, now + 700ms, config);
+        check(round.stage == app::Stage::EnterSearchMark && round.entered == now + 700ms,
+              "scan did not start at drive completion");
+        app::start_round(round, now + 3s, config);
+        check(round.stage == app::Stage::EnterDriveMark &&
+                  app::enter_drive_deadline(round, config) == now + 3700ms,
+              "new round reused previous drive timer");
     }
 
     void deliver_window()
@@ -777,6 +815,7 @@ int main()
         void (*run)();
     } cases[] = {
         {"configuration", configuration},
+        {"entry drive", enter_drive},
         {"deliver window", deliver_window},
         {"follow bearing", follow_bearing},
         {"velocity", velocity},

@@ -55,7 +55,7 @@ namespace
         std::string line, comments;
         while (std::getline(file, line) && line[0] == '#')
             comments += line + '\n';
-        check(comments.find("# version 1.0.7\n# start ") == 0 &&
+        check(comments.find("# version 1.0.8\n# start ") == 0 &&
               comments.find("# app.yaml\n# log_enabled: 1") != std::string::npos &&
               comments.find("# serial.yaml\n# missing") != std::string::npos,
               "missing version, start time or original snapshot");
@@ -106,11 +106,16 @@ namespace
                 check(at("target") == "TAG" && at("pose_reason") == "PNP_NO_LEGAL_SOLUTION" &&
                       at("u0") == "2" && at("tx") == "nan" && at("omega_source") == "feedback" &&
                       at("search_zone") == "Half" && at("window") == "nan", "TAG failure lost");
-            else
+            else if (frames == 4)
                 check(at("detections") == "2" && at("u0") == "nan" && at("tz") == "nan",
                       "ambiguous candidate selected");
+            else
+                check(at("stage") == "ENTER_DRIVE_MARK" && at("action") == "nan" &&
+                      at("measured") == "0" && at("cmd_vx") == "0.25" &&
+                      at("cmd_vy") == "0" && at("cmd_omega") == "0",
+                      "entry drive was logged as a vision action");
         }
-        check(frames == 4 && events == "Mode Stage Deliver Mode ", "missing rows");
+        check(frames == 5 && events == "Mode Stage Deliver Mode ", "missing rows");
     }
 
     void rounds(const fs::path &root)
@@ -147,6 +152,7 @@ namespace
                 app::LogFrame f;
                 f.stage = "FOLLOW_MARK";
                 f.id = 1;
+                f.action = app::Action::Follow;
                 log.frame(std::move(f), app::Clock::now(), out, marks, {}, nullptr);
                 marks.diagnostics_.clear();
                 out.tracking.tracks_.front().state_ = mark::tracking::TrackState::Measured;
@@ -154,6 +160,7 @@ namespace
                 f = {};
                 f.stage = "FOLLOW_MARK";
                 f.id = 2;
+                f.action = app::Action::Follow;
                 f.measured = f.deliverable = f.window = true;
                 f.window_frames = 3;
                 f.after = app::DeliverState::WaitAck;
@@ -182,6 +189,11 @@ namespace
                     log.frame(std::move(f), app::Clock::now(), out, marks, tags, nullptr);
                     tags.emplace_back();
                 }
+                f = {};
+                f.id = 5;
+                f.stage = "ENTER_DRIVE_MARK";
+                f.sent.velocity.x = 0.25;
+                log.frame(std::move(f), app::Clock::now(), {}, {}, {}, nullptr);
                 log.end("Fault");
                 log.event("Ignored");
             }

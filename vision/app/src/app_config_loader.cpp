@@ -22,6 +22,10 @@ namespace app
         if (!fs["deliver_settle_frames"].empty())
             fs["deliver_settle_frames"] >> config.deliver_settle_frames;
 
+        if (!fs["enter_drive_speed_mps"].empty())
+            fs["enter_drive_speed_mps"] >> config.enter_drive_speed_mps;
+        if (!fs["enter_drive_time_s"].empty())
+            fs["enter_drive_time_s"] >> config.enter_drive_time_s;
         if (!fs["scan_flip_interval_s"].empty())
             fs["scan_flip_interval_s"] >> config.scan_flip_interval_s;
         if (!fs["search_angular_velocity_radps"].empty())
