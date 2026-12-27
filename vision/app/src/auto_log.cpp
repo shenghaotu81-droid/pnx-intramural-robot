@@ -209,7 +209,7 @@ namespace app
         }
         char start[40];
         std::strftime(start, sizeof(start), "%Y-%m-%d %H:%M:%S", &local);
-        if (std::fprintf(file_, "# version 1.0.10\n# start %s\n%s", start, snapshot_.c_str()) < 0)
+        if (std::fprintf(file_, "# version 1.0.8\n# start %s\n%s", start, snapshot_.c_str()) < 0)
             throw std::system_error(errno, std::generic_category(), "header");
         write(row, true);
     }
@@ -344,8 +344,7 @@ namespace app
         const auto flag = [](std::optional<bool> v) { return v ? (*v ? "1" : "0") : "nan"; };
         const bool is_mark = f.target == adapter::Target::Mark;
         const bool follow = f.action == Action::Follow;
-        static constexpr const char *rfid_legs[]{
-            "Approach", "Wait", "Back", "Forward", "LongCenter", "Right", "Left", "LatCenter"};
+        const bool backup = f.action == Action::Backup;
         const bool check = is_mark && follow;
         const auto &p = f.current.target_position;
         const auto &v = f.current.target_velocity;
@@ -414,10 +413,10 @@ namespace app
         col("feedback_omega", fb ? fb->omega : na);
         col("feedback_age_s", f.feedback_age.value_or(na));
 
-        // MARK 跟随复用窗口误差。RFID 使用本轮 TAG 实测或积分位置。
+        // MARK 跟随复用窗口误差。Backup 只调 d，不把旧参照线当 TAG 距离。
         const auto &g = goal.target_position;
         col("goal_x", g ? g->x : na);
-        col("goal_y", g ? g->y : na);
+        col("goal_y", g && !backup ? g->y : na);
         col("goal_heading", goal.target_heading.value_or(na));
         double ex = na, ey = na;
         if (check && w.error)
@@ -425,15 +424,16 @@ namespace app
             ex = w.error->x;
             ey = w.error->y;
         }
-        else if (!is_mark && g && p)
+        else if (backup && f.info.distance_valid && f.state && g)
+            ex = f.state->lateral_distance - g->x;
+        else if (!is_mark && !backup && g && p)
         {
             ex = p->x - g->x;
             ey = p->y - g->y;
         }
         col("error_x", ex);
         col("error_y", ey);
-        col("heading_error", f.hold_error ? *f.hold_error :
-                             check ? w.heading_error.value_or(na)
+        col("heading_error", check ? w.heading_error.value_or(na)
                              : f.state && goal.target_heading
                                  ? controller::wrap_angle(f.state->heading - *goal.target_heading) : na);
         col("tick_vx", f.raw.velocity.x);
@@ -477,8 +477,6 @@ namespace app
         col("normal_cmd", a ? a->command_speed : na);
         col("normal_actual", a ? a->actual_speed : na);
         col("retreat", a ? a->retreat : na);
-        col("odom_yaw", f.odom_yaw);
-        col("rfid_leg", f.rfid_leg ? rfid_legs[static_cast<int>(*f.rfid_leg)] : "nan");
         line << '\n';
         const auto text = line.str();
         if (std::fwrite(text.data(), 1, text.size(), file_) != text.size())

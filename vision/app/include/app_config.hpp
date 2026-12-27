@@ -15,14 +15,9 @@ namespace app
         double enter_drive_speed_mps = 0.0; // 进场前进速度，m/s，0 跳过
         double enter_drive_time_s = 0.0;    // 进场直行时长，s，0 跳过
 
-        double scan_flip_interval_s = 2.5;     // 开局先转 T 秒，之后每 2T 秒换向
-        double mark_search_sweep_rad = 1.0;     // MARK 单侧扫角，rad，0 跳过扫角
-        double mark_search_distance_m = 1.42;   // MARK 横扫单程覆盖距离，m
-        double mark_search_speed_mps = 0.3;     // MARK 横扫速率，m/s
-        double rfid_retry_x_m = 0.15;           // RFID 前后重试单侧幅度，m
-        double rfid_retry_y_m = 0.15;           // RFID 左右重试单侧幅度，m
+        double scan_flip_interval_s = 2.5;          // 进场先转 T 秒，之后每 2T 秒换向
         double search_angular_velocity_radps = 0.2; // 重找速率，rad/s，取绝对值，0 停转
-        double search_left_heading_rad = -0.5;      // 重找左界，rad
+        double search_left_heading_rad = -0.3;      // 重找左界，rad
         double search_right_heading_rad = 0.5;      // 重找右界，rad
         double search_half_zone_timeout_s = 8.0;    // 半区摆扫时限，s，0 直接扫全区
 

@@ -105,7 +105,7 @@ endif()
 id: pnx_vision
 name: PNX Vision
 name[zh]: PNX 视觉
-version: '1.0.10'
+version: '1.0.8'
 author: PNX Intramural Robot
 desc: Track MARK, deliver ore and follow the exit AprilTag.
 files:
@@ -137,7 +137,7 @@ cp "$PNX_VISION_DIR"/app/config/{app,actions}.yaml config/
 
 手工复制的 `pose.yaml` 默认未配 TAG。用实测出口 ID 和黑框外边长填写 `tag.allowed_ids` 和 `tag.sizes`，核对安装方向。部署仓现值 ID 0、边长 0.15 m 仍待核实。
 
-配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，1.0.10 包内有 RISC-V musl 程序、十二份正式配置、随板端基线保留的一份跟随工具配置、八个 OpenCV 共享库和许可证。根目录 `app.yaml` 为打包清单，`config/app.yaml` 为主程序参数，`config/actions.yaml` 为动作参数。
+配置准备好后打包。安装包位于 `dist/<App ID>_v<版本号>.zip`，1.0.8 包内有 RISC-V musl 程序、十二份正式配置、随板端基线保留的一份跟随工具配置、八个 OpenCV 共享库和许可证。根目录 `app.yaml` 为打包清单，`config/app.yaml` 为主程序参数，`config/actions.yaml` 为动作参数。
 
 ```bash
 maixcdk release -p maixcam --toolchain-id default
@@ -145,10 +145,10 @@ maixcdk release -p maixcam --toolchain-id default
 
 ## 5. 安装和首测
 
-电脑与板子在同一局域网时，在板端应用商店扫描命令生成的二维码。也可以用 SCP 上传 ZIP 到板上的 `/root/`，再在板上执行 `app_store_cli install /root/pnx_vision_v1.0.10.zip`。以下以 1.0.10 为例，后续以部署工程 `app.yaml` 为准。 [Sipeed 安装说明](https://wiki.sipeed.com/maixpy/doc/zh/basic/app.html)
+电脑与板子在同一局域网时，在板端应用商店扫描命令生成的二维码。也可以用 SCP 上传 ZIP 到板上的 `/root/`，再在板上执行 `app_store_cli install /root/pnx_vision_v1.0.8.zip`。以下以 1.0.8 为例，后续以部署工程 `app.yaml` 为准。 [Sipeed 安装说明](https://wiki.sipeed.com/maixpy/doc/zh/basic/app.html)
 
 ```bash
-maixtool deploy --pkg dist/pnx_vision_v1.0.10.zip
+maixtool deploy --pkg dist/pnx_vision_v1.0.8.zip
 ```
 
 正式程序读取 **`/root/config`**。在板上 SSH 终端补齐缺少的文件，包括随包的 `gyro.yaml`。保留该板的实测参数，按[迁移清单](../app/docs/main-search-recovery-report.md#板端配置迁移)核对开局转速、半区摆扫和两种预测时长。确认陀螺轴与正负号，启动校准时保持车体静止。角速度比例 `scale` 缺项取 1.0，板端基线为 1.085，按[已知转角](../gyro/README.md#比例标定)实测后再调。已有的相机标定、阈值和控制器实测值要保留，配置格式有变化时按[升级步骤](maixcam-app-update.md)逐项合并。切换应用前先退出占用相机和串口的程序。 [陀螺配置](../gyro/README.md#配置-gyroyaml)
@@ -160,10 +160,10 @@ for file in /maixapp/apps/pnx_vision/config/*.yaml; do
 done
 ```
 
-- **调试日志。** 核对 `/root/config/app.yaml` 中的 `log_enabled: 1` 和 `deliver_relative_speed_max_mps: 0.25`。进入 Auto 后检查 `/root/logs/`，每轮一份 CSV。比赛建议保留日志，关闭显示后重启复测。
+- **调试日志。** 核对 `/root/config/app.yaml` 中的 `log_enabled: 1` 和 `deliver_relative_speed_max_mps: 0.2`。进入 Auto 后检查 `/root/logs/`，每轮一份 CSV。比赛前将日志和显示都设为 0，重启复测。
 - **预览。** 将 `/root/config/app.yaml` 的 `display_enabled` 设为 1，从启动器打开 **PNX 视觉**。C 板可先不接线，`/dev/ttyS1` 仍需能打开。启动显示 `MANUAL MARK`，检查画面、MARK 四角、`MEASURED` 和位置。指令为零，无反馈时实测速度留空。要单独看 TAG，用[跟随工具](../app/tools/app-test/README.md#运行)切换检测开关。
 - **C 板联调。** UART1 的 A18 为 RX，A19 为 TX，交叉接收发并共地，默认 115200、8N1。首测先让轮子离地。触发 Auto 后看 `0x0003` ACK、`0x0001` 指令与 `0x0014` 反馈，切回 Manual 或 Fault 后看持续零速。速度帧至少 20 Hz，控制侧超过 100 ms 未收包会清零。[串口说明](../serial/README.md) · [协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md#5-规则)
-- **进场设置。** 核对车头和起点。正式调试基线按 0.30 m/s × 1.50 s 保角前进，近距测试将任一项设为 0 后重启。同步 MARK 重找、投放窗口、RFID 对位和航向增益。 [配置迁移](maixcam-app-update.md#1-保存源码和准备本版配置)
+- **进场设置。** 核对车头和起点。正式调试基线按 0.30 m/s × 0.70 s 前进，近距测试将任一项设为 0 后重启。同步 MARK 投放窗口、TAG 横向目标和近距预测时长。 [配置迁移](maixcam-app-update.md#1-保存源码和准备本版配置)
 - **完整流程。** 按[阶段转移](../app/docs/main-design.md#阶段转移)检查进场直行、搜索、跟随、投放 ACK 和完成事件。退出对正 MARK 后才切 TAG，核对位置、航向和 RFID。再次进入 Auto 应重新找 MARK。比赛关闭显示时改为 0 并重启。
 
 启动失败时查看 `/root/app.log` 末尾，也可通过 SSH 运行 `/maixapp/apps/pnx_vision/pnx_vision`。需要结束进程时可用 `killall pnx_vision`。正式流程见[逐轮日志](../app/README.md#auto-逐轮日志)，单独跟随见[跟随工具日志](../app/tools/app-test/README.md#导出调试数据)。

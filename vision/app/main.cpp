@@ -6,7 +6,6 @@
 #include "camera/camera.hpp"
 #include "camera/config_loader.hpp"
 #include "controller/config_loader.hpp"
-#include "controller/yaw_filter.hpp"
 #include "display/display.hpp"
 #include "gyro/config_loader.hpp"
 #include "gyro/gyro.hpp"
@@ -57,8 +56,6 @@ namespace
             {Target::Mark, Action::SearchRotate, "ENTER_SEARCH_MARK"},
             {Target::Mark, Action::Follow, "FOLLOW_MARK"},
             {Target::Mark, Action::SearchRotate, "SEARCH_MARK"},
-            {Target::Mark, Action::SearchRotate, "REALIGN_MARK"},
-            {Target::Mark, Action::SearchLateral, "LATERAL_SEARCH_MARK"},
             {Target::Mark, Action::Align, "EXIT_ALIGN_MARK"},
             {Target::Tag, Action::SearchLateral, "EXIT_LATERAL_TAG"},
             {Target::Tag, Action::SearchRotate, "EXIT_SEARCH_TAG"},
@@ -243,9 +240,8 @@ namespace
         const auto adapter_config = adapter::load_adapter_config(dir / "adapter.yaml");
         const adapter::Adapter preview_adapter(adapter_config); // 非 Auto 预览只做坐标转换
         const auto actions_config = app::load_actions_config(dir / "actions.yaml");
-        const auto control_config = controller::load_controller_config(dir / "controller.yaml");
-        app::StateMachine actions(actions_config, adapter_config, control_config);
-        const controller::Controller motion_controller(control_config); // 保角与 RFID 对位共用控制增益
+        app::StateMachine actions(actions_config, adapter_config,
+                                  controller::load_controller_config(dir / "controller.yaml"));
         camera::Camera cam(camera::load_camera_config(dir / "camera.yaml"));
         mark::Pipeline pipeline(dir);
         std::optional<display::Display> screen;
@@ -392,7 +388,6 @@ namespace
                     (target == Target::Mark ? input.mark : input.tag) = obs;
                     current.car_velocity = input.car_velocity;
                     current.car_angular_velocity = input.car_angular_velocity;
-                    round.odom.update(input.car_velocity, input.car_angular_velocity, dt);
                     if (!driving)
                     {
                         actions.update(input);
@@ -429,66 +424,17 @@ namespace
 
                     // 6. 记录实测侧别，确定扫向。平滑后预测近距并预留退速，再限速和预测方位。
                     const bool follow = step.action == Action::Follow;
-                    const bool mark_search = app::is_mark_search(executed);
-                    const bool active_recovery = round.active_recovery();
-                    auto info = actions.action_info();
-                    const auto rfid_leg = round.rfid_leg;
-                    std::optional<double> hold_error;
-                    const auto keep_heading = [&](double goal)
-                    {
-                        hold_error = controller::wrap_angle(goal - round.odom.yaw);
-                        info.desired.target_heading = 0.0;
-                    };
                     const auto moving = [](const controller::Command &value)
                     {
                         return value.velocity.x != 0.0 || value.velocity.y != 0.0 ||
                                value.angular_velocity != 0.0;
                     };
                     const double frame_period = dt > 0.0 && !expired ? dt : 1.0 / 23.0;
-                    app::record_side(round, measured, current, config);
                     record.raw = command;
-                    if (mark_search)
-                    {
-                        // 先给本帧重获机会，最后一拍找到也可以直接回 Follow。
-                        app::confirm_stage(round, measured, aligned, false, conditions,
-                                           current, now, config, adapter_config);
-                        command = round.stage == executed ?
-                            app::search_mark(round, current.target_heading, now, config, motion_controller)
-                            : controller::Command{};
-                        if (executed == Stage::LateralSearchMark && round.mark_search)
-                            keep_heading(round.mark_search->heading);
-                        if (round.stage == Stage::ExitLateralTag)
-                        {
-                            // 本轮放弃 MARK，取消未确认的投放重发。
-                            link.cancel_pending_action();
-                            round.delivery = DeliverState::WaitWindow;
-                            round.deliverable = false;
-                        }
-                        record.raw = command;
-                    }
-                    else if (step.action == Action::SearchRotate)
+                    app::record_side(round, measured, current, config);
+                    if (step.action == Action::SearchRotate)
                         command.angular_velocity = app::scan_omega(
                             round, command.angular_velocity, current.target_heading, now, config);
-                    else if (driving || executed == Stage::ExitLateralTag)
-                    {
-                        keep_heading(round.held_yaw);
-                        command.angular_velocity = app::hold_heading(motion_controller,
-                                                                     round.odom.yaw, round.held_yaw);
-                        record.raw = command;
-                    }
-                    else if (executed == Stage::ExitAlignTag || executed == Stage::Backup)
-                    {
-                        if (measured && current.target_position)
-                            round.tag_point = round.odom.world_point(*current.target_position);
-                        if (executed == Stage::Backup)
-                        {
-                            keep_heading(round.held_yaw);
-                            command = app::rfid_command(round, adapter_config.backup_target_position,
-                                                        now, config, motion_controller,
-                                                        current, info.desired);
-                            record.raw = command;
-                        }
-                    }
 
                     record.scan_omega = command.angular_velocity;
                     const bool smooth = follow && current.target_position && moving(command);
@@ -502,6 +448,7 @@ namespace
                                                      config.speed_filter_tau_s);
                     }
                     round.follow_history = smooth;
+                    const bool active_recovery = round.active_recovery();
                     const auto projected = app::limit_approach(
                         command, state, current.car_velocity, active_recovery, config);
                     const auto limited = app::limit_velocity(projected, config);
@@ -523,11 +470,7 @@ namespace
                         record.measured = measured;
                         record.expired = expired;
                         record.freshness = actions.freshness(target);
-                        record.info = info;
-                        record.odom_yaw = round.odom.yaw;
-                        record.hold_error = hold_error;
-                        if (executed == Stage::Backup)
-                            record.rfid_leg = rfid_leg;
+                        record.info = actions.action_info();
                         // TAG 对正时仍按接近位置复核，动作本身只控航向。
                         if (executed == Stage::ExitAlignTag)
                             record.info.desired.target_position = adapter_config.approach_target_position;
@@ -548,17 +491,14 @@ namespace
                         record.deliverable = round.deliverable;
                         record.after = round.delivery;
                         record.settled = round.settled;
-                        record.zone = !mark_search ? round.zone :
-                            executed == Stage::LateralSearchMark ? app::SearchZone::Lateral :
-                            app::SearchZone::Half;
+                        record.zone = round.zone;
                         record.last_side = round.last_side;
                         record.edge_side = round.edge_side;
-                        if (record.zone != app::SearchZone::None && executed == round.stage)
+                        if (round.zone != app::SearchZone::None)
                             record.sweep_s = Seconds(now - round.sweep_start.value_or(round.entered)).count();
                     }
-                    if (!mark_search)
-                        app::confirm_stage(round, measured, aligned, edge_stop, conditions,
-                                           current, now, config, adapter_config);
+                    app::confirm_stage(round, measured, aligned, edge_stop, conditions,
+                                       current, now, config, adapter_config);
                     command = limited.scaled(scale);
                     last_sent = {command.velocity.x, command.velocity.y, command.angular_velocity};
                     const auto sent_at = Clock::now();
@@ -583,14 +523,10 @@ namespace
                         record.sent = command;
                         log.frame(std::move(record), sent_at, out, pipeline.last_detection(),
                                   pipeline.last_tag_detection(), pose);
-                        const char *reason = "Confirmed";
-                        if (mark_search && round.stage != Stage::FollowMark)
-                            reason = round.stage == Stage::ExitLateralTag ? "SearchExhausted" :
-                                     round.stage == Stage::LateralSearchMark ? "Realigned" : "SweepEnded";
-                        else if (!mark_search && round.edge_side != 0)
-                            reason = "Edge";
-                        else if (executed == Stage::ExitAlignTag && round.stage == Stage::ExitFollowTag)
-                            reason = "PositionLost";
+                        const char *reason = round.edge_side != 0 ? "Edge"
+                                           : executed == Stage::ExitAlignTag &&
+                                             round.stage == Stage::ExitFollowTag ? "PositionLost"
+                                           : "Confirmed";
                         log_transition(log, executed, round.stage, reason);
                     }
                 }

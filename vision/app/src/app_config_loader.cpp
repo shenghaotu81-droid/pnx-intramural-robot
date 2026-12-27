@@ -28,16 +28,6 @@ namespace app
             fs["enter_drive_time_s"] >> config.enter_drive_time_s;
         if (!fs["scan_flip_interval_s"].empty())
             fs["scan_flip_interval_s"] >> config.scan_flip_interval_s;
-        if (!fs["mark_search_sweep_rad"].empty())
-            fs["mark_search_sweep_rad"] >> config.mark_search_sweep_rad;
-        if (!fs["mark_search_distance_m"].empty())
-            fs["mark_search_distance_m"] >> config.mark_search_distance_m;
-        if (!fs["mark_search_speed_mps"].empty())
-            fs["mark_search_speed_mps"] >> config.mark_search_speed_mps;
-        if (!fs["rfid_retry_x_m"].empty())
-            fs["rfid_retry_x_m"] >> config.rfid_retry_x_m;
-        if (!fs["rfid_retry_y_m"].empty())
-            fs["rfid_retry_y_m"] >> config.rfid_retry_y_m;
         if (!fs["search_angular_velocity_radps"].empty())
             fs["search_angular_velocity_radps"] >> config.search_angular_velocity_radps;
         if (!fs["search_left_heading_rad"].empty())

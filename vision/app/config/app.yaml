@@ -18,19 +18,10 @@ enter_drive_time_s: 0.0
 
 # 开局未锚定时先转 T 秒，之后每 2T 秒换向。越大扫得越宽，0 不换向。
 scan_flip_interval_s: 2.5
-# MARK 单侧旋转搜索幅度，rad。0 直接转正。
-mark_search_sweep_rad: 1.0
-# MARK 横扫单程距离，m。扫到端点后返回，0 跳过横扫。
-mark_search_distance_m: 1.42
-# MARK 横扫速率，m/s。0 跳过横扫。
-mark_search_speed_mps: 0.3
-# RFID 前后、左右重试的单侧幅度，m。0 跳过该轴的位移。
-rfid_retry_x_m: 0.15
-rfid_retry_y_m: 0.15
 # 锚定后及丢检重找的转速，rad/s。取绝对值，越大扫得越快，0 停转。
 search_angular_velocity_radps: 0.2
 # 摆扫左界，rad。越小越靠左，0 到中心为止。
-search_left_heading_rad: -0.5
+search_left_heading_rad: -0.3
 # 摆扫右界，rad。越大越靠右，0 到中心为止。
 search_right_heading_rad: 0.5
 # 半区摆扫时限，s。越大在丢失侧停留越久，0 直接扫全区。
