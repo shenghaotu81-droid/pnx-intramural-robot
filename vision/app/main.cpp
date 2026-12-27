@@ -13,6 +13,7 @@
 #include "serial/config_loader.hpp"
 #include "serial/serial.hpp"
 #include "speed_sender.hpp"
+#include "src/auto_log.hpp"
 #include "src/round.hpp"
 #include "state_machine.hpp"
 #include "vision/pipeline.hpp"
@@ -26,6 +27,7 @@
 #include <filesystem>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <variant>
 
 namespace
@@ -63,9 +65,35 @@ namespace
         return steps[static_cast<std::size_t>(stage)];
     }
 
-    // 投放消息。切出 Auto 由主循环处理，退出段不再接受投放状态转移。
-    void handle_delivery(Round &round, serial::Serial &link, const serial::Message &message)
+    const char *mode_name(serial::Mode mode)
     {
+        return mode == serial::Mode::Auto ? "Auto" : mode == serial::Mode::Manual ? "Manual" : "Fault";
+    }
+
+    // 转移事件只记录已经发生的变化，不另判阈值。
+    void log_transition(app::AutoLog &log, Stage from, Stage to, const char *reason)
+    {
+        if (from != to)
+            log.event("Stage", step_for(from).name, step_for(to).name, reason);
+    }
+
+    // 投放消息。切出 Auto 由主循环处理，退出段不再接受投放状态转移。
+    void handle_delivery(Round &round, serial::Serial &link, const serial::Message &message,
+                         app::AutoLog &log)
+    {
+        // 先记录串口库交付的消息，退出段收到的迟到事件也可查。
+        if (const auto *event = std::get_if<serial::EventReported>(&message))
+        {
+            const char *name = event->event == serial::Event::Deliverable ? "Deliverable"
+                             : event->event == serial::Event::CannotDeliver ? "CannotDeliver"
+                             : "Delivered";
+            log.event(name);
+        }
+        else if (std::holds_alternative<serial::ActionAcked>(message))
+            log.event("ActionAcked");
+        else if (std::holds_alternative<serial::ActionFailed>(message))
+            log.event("ActionFailed");
+
         if (round.stage >= Stage::ExitAlignMark)
             return;
 
@@ -80,7 +108,11 @@ namespace
             round.delivery = DeliverState::WaitWindow;
             round.window_frames = 0;
             if (event->event == serial::Event::Delivered)
+            {
+                const auto from = round.stage;
                 round.enter(Stage::ExitAlignMark, Clock::now());
+                log_transition(log, from, round.stage, "Delivered");
+            }
         }
         else if (round.delivery == DeliverState::WaitAck)
         {
@@ -145,28 +177,21 @@ namespace
         return obs;
     }
 
-    // 投放满帧时当帧发一次。失败和超时都从零重新计数，等 ACK 期间由串口库重发。
-    bool check_window(Round &round, serial::Serial &link, bool measured,
-                      const controller::CurrentState &current,
-                      const app::AppConfig &config, const adapter::AdapterConfig &adapter)
+    // 投放满帧时当帧发一次。清零后重数，等 ACK 期间由串口库重发。
+    void send_deliver(Round &round, serial::Serial &link, app::AutoLog &log)
     {
-        const bool window = measured && round.delivery == DeliverState::WaitWindow &&
-                            round.deliverable && app::mark_in_place(current, config, adapter);
-        round.window_frames = window ? round.window_frames + 1 : 0;
-        if (window && round.window_frames >= config.deliver_settle_frames)
+        round.window_frames = 0;
+        try
         {
-            round.window_frames = 0;
-            try
-            {
-                link.send_action(serial::Action::Deliver);
-                round.delivery = DeliverState::WaitAck;
-            }
-            catch (const std::runtime_error &)
-            {
-                // 首发失败不进入等待，本帧照常下发跟随速度，下一帧重新数窗口。
-            }
+            link.send_action(serial::Action::Deliver);
+            round.delivery = DeliverState::WaitAck;
+            log.event("Deliver");
         }
-        return window;
+        catch (const std::runtime_error &)
+        {
+            // 首发失败不进入等待，本帧照常下发跟随速度。
+            log.event("DeliverSendFailed");
+        }
     }
 
     // 显示只读本帧数据。MARK 尚未建轨时也可看检测框，TAG 角点按位姿的检测序号取。
@@ -236,6 +261,7 @@ namespace
             std::fprintf(stderr, "GYRO_UNAVAILABLE: %s\n", error.what());
         }
 
+        app::AutoLog log(config.log_enabled, dir);
         serial::Mode mode = serial::Mode::Manual;
         Round round;
         serial::VelocityCommand last_sent{};
@@ -246,6 +272,7 @@ namespace
 
         // 2. 读帧前和处理后各排空一次串口。同批消息按到达顺序处理，保留换轮后的事件。
         std::optional<serial::VelocityFeedback> feedback;
+        Clock::time_point feedback_at{}; // 主循环取出本轮最后一条反馈的时刻
         const auto poll = [&]()
         {
             bool new_round = false;
@@ -255,6 +282,7 @@ namespace
                 {
                     if (change->mode == mode)
                         continue;
+                    const auto previous = mode;
                     mode = change->mode;
                     last_sent = {};
                     round.follow_history = false;
@@ -262,10 +290,12 @@ namespace
                     if (mode != serial::Mode::Auto)
                     {
                         link.cancel_pending_action();
+                        log.end(mode_name(mode));
                         continue;
                     }
 
                     // 仅非 Auto → Auto 复位。换检测目标时保留动作库的航向与定位。
+                    log.begin(mode_name(previous));
                     new_round = true;
                     pipeline.reset();
                     actions.reset();
@@ -275,13 +305,20 @@ namespace
                     feedback.reset();
                 }
                 else if (const auto *v = std::get_if<serial::VelocityFeedback>(&*message))
+                {
                     feedback = *v;
+                    if (log.recording())
+                        feedback_at = Clock::now();
+                }
                 else if (mode == serial::Mode::Auto)
-                    handle_delivery(round, link, *message);
+                    handle_delivery(round, link, *message, log);
             }
             if (mode == serial::Mode::Auto && round.delivery == DeliverState::WaitDelivered &&
                 Clock::now() - round.ack_at >= Seconds(config.delivered_timeout_s))
+            {
                 round.delivery = DeliverState::WaitWindow;
+                log.event("DeliveredTimeout");
+            }
             return new_round;
         };
 
@@ -311,6 +348,7 @@ namespace
 
                 // 退出 Auto 已置零，本帧只预览。命令年龄包含本轮 I2C 耗时。
                 const auto now = Clock::now();
+                const bool first = !previous_us;
                 const double dt = previous_us ? (frame.timestamp_us - *previous_us) * 1e-6 : 0.0;
                 previous_us = frame.timestamp_us;
                 const auto *pose = measured_pose(out, frame, target);
@@ -341,6 +379,8 @@ namespace
                     current.car_angular_velocity = input.car_angular_velocity;
                     actions.update(input);
                     app::check_timeout(round, actions, now, config);
+                    log_transition(log, executed, round.stage,
+                                   executed == Stage::ExitLateralTag ? "LateralTimeout" : "Lost");
 
                     // 5. 保存当帧阶段，tick 后再看定位和位置。连续确认的转移从下一帧生效。
                     executed = round.stage;
@@ -354,9 +394,18 @@ namespace
 
                     // Align 本身只转不移。用限幅前的角速度判断，未锚定的零速不算对正。
                     const bool aligned = state && command.angular_velocity == 0.0;
+                    const bool measured = pose != nullptr;
+                    app::DeliverWindow conditions;
+                    app::LogFrame record{};
+                    record.before = round.delivery;
                     if (executed == Stage::FollowMark)
-                        window = check_window(round, link, pose != nullptr, current, config,
-                                              adapter_config);
+                    {
+                        conditions = app::in_deliver_window(current, adapter_config, config);
+                        window = round.count_window(measured, conditions);
+                        record.window_frames = round.window_frames;
+                        if (window && round.window_frames >= config.deliver_settle_frames)
+                            send_deliver(round, link, log);
+                    }
 
                     // 6. 记录实测侧别，确定扫向。平滑后预测近距并预留退速，再限速和预测方位。
                     const bool follow = step.action == Action::Follow;
@@ -366,11 +415,13 @@ namespace
                                value.angular_velocity != 0.0;
                     };
                     const double frame_period = dt > 0.0 && !expired ? dt : 1.0 / 23.0;
-                    app::record_side(round, pose != nullptr, current, config);
+                    record.raw = command;
+                    app::record_side(round, measured, current, config);
                     if (step.action == Action::SearchRotate)
                         command.angular_velocity = app::scan_omega(
                             round, command.angular_velocity, current.target_heading, now, config);
 
+                    record.scan_omega = command.angular_velocity;
                     const bool smooth = follow && current.target_position && moving(command);
                     if (smooth)
                     {
@@ -382,20 +433,75 @@ namespace
                                                      config.speed_filter_tau_s);
                     }
                     round.follow_history = smooth;
+                    const bool active_recovery = round.active_recovery();
                     const auto projected = app::limit_approach(
-                        command, state, current.car_velocity, round.active_recovery(), config);
+                        command, state, current.car_velocity, active_recovery, config);
                     const auto limited = app::limit_velocity(projected, config);
                     const double scale = follow && pose
                         ? app::follow_scale(limited, target, current, frame_period, config)
                         : 1.0;
                     const bool edge_stop = scale == 0.0 && moving(limited.motion);
 
-                    app::confirm_stage(round, pose != nullptr, aligned, edge_stop, current, now,
-                                       config, adapter_config);
+                    // 连续确认可能切阶段，先留住本拍的搜索范围、计数和投放状态。
+                    if (log.recording())
+                    {
+                        record.id = frame.frame_id;
+                        record.stamp_us = frame.timestamp_us;
+                        if (!first)
+                            record.dt = dt;
+                        record.stage = step.name;
+                        record.target = target;
+                        record.action = step.action;
+                        record.measured = measured;
+                        record.expired = expired;
+                        record.freshness = actions.freshness(target);
+                        record.info = actions.action_info();
+                        // TAG 对正时仍按接近位置复核，动作本身只控航向。
+                        if (executed == Stage::ExitAlignTag)
+                            record.info.desired.target_position = adapter_config.approach_target_position;
+                        record.state = state;
+                        record.current = current;
+                        record.gyro = gyro_omega;
+                        record.feedback = feedback;
+                        if (feedback)
+                            record.feedback_age = Seconds(now - feedback_at).count();
+                        record.smooth = command;
+                        record.projected = projected;
+                        record.limited = limited;
+                        record.scale = scale;
+                        record.active_recovery = active_recovery;
+                        record.edge_stop = edge_stop;
+                        record.conditions = conditions;
+                        record.window = window;
+                        record.deliverable = round.deliverable;
+                        record.after = round.delivery;
+                        record.settled = round.settled;
+                        record.zone = round.zone;
+                        record.last_side = round.last_side;
+                        record.edge_side = round.edge_side;
+                        if (round.zone != app::SearchZone::None)
+                            record.sweep_s = Seconds(now - round.sweep_start.value_or(round.entered)).count();
+                    }
+                    app::confirm_stage(round, measured, aligned, edge_stop, conditions,
+                                       current, now, config, adapter_config);
                     command = limited.scaled(scale);
                     last_sent = {command.velocity.x, command.velocity.y, command.angular_velocity};
-                    valid_until = Clock::now() + lifetime;
+                    const auto sent_at = Clock::now();
+                    valid_until = sent_at + lifetime;
                     sender.set_velocity(last_sent, valid_until);
+
+                    // 先发布速度，再交付本帧记录。写线程不持有管线缓存。
+                    if (log.recording())
+                    {
+                        record.sent = command;
+                        log.frame(std::move(record), sent_at, out, pipeline.last_detection(),
+                                  pipeline.last_tag_detection(), pose);
+                        const char *reason = round.edge_side != 0 ? "Edge"
+                                           : executed == Stage::ExitAlignTag &&
+                                             round.stage == Stage::ExitFollowTag ? "PositionLost"
+                                           : "Confirmed";
+                        log_transition(log, executed, round.stage, reason);
+                    }
                 }
 
                 completed = true;
@@ -436,6 +542,7 @@ namespace
                 // 控制帧失败不刷新命令有效期，发送线程到期归零。仅显示失败保留本帧计数。
                 if (!completed)
                     round.clear_counts();
+                log.event(completed ? "DisplayFailed" : "FrameFailed");
             }
         }
     }
@@ -443,7 +550,7 @@ namespace
 
 int main()
 {
-    // 启动失败只记一次原因。运行时不逐帧写日志。
+    // 标准错误仍追加到原文件。逐帧记录单独按轮写 CSV。
     auto *const log = std::freopen("/root/app.log", "a", stderr);
     try
     {

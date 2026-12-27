@@ -1,8 +1,6 @@
 // 正式主程序的阶段转移和扫描方向。
 #include "round.hpp"
 
-#include "deliver_window.hpp"
-
 #include <algorithm>
 #include <cmath>
 
@@ -48,6 +46,7 @@ namespace app
     {
         if (round.stage == Stage::EnterSearchMark && !heading)
         {
+            round.zone = SearchZone::Opening;
             // 开局先扫 T 秒，之后每 2T 秒反向。
             const double t = config.scan_flip_interval_s;
             const double elapsed = Seconds(now - round.entered).count();
@@ -73,7 +72,9 @@ namespace app
         round.scan_at = now;
 
         // 半区以 0 为内界。超时后放开内界，延续上一拍扫向。
-        const bool half = now - *round.sweep_start < Seconds(config.search_half_zone_timeout_s);
+        const bool half = round.last_side != 0.0 &&
+                          now - *round.sweep_start < Seconds(config.search_half_zone_timeout_s);
+        round.zone = half ? SearchZone::Half : SearchZone::Full;
         const double lo = half && round.last_side < 0.0 ? 0.0 : config.search_left_heading_rad;
         const double hi = half && round.last_side > 0.0 ? 0.0 : config.search_right_heading_rad;
         const double theta = heading.value_or(Seconds(round.scan_time).count() * speed);
@@ -88,22 +89,10 @@ namespace app
         return round.scan_direction * speed;
     }
 
-    bool mark_in_place(const controller::CurrentState &current, const AppConfig &config,
-                       const adapter::AdapterConfig &adapter)
-    {
-        if (!current.target_position || !current.target_heading)
-            return false;
-
-        const auto &p = *current.target_position;
-        const auto &goal = adapter.follow_target_position;
-        return in_deliver_window({p.x - goal.x, p.y - goal.y},
-                                 *current.target_heading - adapter.follow_target_heading,
-                                 current.target_velocity, true, config);
-    }
-
     void confirm_stage(Round &round, bool measured, bool aligned, bool edge_stop,
-                       const controller::CurrentState &current, Clock::time_point now,
-                       const AppConfig &config, const adapter::AdapterConfig &adapter)
+                       const DeliverWindow &window, const controller::CurrentState &current,
+                       Clock::time_point now, const AppConfig &config,
+                       const adapter::AdapterConfig &adapter)
     {
         const auto confirm = [&](bool reached, Stage next, double edge = 0.0)
         {
@@ -142,7 +131,7 @@ namespace app
             confirm(reacquired(), Stage::FollowMark);
             break;
         case Stage::FollowMark:
-            if (!confirm_edge(Stage::SearchMark, edge_stop && mark_in_place(current, config, adapter)))
+            if (!confirm_edge(Stage::SearchMark, window.in_place()))
                 round.settled = 0;
             break;
         case Stage::ExitAlignMark:

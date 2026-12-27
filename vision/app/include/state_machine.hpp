@@ -33,6 +33,9 @@ namespace app
         // 上帧命令、两路观测、新鲜度及去重和计时用的时戳。保留当前平移搜索速度。
         void reset();
 
+        // 返回上次 tick 的航向量测和处理结果、距离有效性及动作期望值。
+        const ActionInfo &action_info() const { return info_; }
+
         // 返回定位状态 θ 和 d，未锚定时为空。换目标后首次校正前，d 仍对应原参照线。
         std::optional<localization::State> state() const;
 
@@ -67,7 +70,7 @@ namespace app
         TargetHistory tag_history_;                  // TAG 检出和去重时戳
         std::optional<std::int64_t> previous_us_;    // 上帧时刻，首帧为空
         std::optional<adapter::Target> last_target_; // 上帧目标，切换时打断航向重捕
-        bool distance_valid_ = false;                // 当前目标是否已校正过 d
+        ActionInfo info_{};                          // 上次 tick 的只读结果
         std::optional<double> held_heading_;         // 平移搜索保持角，rad，未锚定时为空
         controller::Command last_command_{};         // 上帧 tick 返回的速度指令
     };

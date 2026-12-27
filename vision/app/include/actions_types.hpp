@@ -20,6 +20,18 @@ namespace app
         Backup         // 纵向调距并保角
     };
 
+    // 本帧 yaw 的处理结果。重复或过旧的量测未送滤波器。
+    enum class YawResult { Missing, Skipped, Rejected, Accepted };
+
+    // tick 的只读结果，保留当帧的输入和动作实际采用的期望值。
+    struct ActionInfo
+    {
+        std::optional<double> yaw;                  // 滤波前的车体系航向，rad
+        YawResult yaw_result = YawResult::Missing; // 本帧航向处理结果
+        bool distance_valid = false;               // d 已切到本目标参照线
+        controller::DesiredState desired{};        // 横移时含保持角
+    };
+
     // 单个目标的相机系观测。预测或沿用旧位置时不更新检出时刻。
     struct TargetObservation
     {

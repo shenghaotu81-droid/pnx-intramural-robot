@@ -12,7 +12,7 @@ if(NOT TARGET localization)
     add_subdirectory(../localization localization)
 endif()
 
-# 正式 app 组件库：速度发送线程、动作库和主程序的配置、投放窗口与限幅。
+# 正式 app 组件库：速度发送线程、动作库和主程序的配置、投放窗口、限幅和逐轮日志。
 add_library(app
     src/speed_sender.cpp
     src/state_machine.cpp
@@ -22,8 +22,10 @@ add_library(app
     src/deliver_window.cpp
     src/limits.cpp
     src/round.cpp
+    src/auto_log.cpp
 )
-target_include_directories(app PUBLIC include ../serial/include)
+# 日志只读取管线已有的结果类型，独立主机测试无需链接管线。
+target_include_directories(app PUBLIC include ../serial/include PRIVATE ../pipeline/include)
 target_compile_features(app PUBLIC cxx_std_17)
 target_link_libraries(app PUBLIC Threads::Threads adapter controller localization opencv_core)
 

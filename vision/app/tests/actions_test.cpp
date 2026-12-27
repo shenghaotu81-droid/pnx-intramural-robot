@@ -188,6 +188,8 @@ namespace
         input.mark = observation(0, 1, 0, 0);
         step(machine, input, Action::Align);
 
+        check(machine.action_info().yaw_result == app::YawResult::Accepted &&
+              machine.action_info().distance_valid, "missing initial yaw acceptance");
         // 前两个越门限读数都被拒收，重复、倒序量测既不计数也不清窗。
         for (int stamp : {1, 1, 2, 2, 1})
         {
@@ -195,6 +197,10 @@ namespace
             input.mark = observation(stamp, 2, 0, 0.4);
             step(machine, input, Action::Align);
             expect_state(machine, 0, 1);
+            const auto expected = input.now_us == 1 || input.now_us == 3
+                ? app::YawResult::Rejected : app::YawResult::Skipped;
+            check(machine.action_info().yaw_result == expected &&
+                  near(machine.action_info().yaw.value(), 0.4), "wrong yaw gate or skipped status");
         }
         // 当前时刻 5 μs，最近检出仍是 2 μs，即使该帧 yaw 被拒收。
         check(near(machine.freshness(Target::Mark).value(), 3e-6), "out-of-order detection");
@@ -236,6 +242,7 @@ namespace
             input.tag = observation(stamp, 2, 0, 0.4);
             expect_command(step(machine, input, Action::Backup, Target::Tag), 0, 0, 0);
             expect_state(machine, 0, 1);
+            check(!machine.action_info().distance_valid, "old MARK distance marked valid");
             check(near(machine.freshness(Target::Tag).value(), 2e-6), "TAG freshness");
         }
 
@@ -312,6 +319,8 @@ namespace
         machine.set_search_lateral_velocity(0.25);
         input.now_us = 100000;
         expect_command(move(), 0, 0.25, -0.3);
+        check(near(machine.action_info().desired.target_heading.value(), 0.2) &&
+              machine.action_info().yaw_result == app::YawResult::Missing, "wrong lateral snapshot");
         step(machine, input, Action::Align);
         expect_command(move(), 0, 0.25, 0);
         input.now_us += 100000;

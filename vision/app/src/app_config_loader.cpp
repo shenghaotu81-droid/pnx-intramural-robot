@@ -15,6 +15,8 @@ namespace app
         AppConfig config;
         if (!fs["display_enabled"].empty())
             fs["display_enabled"] >> config.display_enabled;
+        if (!fs["log_enabled"].empty())
+            config.log_enabled = fs["log_enabled"].real() != 0;
         if (!fs["settle_frames"].empty())
             fs["settle_frames"] >> config.settle_frames;
         if (!fs["deliver_settle_frames"].empty())

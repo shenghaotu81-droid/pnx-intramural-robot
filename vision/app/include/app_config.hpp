@@ -7,6 +7,7 @@ namespace app
     struct AppConfig
     {
         bool display_enabled = true; // 调试时推屏，比赛时关闭
+        bool log_enabled = false;    // 每轮 Auto 写一份 CSV，比赛时关闭
 
         int settle_frames = 3;         // 找到目标、卡边、到位和对正的连续确认帧数
         int deliver_settle_frames = 5; // 投放窗口连续确认帧数

@@ -2,6 +2,7 @@
 ---
 # 各项取不同于默认值的数，分开核对连续帧数、搜索和丢检时限。
 display_enabled: 0
+log_enabled: -2
 settle_frames: 4
 deliver_settle_frames: 7
 scan_flip_interval_s: 1.5

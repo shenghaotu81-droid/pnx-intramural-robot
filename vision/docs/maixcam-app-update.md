@@ -10,11 +10,12 @@
 
 - **改已有 `.cpp` 或 `.hpp`**，直接打包。新增 `.cpp` 落在 `main/CMakeLists.txt` 已扫描的目录时会自动纳入。换入口、新增其他目录或接入新的库时，更新该 CMake 文件里的源码、头文件路径或链接依赖。
 - **新增或修改 YAML**，把对应文件放到部署仓库的 `config/`，打包时会带上整个目录。例如 `cp ../pnx-intramural-robot/vision/pipeline/config/detector.yaml config/`。只改代码时直接沿用现有配置，保留实机标定和已调好的参数。
-- **准备升级**，沿用部署仓根目录 `app.yaml` 的 `id`，递增 `version`，例如从 `'0.1.0'` 升到 `'0.1.1'`。保留上版 ZIP 和对应的板端配置。
+- **准备升级**，沿用部署仓根目录 `app.yaml` 的 `id`，递增 `version`，例如从 `'0.1.0'` 升到 `'0.1.1'`。同步更新[逐轮日志](../app/src/auto_log.cpp)文件头和[日志测试](../app/tests/auto_log_test.cpp)中的版本号。保留上版 ZIP 和对应的板端配置。
 - **首次切到正式程序**，比赛仓须含 [main.cpp](../app/main.cpp) 和串口取消接口。部署仓的[主组件](https://github.com/shenghaotu81-droid/pnx-maixcam-app/blob/main/main/CMakeLists.txt)编译正式入口和各库。`config/` 随包带[主程序配置](../app/config/app.yaml)和[动作配置](../app/config/actions.yaml)。上板前先核对[联调条件](../app/docs/main-design.md#联调条件)。
 
 ### 历次配置迁移
 
+- **升级正式版 1.0.7 时**，在板上 `/root/config/app.yaml` 增加 `log_enabled: 1`，同步实车基线 `deliver_relative_speed_max_mps: 0.2`，重启生效。未配开关时不写日志。检查每轮 Auto 的 CSV 文件头和投放窗口，比赛前设 `log_enabled: 0` 并重启。 [导出与排查](../app/README.md#auto-逐轮日志) · [实施报告](../app/docs/main-auto-log-report.md)
 - **升级正式版 1.0.6 时**，先备份板上的 `/root/config`。按[三份配置迁移清单](../app/docs/main-search-recovery-report.md#板端配置迁移)更新 `adapter.yaml`、`actions.yaml` 和 `app.yaml`，重启生效。开局转速从调试用的 0 恢复为 0.2 rad/s。丢检转速独立配置，原来的大角度摆扫和动作库左右界已删除。近距预测设为 0 可单独对照原来的距离判断。
 - **升级正式版 1.0.5 时**，在板上 `/root/config/app.yaml` 增加 `bearing_lookahead_s: 0.2` 并重启。缺项也取 0.2 s，设为 0 只恢复一帧预测，关闭方位限制仍将任一方位界设为 0。保留板端近距线 0.22 m 和退让增益 1.5。跟随和旋转重找 TAG 时也可主动退让。方位压停仍保留退速。[改动与核包](../app/docs/main-bearing-lookahead-report.md)
 - **升级正式版 1.0.4 时**，在板上 `/root/config/app.yaml` 增加 `approach_recovery_gain: 1.5`，缺项也会启用。保留板端 `min_distance_m: 0.22` 及其他实测参数。仅跟随和重找 MARK 时主动退让。增益设为 0 恢复只禁止靠近，近距线设为 0 则关闭整项保护。改后重启。[退让与核包](../app/docs/main-approach-recovery-report.md)
@@ -50,17 +51,17 @@ export PNX_VISION_DIR="$HOME/projects/pnx-intramural-robot/vision"
 maixcdk release -p maixcam --toolchain-id default
 ```
 
-在 `dist/` 取本次版本的 ZIP。先结束板上正在运行的旧版，再在应用商店扫新包的二维码。以下以 App ID `pnx_vision`、版本 `1.0.6` 为例，执行时使用 `app.yaml` 中的实际值。
+在 `dist/` 取本次版本的 ZIP。先结束板上正在运行的旧版，再在应用商店扫新包的二维码。以下以 App ID `pnx_vision`、版本 `1.0.7` 为例，执行时使用 `app.yaml` 中的实际值。
 
 ```bash
-maixtool deploy --pkg dist/pnx_vision_v1.0.6.zip
+maixtool deploy --pkg dist/pnx_vision_v1.0.7.zip
 ```
 
 也可以用 SSH 安装，把下面的地址换成板子 IP。
 
 ```bash
-scp dist/pnx_vision_v1.0.6.zip root@192.168.1.50:/root/
-ssh root@192.168.1.50 'app_store_cli install /root/pnx_vision_v1.0.6.zip'
+scp dist/pnx_vision_v1.0.7.zip root@192.168.1.50:/root/
+ssh root@192.168.1.50 'app_store_cli install /root/pnx_vision_v1.0.7.zip'
 ```
 
 ## 3. 同步改过的配置并启动
@@ -76,6 +77,8 @@ cp /maixapp/apps/pnx_vision/config/detector.yaml /root/config/
 按 `app.yaml` 中的显示名称从板上启动器打开视觉 App，复测这次改动。核对 Auto 进入、投放事件、动作 ACK、超时重发、Manual/Fault 退出和再次进入。启动报错时查看 `/root/app.log`，复现后先保存再重启。 [配置与日志](../app/README.md#板端部署配置) · [串口协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md)
 
 ## 4. 回退
+
+**从正式版 1.0.7 回退。** 重装 1.0.6 后忽略 `log_enabled`，板上的投放速度阈值仍然生效。需要复现实测时恢复对应的配置备份。
 
 **从正式版 1.0.6 回退。** 保留的 1.0.5 ZIP 早于实车基线 `43c962e`。重装后还需恢复升级前备份的三份配置，避免旧版按默认大角度搜索。
 

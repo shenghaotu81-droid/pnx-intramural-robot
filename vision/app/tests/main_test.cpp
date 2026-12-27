@@ -33,6 +33,7 @@ namespace
     {
         const auto actual = app::load_app_config(path);
         check(actual.display_enabled == expected.display_enabled &&
+                  actual.log_enabled == expected.log_enabled &&
                   actual.settle_frames == expected.settle_frames &&
                   actual.deliver_settle_frames == expected.deliver_settle_frames,
               "display or confirmation frames mismatch");
@@ -72,7 +73,7 @@ namespace
     void configuration()
     {
         check_config("../config/app.yaml", {});
-        check_config("config/app_override.yaml", {false, 4,    7,                // 显示和连续确认
+        check_config("config/app_override.yaml", {false, true, 4, 7,                // 显示和连续确认
                                                   1.5, -0.35, -0.4, 0.65, 9.0,   // 搜索
                                                   0.25,  1.75, 0.75,             // 无图与两路丢检
                                                   0.06,  0.02, 0.12,  0.09, 3.5, // 投放
@@ -98,7 +99,20 @@ namespace
 
     void deliver_window()
     {
-        using app::in_deliver_window;
+        // 目标设在原点，直接用位置和航向误差核对边界。
+        const auto ready = [](Vec2 error, double heading, std::optional<Vec2> velocity,
+                              bool deliverable, const AppConfig &config)
+        {
+            adapter::AdapterConfig goal;
+            goal.follow_target_position = {};
+            controller::CurrentState current{};
+            current.target_position = error;
+            current.target_heading = heading;
+            current.target_velocity = velocity;
+            app::Round round;
+            round.deliverable = deliverable;
+            return round.count_window(true, app::in_deliver_window(current, goal, config));
+        };
         const AppConfig config;
         const Vec2 stopped{};
         const double turn = 2 * std::acos(-1.0);
@@ -107,29 +121,50 @@ namespace
         for (double sign : {-1.0, 1.0})
         {
             check(
-                in_deliver_window({sign * 0.04, -sign * 0.03}, sign * 0.15, stopped, true, config),
+                ready({sign * 0.04, -sign * 0.03}, sign * 0.15, stopped, true, config),
                 "position or heading boundary rejected");
-            check(in_deliver_window({}, sign * (turn - 0.1), stopped, true, config),
+            check(ready({}, sign * (turn - 0.1), stopped, true, config),
                   "wrapped heading rejected");
-            check(!in_deliver_window({sign * 0.041, 0}, 0, stopped, true, config),
+            check(!ready({sign * 0.041, 0}, 0, stopped, true, config),
                   "longitudinal error accepted");
-            check(!in_deliver_window({0, sign * 0.031}, 0, stopped, true, config),
+            check(!ready({0, sign * 0.031}, 0, stopped, true, config),
                   "lateral error accepted");
-            check(!in_deliver_window({}, sign * 0.151, stopped, true, config),
+            check(!ready({}, sign * 0.151, stopped, true, config),
                   "heading error accepted");
         }
 
         // 两轴都未超限时模长仍可能超限。缺速度与实测静止要分开。
-        check(in_deliver_window({}, 0, Vec2{0.06, -0.07}, true, config), "slow motion rejected");
-        check(!in_deliver_window({}, 0, Vec2{0.08, -0.08}, true, config), "fast motion accepted");
-        check(!in_deliver_window({}, 0, Vec2{-0.1, 0}, true, config), "speed boundary accepted");
-        check(!in_deliver_window({}, 0, std::nullopt, true, config), "missing velocity accepted");
-        check(!in_deliver_window({}, 0, stopped, false, config), "delivery without permission");
+        check(ready({}, 0, Vec2{0.06, -0.07}, true, config), "slow motion rejected");
+        check(!ready({}, 0, Vec2{0.08, -0.08}, true, config), "fast motion accepted");
+        check(!ready({}, 0, Vec2{-0.1, 0}, true, config), "speed boundary accepted");
+        check(!ready({}, 0, std::nullopt, true, config), "missing velocity accepted");
+        check(!ready({}, 0, stopped, false, config), "delivery without permission");
+
+        // 缺速度和航向时仍保留两轴判定。等待、预测和不可投都清连续计数。
+        controller::CurrentState current{};
+        current.target_position = Vec2{0.5, 0.1};
+        auto detail = app::in_deliver_window(current, {}, config);
+        check(detail.x_ok == true && detail.y_ok == false && !detail.speed_ok &&
+              !detail.heading_ok && !detail.in_place(), "window components not independent");
+        current.target_position->y = 0;
+        current.target_heading = 0;
+        current.target_velocity = stopped;
+        detail = app::in_deliver_window(current, {}, config);
+        app::Round round;
+        check(!round.count_window(true, detail) && detail.in_place(), "delivery flag bypassed");
+        round.deliverable = true;
+        check(round.count_window(true, detail) && round.window_frames == 1 &&
+              !round.count_window(false, detail) && round.window_frames == 0, "coast counted");
+        for (auto state : {app::DeliverState::WaitAck, app::DeliverState::WaitDelivered})
+        {
+            round.delivery = state;
+            check(!round.count_window(true, detail) && round.window_frames == 0, "wait counted");
+        }
 
         // 核对配置覆盖后的窗口，纵向放宽、横向收紧。
         const auto tuned = app::load_app_config("config/app_override.yaml");
-        check(in_deliver_window({0.05, 0}, 0, stopped, true, tuned), "custom x tolerance ignored");
-        check(!in_deliver_window({0, 0.025}, 0, stopped, true, tuned),
+        check(ready({0.05, 0}, 0, stopped, true, tuned), "custom x tolerance ignored");
+        check(!ready({0, 0.025}, 0, stopped, true, tuned),
               "custom y tolerance ignored");
     }
 
@@ -322,7 +357,7 @@ namespace
         check(scale == 0.0 && near(stop.velocity.x, -0.03) && stop.velocity.y == 0 &&
                   stop.angular_velocity == 0, "edge stop lost recovery");
         for (int i = 0; i < config.settle_frames; ++i)
-            app::confirm_stage(round, true, false, scale == 0.0, current, {}, config, {});
+            app::confirm_stage(round, true, false, scale == 0.0, {}, current, {}, config, {});
         check(round.stage == app::Stage::ExitSearchTag, "recovery blocked edge search");
 
         // 固定退速贡献 −0.06 rad/s，剩余平移和转动贡献 +0.26 rad/s。
@@ -445,8 +480,11 @@ namespace
               speed({}, 7500ms) == 0.2 && speed({}, 8s, -0.3) == -0.3 &&
               speed({}, 9s, 0) == 0, "opening sweep timing or sign");
         round.last_side = 1;
+        check(round.zone == app::SearchZone::Opening, "wrong opening zone");
         check(speed(-0.1, 10s, 0) == 0.2 && speed(-0.3, 11s) == -0.2 &&
               speed(0, 17999ms) == 0.2, "anchored entry used opening speed or timer");
+
+        check(round.zone == app::SearchZone::Half, "wrong half zone");
 
         // 进搜索时在半区两侧之外，先朝内转。半区结束时不在中心反向。
         for (double side : {-1.0, 1.0})
@@ -479,7 +517,8 @@ namespace
         config.search_half_zone_timeout_s = 0;
         round.last_side = 1;
         round.enter(Stage::SearchMark, now);
-        check(speed(-0.3, 0s) == -0.2 && speed(0, 1s) == -0.2,
+        check(speed(-0.3, 0s) == -0.2 && speed(0, 1s) == -0.2 &&
+              round.zone == app::SearchZone::Full,
               "zero timeout kept half zone");
     }
 
@@ -595,7 +634,8 @@ namespace
         const auto confirm = [&](bool measured, bool edge_stop)
         {
             app::record_side(round, measured, current, config);
-            app::confirm_stage(round, measured, false, edge_stop, current, now, config, adapter);
+            const auto window = app::in_deliver_window(current, adapter, config);
+            app::confirm_stage(round, measured, false, edge_stop, window, current, now, config, adapter);
         };
 
         // 普通重找不要求回到方位界内，同样的实测在卡边重找时不能计数。

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "app_config.hpp"
+#include "deliver_window.hpp"
 #include "state_machine.hpp"
 
 #include <chrono>
@@ -31,6 +32,9 @@ namespace app
         WaitDelivered // 已确认，等投放完成事件
     };
 
+    // 当帧实际采用的搜索范围。
+    enum class SearchZone { None, Opening, Half, Full, Lateral };
+
     using Clock = std::chrono::steady_clock;
     using Seconds = std::chrono::duration<double>;
 
@@ -38,6 +42,7 @@ namespace app
     struct Round
     {
         Stage stage = Stage::EnterSearchMark;
+        SearchZone zone = SearchZone::None;           // 搜索动作选定的范围
         Clock::time_point entered;                    // 阶段开始时刻
         std::optional<Clock::time_point> sweep_start; // 开始小范围摆扫的时刻
         Clock::time_point scan_at;                    // 未锚定重找时上一拍扫转时刻
@@ -61,6 +66,15 @@ namespace app
                    stage == Stage::ExitFollowTag || stage == Stage::ExitSearchTag;
         }
 
+        // 满帧时由调用方先保存本拍计数，再清零并尝试首发。
+        bool count_window(bool measured, const DeliverWindow &window)
+        {
+            const bool ready = measured && delivery == DeliverState::WaitWindow &&
+                               deliverable && window.in_place();
+            window_frames = ready ? window_frames + 1 : 0;
+            return ready;
+        }
+
         void clear_counts()
         {
             settled = 0;
@@ -71,6 +85,7 @@ namespace app
         void enter(Stage next, Clock::time_point now, double edge = 0.0)
         {
             stage = next;
+            zone = next == Stage::ExitLateralTag ? SearchZone::Lateral : SearchZone::None;
             entered = now;
             sweep_start.reset();
             scan_time = {};
@@ -95,12 +110,9 @@ namespace app
     double scan_omega(Round &round, double opening_omega, std::optional<double> heading,
                       Clock::time_point now, const AppConfig &config);
 
-    // MARK 的几何和速度条件同时供投放窗口与卡边判定使用。
-    bool mark_in_place(const controller::CurrentState &current, const AppConfig &config,
-                       const adapter::AdapterConfig &adapter);
-
     // tick 后累计连续帧，转移在下一帧执行。edge_stop 表示方位约束压停了退让以外的运动。
     void confirm_stage(Round &round, bool measured, bool aligned, bool edge_stop,
-                       const controller::CurrentState &current, Clock::time_point now,
-                       const AppConfig &config, const adapter::AdapterConfig &adapter);
+                       const DeliverWindow &window, const controller::CurrentState &current,
+                       Clock::time_point now, const AppConfig &config,
+                       const adapter::AdapterConfig &adapter);
 } // namespace app

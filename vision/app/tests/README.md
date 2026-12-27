@@ -10,7 +10,7 @@
 
 | 测试组 | 检查内容 |
 | --- | --- |
-| 配置 | [正式模板](../config/app.yaml)、[28 项覆盖](config/app_override.yaml)、[关闭方位限制](config/omega_off.yaml)、缺项默认值和缺文件异常 |
+| 配置 | [正式模板](../config/app.yaml)、[29 项覆盖](config/app_override.yaml)、[关闭方位限制](config/omega_off.yaml)、缺项默认值和缺文件异常 |
 | 投放窗口 | 位置和航向边界、包角、速度模长上限、缺速度、不可投、配置覆盖 |
 | 方位缩放 | 纵横平移与转动的共同系数、左右异界、MARK 补偿、静止 TAG、无速度、无方位、越界取端点及跨越对侧 |
 | 速度处理 | 滤波过零与关闭、滤波后投影、斜向投影、切向和退离、单轴超限三量同缩、纯转 |
@@ -41,6 +41,10 @@
 | 对准 | 未锚定零速、误差等于死区时纠偏、跨 ±π 包角 |
 | 调距 | 按 d 双向调距、无前馈、横向速度为零、航向死区与纠偏、同目标缺测时按积分结果控制 |
 | 换轮 | 清除锚定、观测和新鲜度，时戳从零重新开始，保持角重新取值，保留已设的平移搜索速度 |
+
+### 逐轮日志
+
+[`auto_log_test`](auto_log_test.cpp) 在临时目录实读 CSV。检查关闭时不建目录、换轮不覆盖、快照保持启动值、缺文件、103 列对齐、缺测与实测零、未采纳的 MARK、TAG 解算失败、多候选、投放满帧和事件。Linux 主机仅在测试中替换 `fsync`，模拟定时刷盘失败和写线程阻塞，检查队列满停本轮及下轮恢复。[实施报告](../docs/main-auto-log-report.md)
 
 ### 速度发送线程
 
@@ -75,6 +79,6 @@ ctest --test-dir build/app --output-on-failure
 
 用 `ctest --test-dir build/app -R '^main_test$' -V` 单跑主程序测试，换成 `'^actions_test$'` 单跑动作库。两处配置组都故意打开不存在的 `config/missing.yaml`，OpenCV 可能打印打开失败的日志。测试会核对加载器抛出的异常。
 
-用 `ctest --test-dir build/app -V` 查看全部结果和计时。用 `ctest --test-dir build/app --repeat until-fail:20 --output-on-failure` 检查重复运行的稳定性。速度发送线程常规测试的 CTest 超时为 20 s，其余均为 10 s。
+用 `ctest --test-dir build/app -V` 查看全部结果和计时。用 `ctest --test-dir build/app --repeat until-fail:20 --output-on-failure` 检查重复运行的稳定性。速度发送线程常规测试的 CTest 超时为 20 s，日志测试为 12 s，其余为 10 s。
 
 计时采用单调时钟并给调度留出余量。若计时失败，可结合主机负载和输出的间隔复查。[各项判据和实测结果](../docs/speed-sender-test-report.md)

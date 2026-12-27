@@ -36,15 +36,15 @@ namespace app
         const double nx = std::cos(state->heading);
         const double ny = std::sin(state->heading);
         const double approach = command.velocity.x * nx + command.velocity.y * ny;
+        const double actual = car_velocity.x * nx + car_velocity.y * ny;
         double distance = state->lateral_distance;
         if (active_recovery)
         {
             // 命令取平滑后、限速前的值。命令已减速时仍考虑车体向前的惯性。
-            const double actual = car_velocity.x * nx + car_velocity.y * ny;
             distance -= std::max({approach, actual, 0.0}) * config.approach_lookahead_s;
         }
         if (distance >= config.min_distance_m)
-            return {command, {}};
+            return {command, {}, ApproachInfo{distance, approach, actual, 0}};
 
         const double gain = active_recovery ? std::max(0.0, config.approach_recovery_gain) : 0.0;
         const double retreat = gain * (config.min_distance_m - distance);
@@ -53,7 +53,8 @@ namespace app
         const double remove = std::max(approach, -retreat);
         command.velocity.x -= remove * nx;
         command.velocity.y -= remove * ny;
-        return {command, {-retreat * nx, -retreat * ny}};
+        return {command, {-retreat * nx, -retreat * ny},
+                ApproachInfo{distance, approach, actual, retreat}};
     }
 
     LimitedCommand limit_velocity(LimitedCommand command, const AppConfig &config)

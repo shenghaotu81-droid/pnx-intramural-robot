@@ -49,10 +49,13 @@ namespace app
                                            const controller::CurrentState &current,
                                            std::optional<std::int64_t> stamp_us)
     {
+        info_.yaw = current.target_heading;
+        info_.yaw_result = current.target_heading ? YawResult::Skipped : YawResult::Missing;
+
         // 换参照线时保留 θ，旧 d 不能用于新目标调距。缺测和换目标都打断重捕。
         const bool switched = last_target_ && *last_target_ != target;
         if (switched)
-            distance_valid_ = false;
+            info_.distance_valid = false;
         last_target_ = target;
         if (switched || !stamp_us)
             controller_.update_yaw(std::nullopt);
@@ -69,12 +72,15 @@ namespace app
         {
             history.last_processed_us = stamp_us;
             const double theta = controller_.update_yaw(current.target_heading, stamp_us);
-            if (current.target_position && controller_.last_accepted_yaw_us() == stamp_us)
+            const bool accepted = controller_.last_accepted_yaw_us() == stamp_us;
+            if (current.target_heading)
+                info_.yaw_result = accepted ? YawResult::Accepted : YawResult::Rejected;
+            if (current.target_position && accepted)
             {
                 // 只用同帧位置和已采纳的平滑 yaw，沿参照线法向投影求 d。
                 const auto &p = *current.target_position;
                 localizer_.set({theta, p.x * std::cos(theta) + p.y * std::sin(theta)});
-                distance_valid_ = true;
+                info_.distance_valid = true;
                 return;
             }
         }
@@ -100,6 +106,7 @@ namespace app
         if (action != Action::SearchLateral)
             held_heading_.reset();
 
+        info_.desired = adapted.desired;
         switch (action)
         {
         case Action::Follow:
@@ -111,13 +118,14 @@ namespace app
             break;
         case Action::SearchLateral:
             last_command_ = search_lateral(controller_, config_, heading, held_heading_);
+            info_.desired.target_heading = held_heading_;
             break;
         case Action::Align:
             last_command_ = align(controller_, adapted.desired, heading, config_.heading_deadband);
             break;
         case Action::Backup:
             last_command_ = backup(controller_, adapted.desired,
-                                   distance_valid_ ? pose : std::nullopt, config_.heading_deadband);
+                                   info_.distance_valid ? pose : std::nullopt, config_.heading_deadband);
             break;
         default:
             last_command_ = {};
@@ -135,7 +143,7 @@ namespace app
         tag_history_ = {};
         previous_us_.reset();
         last_target_.reset();
-        distance_valid_ = false;
+        info_ = {};
         held_heading_.reset();
         last_command_ = {};
     }
