@@ -43,6 +43,9 @@ namespace app
         ActionInfo info{};
         std::optional<localization::State> state;
         std::optional<double> gyro, feedback_age;
+        double odom_yaw{}; // 本轮相对车头角，rad
+        std::optional<double> hold_error;
+        std::optional<RfidLeg> rfid_leg;
         std::optional<serial::VelocityFeedback> feedback;
 
         controller::Command raw{}, smooth{}, sent{};

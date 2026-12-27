@@ -44,7 +44,12 @@ namespace
                   actual.search_angular_velocity_radps == expected.search_angular_velocity_radps &&
                   actual.search_left_heading_rad == expected.search_left_heading_rad &&
                   actual.search_right_heading_rad == expected.search_right_heading_rad &&
-                  actual.search_half_zone_timeout_s == expected.search_half_zone_timeout_s,
+                  actual.search_half_zone_timeout_s == expected.search_half_zone_timeout_s &&
+                  actual.mark_search_sweep_rad == expected.mark_search_sweep_rad &&
+                  actual.mark_search_distance_m == expected.mark_search_distance_m &&
+                  actual.mark_search_speed_mps == expected.mark_search_speed_mps &&
+                  actual.rfid_retry_x_m == expected.rfid_retry_x_m &&
+                  actual.rfid_retry_y_m == expected.rfid_retry_y_m,
               "scan config mismatch");
         check(actual.camera_failure_timeout_s == expected.camera_failure_timeout_s &&
                   actual.mark_freshness_timeout_s == expected.mark_freshness_timeout_s &&
@@ -78,7 +83,8 @@ namespace
         check_config("../config/app.yaml", {});
         check_config("config/app_override.yaml", {false, true, 4, 7,                // 显示和连续确认
                                                   0.3, 0.7,                     // 进场直行
-                                                  1.5, -0.35, -0.4, 0.65, 9.0,   // 搜索
+                                                  1.5, 0.8, 1.3, 0.25, 0.11, 0.12, // 开局、MARK 搜索和 RFID 重试
+                                                  -0.35, -0.4, 0.65, 9.0,          // 旋转搜索
                                                   0.25,  1.75, 0.75,             // 无图与两路丢检
                                                   0.06,  0.02, 0.12,  0.09, 3.5, // 投放
                                                   5.5,   0.08, 0.05,             // 退出
@@ -105,6 +111,11 @@ namespace
     {
         using namespace std::chrono_literals;
         const app::Clock::time_point now{};
+        const controller::Controller hold({});
+        app::Odometry odom;
+        odom.update({0.3, 0}, 0.5, 0.2);
+        check(near(odom.yaw, 0.1) && near(app::hold_heading(hold, odom.yaw, 0), -0.3),
+              "entry drive did not correct gyro yaw");
         app::Round round;
         AppConfig config;
         app::start_round(round, now, config);
@@ -133,6 +144,98 @@ namespace
         check(round.stage == app::Stage::EnterDriveMark &&
                   app::enter_drive_deadline(round, config) == now + 3700ms,
               "new round reused previous drive timer");
+    }
+
+    void mark_recovery()
+    {
+        using namespace std::chrono_literals;
+        using app::Stage;
+        const AppConfig config;
+        const controller::Controller controller({});
+        const app::Clock::time_point now{};
+        for (double side : {-1.0, 1.0})
+        {
+            app::Round r;
+            r.last_side = side;
+            r.enter(Stage::SearchMark, now);
+            const auto at = [&](auto elapsed, std::optional<double> theta = {})
+            {
+                return app::search_mark(r, theta, now + elapsed, config, controller);
+            };
+            check(at(0s, 0.0).angular_velocity == side * 0.2, "wrong MARK sweep side");
+            r.odom.yaw = side;
+            check(at(5s).angular_velocity == 0 && r.stage == Stage::RealignMark,
+                  "sweep did not end after one outbound leg");
+            check(at(5s).angular_velocity == -side * 0.2, "turn did not return to center");
+            r.odom.yaw = 0;
+            at(10s);
+            check(r.stage == Stage::LateralSearchMark && at(10s).velocity.y == side * 0.3,
+                  "MARK search did not start coverage");
+            r.odom.position.y = side * 1.41;
+            r.odom.yaw = 0.1;
+            const auto held = at(14s);
+            check(held.velocity.y == side * 0.3 && near(held.angular_velocity, -0.3),
+                  "lateral motion did not hold heading");
+            r.odom.position.y = side * 1.42;
+            check(at(15s).velocity.y == -side * 0.3, "MARK coverage did not reverse");
+            r.odom.position.y = 0;
+            at(20s);
+            check(r.stage == Stage::ExitLateralTag, "failed coverage did not proceed to TAG");
+        }
+        app::Round stalled;
+        stalled.enter(Stage::SearchMark, now);
+        app::search_mark(stalled, 0.0, now, config, controller);
+        app::search_mark(stalled, 0.0, now + 8s, config, controller);
+        check(stalled.stage == Stage::RealignMark, "blocked rotation did not end");
+        app::search_mark(stalled, 0.0, now + 8s, config, controller);
+        app::search_mark(stalled, 0.0, now + 18s, config, controller);
+        app::search_mark(stalled, 0.0, now + 18s, config, controller);
+        check(stalled.stage == Stage::ExitLateralTag, "blocked translation did not end");
+    }
+
+    void rfid_retry()
+    {
+        using namespace std::chrono_literals;
+        using app::RfidLeg;
+        const app::Clock::time_point now{};
+        AppConfig config;
+        config.rfid_retry_x_m = 0.13;
+        config.rfid_retry_y_m = 0.16;
+        controller::CurrentState current{};
+        controller::DesiredState desired{};
+        const controller::Controller controller({});
+        app::Round r;
+        r.enter(app::Stage::Backup, now);
+        const Vec2 center{1.27, 0.09};
+        const auto step = [&](auto elapsed)
+        {
+            return app::rfid_command(r, center, now + elapsed, config, controller,
+                                     current, desired);
+        };
+        r.tag_point = Vec2{0.7, 0.02};
+        const auto approach = step(0s);
+        check(approach.velocity.x < 0 && approach.velocity.y < 0, "RFID did not position both axes");
+        r.tag_point = center;
+        step(1s);
+        check(r.rfid_leg == RfidLeg::Wait && step(1499ms).velocity.x == 0,
+              "RFID did not pause at center");
+        step(1500ms);
+        const Vec2 points[] = {{1.40, 0.09}, {1.14, 0.09}, {1.27, 0.09},
+                               {1.27, 0.25}, {1.27, -0.07}, {1.27, 0.09}};
+        for (std::size_t i = 0; i < 6; ++i)
+        {
+            step(2s);
+            check(near(desired.target_position->x, points[i].x) &&
+                  near(desired.target_position->y, points[i].y), "wrong RFID retry target");
+            r.tag_point = points[i];
+            step(2s);
+        }
+        check(r.rfid_leg == RfidLeg::Back, "RFID cycle did not repeat");
+
+        // 缺测时用最近 TAG 锚点和车体积分；正向角偏差应主动右转。
+        r.odom.update({-0.3, 0}, 0.5, 0.2);
+        check(step(3s).angular_velocity < 0 && current.target_position->x > center.x,
+              "RFID did not use odometry or hold heading");
     }
 
     void deliver_window()
@@ -277,8 +380,8 @@ namespace
         }
         check(limit({{-0.1, 0}, 0}).velocity.x == -0.1, "faster retreat was reduced");
 
-        // 两种目标的跟随和旋转重找都可退让，缺位置时也可用已锚定的距离。
-        for (Stage stage : {Stage::FollowMark, Stage::SearchMark, Stage::ExitFollowTag,
+        // 两种目标的跟随和 TAG 旋转重找可退让，缺位置时也可用已锚定的距离。
+        for (Stage stage : {Stage::FollowMark, Stage::ExitFollowTag,
                             Stage::ExitSearchTag})
         {
             round.stage = stage;
@@ -287,7 +390,8 @@ namespace
                       near(scan.velocity.y, -0.015) && scan.angular_velocity == -0.5,
                   "oblique recovery lost translation or rotation");
         }
-        for (Stage stage : {Stage::EnterSearchMark, Stage::ExitAlignMark, Stage::ExitLateralTag,
+        for (Stage stage : {Stage::EnterSearchMark, Stage::SearchMark, Stage::RealignMark,
+                            Stage::LateralSearchMark, Stage::ExitAlignMark, Stage::ExitLateralTag,
                             Stage::ExitAlignTag, Stage::Backup})
         {
             round.stage = stage;
@@ -318,7 +422,7 @@ namespace
         };
 
         // 0.27 m 处以 0.3 m/s 接近，预测到 0.21 m，退速为 0.015 m/s。
-        for (Stage stage : {Stage::FollowMark, Stage::SearchMark, Stage::ExitFollowTag,
+        for (Stage stage : {Stage::FollowMark, Stage::ExitFollowTag,
                             Stage::ExitSearchTag})
         {
             round.stage = stage;
@@ -326,7 +430,8 @@ namespace
                   near(limit(0.3, 0.4), -0.045) && near(limit(0.4, 0.3), -0.045),
                   "wrong predicted closing speed");
         }
-        for (Stage stage : {Stage::EnterSearchMark, Stage::ExitAlignMark, Stage::ExitLateralTag,
+        for (Stage stage : {Stage::EnterSearchMark, Stage::SearchMark, Stage::RealignMark,
+                            Stage::LateralSearchMark, Stage::ExitAlignMark, Stage::ExitLateralTag,
                             Stage::ExitAlignTag, Stage::Backup})
         {
             round.stage = stage;
@@ -532,9 +637,9 @@ namespace
             round.last_side = side;
             for (double edge : {0.0, side})
             {
-                round.enter(Stage::SearchMark, now, edge);
+                round.enter(Stage::ExitSearchTag, now, edge);
                 check(speed(2 * bound, 0s) == -toward, "initial turn past outer bound");
-                round.enter(Stage::SearchMark, now, edge);
+                round.enter(Stage::ExitSearchTag, now, edge);
                 check(speed(-bound, 0s) == toward && speed(bound, 2s) == -toward &&
                       speed(bound / 2, 3s) == -toward && speed(0, 4s) == toward &&
                       speed(bound, 7999ms) == -toward && speed(0, 8s) == -toward,
@@ -545,7 +650,7 @@ namespace
         }
 
         round.last_side = 0;
-        round.enter(Stage::SearchMark, now);
+        round.enter(Stage::ExitSearchTag, now);
         config.search_angular_velocity_radps = -0.35;
         check(speed(0, 0s) == -0.35 && speed(0.5, 2s) == 0.35 &&
               speed(0, 4s) == 0.35, "unknown side did not use full sweep");
@@ -554,7 +659,7 @@ namespace
         config.search_angular_velocity_radps = 0.2;
         config.search_half_zone_timeout_s = 0;
         round.last_side = 1;
-        round.enter(Stage::SearchMark, now);
+        round.enter(Stage::ExitSearchTag, now);
         check(speed(-0.3, 0s) == -0.2 && speed(0, 1s) == -0.2 &&
               round.zone == app::SearchZone::Full,
               "zero timeout kept half zone");
@@ -575,7 +680,7 @@ namespace
         for (double side : {-1.0, 1.0})
         {
             round.last_side = side;
-            round.enter(app::Stage::SearchMark, now);
+            round.enter(app::Stage::ExitSearchTag, now);
             const int steps = side > 0 ? 15 : 25;
             for (int i = 0; i < 80; ++i)
                 check(speed(i * 100ms) == (i / steps % 2 ? -side : side) * 0.2,
@@ -585,13 +690,13 @@ namespace
 
         // 30 Hz 左扫 45 拍再回中心，恰好 3 s 时应已换向。
         round.last_side = 1;
-        round.enter(app::Stage::SearchMark, now);
+        round.enter(app::Stage::ExitSearchTag, now);
         for (int i = 0; i <= 90; ++i)
             check(speed(i * 1'000'000'000ns / 30) == (i < 45 || i == 90 ? 0.2 : -0.2),
                   "timed sweep accumulated rounding error");
 
         round.last_side = 0;
-        round.enter(app::Stage::SearchMark, now);
+        round.enter(app::Stage::ExitSearchTag, now);
         check(speed(0s) == -0.2 && speed(3s) == -0.2, "expired scan kept integrating");
         for (int i = 1; i <= 60; ++i)
         {
@@ -631,16 +736,21 @@ namespace
         round.enter(Stage::SearchMark, now);
         check(observe(-0.2, -1) == 1, "flash changed search zone");
 
-        // 换到 TAG 后不沿用 MARK。平移超时直接全区，跟随和对正丢检走半区。
+        // 横移超时进全区先左转，跟随和对正丢检仍按 TAG 侧别搜索。
         app::StateMachine actions({}, {}, {});
         round.enter(Stage::ExitLateralTag, now);
         check(observe(0.2, 1) == 0, "lateral search inherited a side");
         app::check_timeout(round, actions, now + 8s, config);
         check(round.stage == Stage::ExitSearchTag &&
-              app::scan_omega(round, 0.2, 0.0, now + 8s, config) == -0.2 &&
-              app::scan_omega(round, 0.2, 0.5, now + 9s, config) == 0.2 &&
-              app::scan_omega(round, 0.2, 0.0, now + 10s, config) == 0.2,
-              "lateral timeout did not search full range");
+              app::scan_omega(round, 0.2, 0.0, now + 8s, config) == 0.2 &&
+              round.zone == app::SearchZone::Full &&
+              app::scan_omega(round, 0.2, -0.3, now + 9s, config) == -0.2 &&
+              app::scan_omega(round, 0.2, 0.5, now + 10s, config) == 0.2,
+              "lateral timeout did not scan left first and reverse at bounds");
+        round.enter(Stage::ExitLateralTag, now);
+        app::check_timeout(round, actions, now + 8s, config);
+        check(app::scan_omega(round, 0.2, {}, now + 8s, config) == 0.2,
+              "unanchored exit after lateral timeout did not start left");
         app::Input input{};
         input.tag.stamp_us = 0;
         input.now_us = 500001;
@@ -798,12 +908,12 @@ namespace
               round.delivery == app::DeliverState::WaitDelivered,
               "MARK timeout lost pending delivery or selected edge search");
         auto scan = actions.tick(app::Action::SearchRotate, Target::Mark);
-        scan.angular_velocity = app::scan_omega(round, scan.angular_velocity,
-                                                actions.state()->heading, now, config);
+        scan = app::search_mark(round, actions.state()->heading, now, config,
+                                controller::Controller({}));
         const auto result = app::limit_approach(scan, actions.state(), input.car_velocity,
                                                 round.active_recovery(), config).scaled(1);
-        check(near(result.velocity.x, -0.12) && result.angular_velocity == -0.2,
-              "MARK search did not recover from integrated distance");
+        check(result.velocity.x == 0 && result.angular_velocity == -0.2,
+              "MARK search added a retreat");
     }
 } // namespace
 
@@ -816,6 +926,8 @@ int main()
     } cases[] = {
         {"configuration", configuration},
         {"entry drive", enter_drive},
+        {"MARK recovery", mark_recovery},
+        {"RFID retry", rfid_retry},
         {"deliver window", deliver_window},
         {"follow bearing", follow_bearing},
         {"velocity", velocity},

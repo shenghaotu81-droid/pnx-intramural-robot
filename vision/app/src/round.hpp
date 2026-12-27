@@ -17,6 +17,8 @@ namespace app
         EnterSearchMark, // 进场旋转找 MARK
         FollowMark,      // 跟随 MARK，判断投放窗口
         SearchMark,      // MARK 丢检超时或卡边，旋转重找
+        RealignMark,     // MARK 单侧扫完后回到正向
+        LateralSearchMark, // 保角横扫，到端点后返回
         ExitAlignMark,   // 投放完成，原地对正 MARK
         ExitLateralTag,  // 向右平移找 TAG
         ExitSearchTag,   // 旋转找 TAG
@@ -39,6 +41,27 @@ namespace app
     using Clock = std::chrono::steady_clock;
     using Seconds = std::chrono::duration<double>;
 
+    // 以进入 Auto 的车头为零角。车速投到固定坐标系后累加。
+    struct Odometry
+    {
+        controller::Vec2 position{};
+        double yaw{};
+
+        void update(controller::Vec2 velocity, double omega, double dt);
+        controller::Vec2 world_point(controller::Vec2 p) const;
+        controller::Vec2 body_point(controller::Vec2 p) const;
+    };
+
+    struct MarkSearch
+    {
+        double heading{}, side{}; // 转正目标和首次选择的丢失侧
+        double turn_start{};       // 本次旋转起角，用来限制堵转时间
+        controller::Vec2 origin{}; // 横扫起点
+        bool returning{};
+    };
+
+    enum class RfidLeg { Approach, Wait, Back, Forward, LongCenter, Right, Left, LatCenter };
+
     // 一轮 Auto 的流程状态。投放等待跨 MARK 跟随和搜索保留。
     struct Round
     {
@@ -51,6 +74,12 @@ namespace app
         double scan_direction = 0.0;                  // +1 左转、−1 右转
         double last_side = 0.0;                       // 实测丢失侧，+1 左、−1 右、0 未知
         double edge_side = 0.0;                       // 卡边侧，非零时须实测回到方位界内
+        Odometry odom;
+        std::optional<MarkSearch> mark_search;
+        std::optional<controller::Vec2> tag_point; // 最近一次 TAG 实测的固定坐标
+        double held_yaw{}; // 直行、退出横移和 RFID 保角
+        RfidLeg rfid_leg = RfidLeg::Approach;
+        Clock::time_point rfid_wait{};
         bool counting_edge = false;                   // 区分 TAG 到位计数与压停计数
         bool follow_history = false;                  // 上一拍最终命令可作为 Follow 滤波起点
         int settled = 0;                              // 当前条件连续满足的帧数
@@ -63,7 +92,7 @@ namespace app
         // 两个目标的跟随和旋转重找可主动退让。进场、横移、对正和后退只禁止靠近。
         bool active_recovery() const
         {
-            return stage == Stage::FollowMark || stage == Stage::SearchMark ||
+            return stage == Stage::FollowMark ||
                    stage == Stage::ExitFollowTag || stage == Stage::ExitSearchTag;
         }
 
@@ -91,6 +120,10 @@ namespace app
             sweep_start.reset();
             scan_time = {};
             scan_direction = 0.0;
+            if (next == Stage::SearchMark)
+                mark_search.reset();
+            if (next == Stage::ExitLateralTag || next == Stage::Backup)
+                held_yaw = odom.yaw;
             if (next == Stage::ExitLateralTag)
                 last_side = 0.0; // 切到 TAG，横移超时直接扫全区。
             edge_side = edge;
@@ -112,9 +145,20 @@ namespace app
     void record_side(Round &round, bool measured, const controller::CurrentState &current,
                      const AppConfig &config);
 
-    // 开局未锚定时用 adapter 转速。重找按定位航向或未锚定时的相对角摆扫。
+    // 开局和 TAG 搜索沿用原来的扫描方式。
     double scan_omega(Round &round, double opening_omega, std::optional<double> heading,
                       Clock::time_point now, const AppConfig &config);
+
+    bool is_mark_search(Stage stage);
+    double hold_heading(const controller::Controller &controller, double yaw, double goal);
+    controller::Command search_mark(Round &round, std::optional<double> theta, Clock::time_point now,
+                                    const AppConfig &config, const controller::Controller &controller);
+
+    // 退出定位使用同一 TAG 参照，缺测期间由本轮里程推算位置。
+    controller::Command rfid_command(Round &round, controller::Vec2 center, Clock::time_point now,
+                                     const AppConfig &config, const controller::Controller &controller,
+                                     controller::CurrentState &current,
+                                     controller::DesiredState &desired);
 
     // tick 后累计连续帧，转移在下一帧执行。edge_stop 表示方位约束压停了退让以外的运动。
     void confirm_stage(Round &round, bool measured, bool aligned, bool edge_stop,
