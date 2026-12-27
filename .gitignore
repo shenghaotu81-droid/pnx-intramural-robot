@@ -70,5 +70,4 @@ Testing/
 # 自定义规则
 .vscode/
 outputs/
-calibration/
 dist/

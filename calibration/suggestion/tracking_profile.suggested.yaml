@@ -1,0 +1,9 @@
+%YAML:1.0
+---
+camera_mse_m2: !!opencv-matrix
+   rows: 3
+   cols: 3
+   dt: d
+   data: [3.904448440482e-08, 0, 0, 0, 6.184078830277e-08, 0, 0, 0, 1.558323979374e-07]
+acceleration_psd_m2ps3: 0.5
+initial_velocity_variance_m2ps2: 0.25

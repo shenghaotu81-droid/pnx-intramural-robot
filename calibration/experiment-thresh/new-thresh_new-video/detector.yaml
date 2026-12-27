@@ -1,0 +1,12 @@
+%YAML:1.0
+---
+preprocess:
+  work_width: 400
+  work_height: 300
+  threshold: 155
+geometry:
+  white_threshold: 240
+  approximation_epsilon: 2.2
+corner:
+  # P0/P1/P2/P3 -> 屏幕LT/RT/RB/LB；安装后验一次。
+  physical_to_screen: [0, 1, 2, 3]

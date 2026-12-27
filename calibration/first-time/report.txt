@@ -1,0 +1,270 @@
+calibration3 离线标定与调参报告
+
+一、结果
+
+原片共 1,356 帧。调整后有 812 帧检出 MARK 并更新轨迹，544 帧为 COASTING。
+与原有 overlay 的 327 个实测帧相比，多检出 485 帧，整段检出率从 24.1% 提升到 59.9%。
+对原图中三块 L 外缘清楚、几何上支持 MARK 完整入画的 833 帧单独计数，
+实测从 326/833（39.1%）提升到 810/833（97.2%）。另两帧（530、938）是靠画边的 MARK，经原片和叠图目视核对后计入全片检出。833 帧由独立的亮度连通域和边缘剖面筛选得到，并抽看原片与 overlay。
+这套筛选覆盖的是可可靠定位的画面，画面边缘和强拖影处可能漏纳入。它也没有米制真值。
+
+                          仓库 HEAD 参数       原有 overlay       本次交付
+三 L＋短 M 粗匹配帧                38               333              821
+最终检出帧                         37               327              812
+通过原图参照的帧中检出          37/833           326/833          810/833
+参照连续可见段最长漏检             91 帧             34 帧             8 帧
+从目标建立起最长连续 COAST                           180 帧            59 帧
+
+在 486 帧原图 P0 位移速度至少 20 px/帧且相邻参照有效的样本中，原参数检出 117 帧，
+本次检出 474 帧。全片没有同帧发布多个 MARK，也没有参照内明显错目标的检出。
+在与原图参照可比的实测帧中，三 L 角点距离参考边缘交点的中位数/P95 为
+0.93/1.67 px，原版对应为 2.35/5.31 px。两组实测帧的覆盖范围有差异。
+
+二、检测卡在什么地方
+
+原配置 960×720、粗匹配阈值 235、角点精修阈值 235、轮廓容差 2.0。
+几何阶段只让 333 帧进入精修，精修阶段再丢 6 帧。画面里看得到 MARK 的许多帧，
+全局白片连通分组、组凸包四边形和三 L＋短 M 的严格形状匹配未能生成候选四边形。
+这与滤波器的 R、q 以及相机内参无关，几何匹配在它们之前执行。
+
+同一个 approximation_epsilon 以工作图像素为单位，同时影响组凸包和单个角片的
+多边形简化。降低工作分辨率使同一像素容差覆盖更大的原图范围，比较容易把运动拖影
+和边沿的小折线简化成预期结构。粗匹配用较高阈值限制反光和白斑边缘，
+原图精修用较低阈值保留直线支持。按这个方向用原视频每 13 帧抽样扫描了
+1,716 组粗匹配参数，又用另一组抽帧比较不同原图白阈，并全片复核 32 组入围或对照参数。
+最后选出的参数如下。
+
+  detector.yaml
+    preprocess.work_width = 400
+    preprocess.work_height = 300
+    preprocess.threshold = 155
+    geometry.white_threshold = 240
+    geometry.approximation_epsilon = 2.2
+    corner.physical_to_screen = [0, 1, 2, 3]
+
+最终的 23 帧参照内漏检中，17 帧没有粗匹配候选，6 帧在原图精修未能发布。
+帧号 1126–1133 是参照内最长漏检段。315–373 是最长纯预测段，横跨目标出画区间，
+其中没有满足完整可见参照的帧。跟踪器会照常外推，橙点或箭头偶尔会越出画面。
+想复看检测改善可从第 540 帧开始，查看残余漏检可看第 1128 帧。
+
+三、calibration1 相机内参
+
+用当前 HEAD 编译出的 calibration_tool 对 7×7 对称圆点板重新标定，圆心间距
+0.03 m，图像尺寸 1440×1080。70 个候选中 58 帧检出，训练重投影 RMSE 为
+0.301143 px。重新生成的 calibration.yaml 与原工作区那份逐字节相同。
+另从未训练的 49 帧独立拟合每帧外参并算重投影，整体 RMS 为 0.32423 px，
+逐帧 RMSE 的中位数和 P90 分别为 0.12671 和 0.45661 px。也比较了 8 组
+重选标定帧方案，有一组训练 RMS 降到 0.19691 px，留出整体 RMS 却为
+0.32846 px。最终采用 58 帧标定的解，它在这次比较的留出 RMS 上最低。
+49 帧出自同一个标定视频，外场成像仍需单独验证。
+
+  K = [[1143.4531227511227, 0, 666.8935538306047],
+       [0, 1140.8032381711248, 549.9106607708397],
+       [0, 0, 1]]
+  dist = [0.0027814911407347278, -0.06312805457158090,
+          -0.0012424945447950017, -0.0010357888312056353,
+           0.05771829198447021]
+  frame_list = [0, 20, 67, 149, 184, 202, 217, 250, 286, 309, 320,
+                346, 375, 392, 420, 425, 431, 446, 462, 476, 480, 528,
+                542, 549, 570, 583, 600, 626, 643, 664, 677, 699, 725,
+                748, 767, 785, 791, 810, 829, 850, 870, 885, 903, 916,
+                942, 957, 974, 995, 1013, 1036, 1056, 1075, 1089,
+                1104, 1110, 1132, 1146, 1155, 1184, 1204, 1218, 1229,
+                1297, 1411, 1426, 1442, 1460, 1477, 1507, 1522]
+
+MARK 模型沿用 80 mm 的四角模型，位姿用 IPPE。
+
+四、calibration2 的 R 与 calibration3 的 q
+
+静态片 674/674 帧有 MARK 位姿。剔除偏离各轴中位数 5 个稳健标准差的帧，
+对 504 帧求样本协方差。静态重复性的 x/y/z 标准差分别为 0.00745、
+0.04161、0.09702 mm（均值深度约 0.313 m）。全片首尾存在位姿漂移和跳动，
+三个轴的全片标准差约 1.02、1.28、1.00 mm，直接使用全片方差会把这部分变化
+一起纳入。单一静止位置也无法估计动态拖影、距离变化或外场的测量误差。
+
+取静态协方差对角，向下设 1e-10 m² 的数值下限，再扫整体倍率和 q。
+最终选用静态底值的 512 倍，作为这段动态片的基础 R。跟踪器还逐观测叠加
+IPPE 多解平移分歧 S。静态样本的平均 S 对角约为
+[1.39e-8, 7.66e-8, 9.77e-7] m²，明显大于静态重复性的底值。
+
+  tracking_profile.yaml
+    camera_mse_m2 = diag(5.12e-8, 8.865245752617e-7, 4.819058542221e-6)
+    acceleration_psd_m2ps3 = 0.4
+    initial_velocity_variance_m2ps2 = 0.25
+
+固定检测和位姿，对比了 96 组跟踪回放，q 覆盖 0.0003 至 1.2 m²/s³。
+q 较小时，快速运动和长缺检后的再入画滞后明显。较高 q 能快跟，但短时
+COAST 更容易把上一帧的速度带出去。以同一批参照帧衡量橙点相对 P0 的
+像素距离，原有 overlay 的中位数为 26.05 px，交付版为 4.12 px，P95 为 11.39 px。
+固定改进后的检测器，保留原 R/q 时中位数为 4.27 px、P95 为 11.32 px，
+参照内 COAST 的中位数为 17.42 px。调 R/q 后这项为 7.54 px，
+全体 P95 变化为 0.07 px。参照内 COAST 只有 23 帧，仍有明显跑偏的帧。
+
+最终单帧名义位姿重投影 RMSE 的中位数/P95 为 4.37/11.18 px。
+NIS 均值 2.90，中位数 0.19、P95 17.25。大部分帧创新较小，少量急动或
+再入画帧创新很大。像素对齐可以验证 overlay 是否跟上，位置和速度的绝对误差
+仍需独立测量。
+
+五、建议
+
+1. 首先在粗匹配阶段输出拒绝原因，至少区分白片归组、组凸包、角片拓扑、
+   短 M 跨度与截断。在这几个条件上做独立的尺度归一化和容差试验，
+   从快速运动和靠画边的帧里选固定样本做回归。原图精修应继续与粗匹配分开设阈。
+2. 对长时间无实测的轨迹使用 last_measurement_stamp 计算年龄。在 overlay
+   上将预测淡出或显示陈旧程度，控制侧按年龄和不确定度约束消费。
+   重入画后的速度，可用两帧或多帧新观测重新建立。
+3. 让离线工具读取同录的 CSV 采样时间。calibration3 的 MP4 按约 30 fps
+   回放，最后一帧的名义时间约 45.17 s，而 CSV 对应 54.01 s，
+   CSV 帧间隔中位数为 38.397 ms。当前速度和 q 按离线程序的名义时间定义。
+4. 用编码器或外部测量核对实际位移、速度和换向时刻，补多距离、多光照
+   的静态录像，以评估 R 随量程、曝光和位姿分歧的变化。
+
+六、交付与复跑
+
+输出是 HEAD 2328f78a419d19b428690fe7abbbae76cb56d26b 的 marker_app
+在隔离目录里以 OpenCV 4.6 Release 构建后直接生成的三个 YAML 和一个 AVI。
+overlay.avi 使用 MJPG，1440×1080、30 fps，可完整解码出 1,356 帧。
+开启 overlay 后的 observations 和关闭 overlay 的试跑逐字节一致，
+tracks 和同参数的 tracking_replay 输出逐字节一致。
+
+复跑环境使用 GCC 13.3.0、CMake 3.28.3、OpenCV 4.6.0、AprilTag 3.3.0 和
+FFmpeg 6.1.1。在仓库根目录的 Bash 整段运行下面的命令。它只读取指定 Git
+版本，在新建的 /tmp 目录写入配置、构建，并从 calibration1 重新标定，然后对
+calibration3 生成四个结果文件。构建使用一个任务，计算限制在最多两个逻辑核。
+
+原始 MP4、CSV 和旧输出已移到 /tmp/pnx-calibration-tuning/originals/。
+如果视频换了位置，把 PNX_CALIBRATION_INPUT_DIR 设为含有三个原始 MP4 的目录。
+脚本逐个校验 MP4 的 SHA-256。CSV 用于本报告的时间诊断，当前离线入口按 MP4 的
+FPS 生成时间戳。复跑固定使用已估出的 R。需要复核 R 的估计时，可在隔离副本
+把 offline.yaml 的 run_directory 改为 static、overlay 改为 false，再对
+calibration2.mp4 运行相同的 marker_app。对所有有效的 t_m，逐轴以中位数为中心，
+保留三轴偏差均不超过 5 × 1.4826 × max(MAD, 1e-7 m) 的样本。用 n−1 为分母
+求样本协方差，取其对角并施加 1e-10 m² 下限，再乘 512 得到本次跟踪配置。
+
+bash <<'PNX_REPRODUCE'
+set -euo pipefail
+
+revision=2328f78a419d19b428690fe7abbbae76cb56d26b
+repo="$(git rev-parse --show-toplevel)"
+video_dir="$(realpath -e "${PNX_CALIBRATION_INPUT_DIR:-/tmp/pnx-calibration-tuning/originals/calibration}")"
+(
+    cd "$video_dir"
+    sha256sum --check <<'INPUT_HASHES'
+9e86ece171502900caeb967b44b9fd05cc13831839904e1a8068975556bd40db  calibration1.mp4
+fff7671b78eb0e0a9e05394c85659c43ad1ca55ba8f518d721fab1b7bad7b058  calibration2.mp4
+3b172a32316703bf074ab4e2ca9304db7cd8a954313175134844d77e69e619b1  calibration3.mp4
+INPUT_HASHES
+)
+
+run="$(mktemp -d /tmp/pnx-calibration-replay.XXXXXXXX)"
+printf '复跑目录 %s\n' "$run"
+src="$run/vision/pipeline"
+cfg="$src/config"
+build="$run/build"
+
+cpus="$(python3 -c 'import os; print(",".join(map(str, sorted(os.sched_getaffinity(0))[-2:])))')"
+limited() {
+    nice -n 15 taskset -c "$cpus" env OPENCV_FOR_THREADS_NUM=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 "$@"
+}
+
+git -C "$repo" archive "$revision" vision/pipeline | tar -x -C "$run"
+
+cat > "$run/calibration_input.yaml" <<'BOARD_YAML'
+%YAML:1.0
+---
+board_rows: 7
+board_cols: 7
+point_spacing: 0.03
+frame_list: [0, 20, 67, 149, 184, 202, 217, 250, 286, 309, 320,
+             346, 375, 392, 420, 425, 431, 446, 462, 476, 480, 528,
+             542, 549, 570, 583, 600, 626, 643, 664, 677, 699, 725,
+             748, 767, 785, 791, 810, 829, 850, 870, 885, 903, 916,
+             942, 957, 974, 995, 1013, 1036, 1056, 1075, 1089,
+             1104, 1110, 1132, 1146, 1155, 1184, 1204, 1218, 1229,
+             1297, 1411, 1426, 1442, 1460, 1477, 1507, 1522]
+BOARD_YAML
+
+cat > "$cfg/detector.yaml" <<'DETECTOR_YAML'
+%YAML:1.0
+---
+preprocess:
+  work_width: 400
+  work_height: 300
+  threshold: 155
+geometry:
+  white_threshold: 240
+  approximation_epsilon: 2.2
+corner:
+  physical_to_screen: [0, 1, 2, 3]
+DETECTOR_YAML
+
+cat > "$cfg/pose.yaml" <<'POSE_YAML'
+%YAML:1.0
+---
+camera:
+  calibration: "calibration.yaml"
+geometry:
+  model_points: [[0,0], [80,0], [80,80], [0,80]]
+  source_unit: "mm"
+tag:
+  allowed_ids: []
+  sizes: []
+POSE_YAML
+
+cat > "$cfg/tracking.yaml" <<'TRACKING_YAML'
+%YAML:1.0
+---
+source: "MARK"
+profile: "tracking_profile.yaml"
+TRACKING_YAML
+
+cat > "$cfg/tracking_profile.yaml" <<'PROFILE_YAML'
+%YAML:1.0
+---
+camera_mse_m2: !!opencv-matrix
+   rows: 3
+   cols: 3
+   dt: d
+   data: [5.12e-08, 0, 0, 0, 8.865245752617e-07, 0, 0, 0, 4.819058542221e-06]
+acceleration_psd_m2ps3: 0.4
+initial_velocity_variance_m2ps2: 0.25
+PROFILE_YAML
+
+cat > "$cfg/offline.yaml" <<'OFFLINE_YAML'
+%YAML:1.0
+---
+run_directory: "delivery"
+video_filename: "overlay.avi"
+overlay: true
+OFFLINE_YAML
+
+limited cmake -S "$src" -B "$build" -DCMAKE_BUILD_TYPE=Release
+limited cmake --build "$build" --target calibration_tool marker_app -j1
+limited "$build/calibration_tool" --config "$run/calibration_input.yaml" \
+    --video "$video_dir/calibration1.mp4" --output "$cfg/calibration.yaml"
+(
+    cd "$run"
+    limited "$build/marker_app" --video "$video_dir/calibration3.mp4"
+)
+limited ffprobe -v error -threads 1 -count_frames -select_streams v:0 \
+    -show_entries stream=codec_name,width,height,avg_frame_rate,nb_read_frames \
+    -of default=noprint_wrappers=1 "$run/delivery/overlay.avi"
+printf '复跑结果 %s\n' "$run/delivery"
+PNX_REPRODUCE
+
+复跑校验
+
+按上面的命令从指定版本重新构建和运行后，仍为 1,356 帧、812 次实测、
+544 帧 COASTING。重新生成的 calibration.yaml、observations.yaml、
+tracks.yaml 和 overlay.avi 与交付逐字节一致。summary.yaml 只有
+elapsed_s（运行耗时）随复跑变化。换编译器或视频解码、编码版本后，
+可对照帧数、状态计数、逐帧时间戳及数值验证结果。
+
+本机交付的 SHA-256
+  calibration.yaml   6ad2cba9dfb733adfd95e266393e7d5a5fca41e78196792c414e165963ab8a11
+  observations.yaml  bf10ea901443d7d9e3d96984a5abaee67b21faadb2cf908fc8b5239544e59161
+  tracks.yaml        33cfd549189223973e5e5b8087fdb8bac30eea19c2fd8b3c5e08eb92104554ef
+  overlay.avi        9e9400f51bdccaaee7c21f1bca22bb112d87af335c6113b7e0446f010f8962ea
+
+calibration.yaml 位于脚本创建的 vision/pipeline/config/ 下。其余三个文件在
+脚本最后打印的 delivery 目录。可用 sha256sum 或 cmp 与交付逐文件核对。
