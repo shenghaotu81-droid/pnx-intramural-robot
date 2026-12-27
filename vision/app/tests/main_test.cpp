@@ -59,7 +59,11 @@ namespace
               "delivery config mismatch");
         check(actual.exit_search_timeout_s == expected.exit_search_timeout_s &&
                   actual.exit_tolerance_x_m == expected.exit_tolerance_x_m &&
-                  actual.exit_tolerance_y_m == expected.exit_tolerance_y_m,
+                  actual.exit_tolerance_y_m == expected.exit_tolerance_y_m &&
+                  actual.exit_heading_tolerance_rad == expected.exit_heading_tolerance_rad &&
+                  actual.rfid_wait_s == expected.rfid_wait_s &&
+                  actual.rfid_retry_x_m == expected.rfid_retry_x_m &&
+                  actual.rfid_retry_y_m == expected.rfid_retry_y_m,
               "exit config mismatch");
         check(actual.speed_filter_tau_s == expected.speed_filter_tau_s &&
                   actual.min_distance_m == expected.min_distance_m &&
@@ -81,7 +85,8 @@ namespace
                                                   1.5, -0.35, -0.4, 0.65, 9.0,   // 搜索
                                                   0.25,  1.75, 0.75,             // 无图与两路丢检
                                                   0.06,  0.02, 0.12,  0.09, 3.5, // 投放
-                                                  5.5,   0.08, 0.05,             // 退出
+                                                  5.5, 0.08, 0.05,              // 退出时限和位置容差
+                                                  0.10, 0.7, 0.12, 0.17,        // 航向、等待与重试幅度
                                                   0.12, 0.24, 0.0, 0.0,          // 平滑和近距保护
                                                   0.0, 0.35, 0.28, 0.3, 0.6});   // 方位和速度上限
         AppConfig disabled;
@@ -287,8 +292,7 @@ namespace
                       near(scan.velocity.y, -0.015) && scan.angular_velocity == -0.5,
                   "oblique recovery lost translation or rotation");
         }
-        for (Stage stage : {Stage::EnterSearchMark, Stage::ExitAlignMark, Stage::ExitLateralTag,
-                            Stage::ExitAlignTag, Stage::Backup})
+        for (Stage stage : {Stage::EnterSearchMark, Stage::ExitAlignMark, Stage::ExitLateralTag})
         {
             round.stage = stage;
             check(limit({}).velocity.x == 0 && limit({{0.1, 0}, 0}).velocity.x == 0,
@@ -326,8 +330,7 @@ namespace
                   near(limit(0.3, 0.4), -0.045) && near(limit(0.4, 0.3), -0.045),
                   "wrong predicted closing speed");
         }
-        for (Stage stage : {Stage::EnterSearchMark, Stage::ExitAlignMark, Stage::ExitLateralTag,
-                            Stage::ExitAlignTag, Stage::Backup})
+        for (Stage stage : {Stage::EnterSearchMark, Stage::ExitAlignMark, Stage::ExitLateralTag})
         {
             round.stage = stage;
             check(limit(0.3, 0.4) == 0.3, "prediction outside active recovery");
@@ -645,17 +648,14 @@ namespace
         input.tag.stamp_us = 0;
         input.now_us = 500001;
         actions.update(input);
-        for (Stage stage : {Stage::ExitFollowTag, Stage::ExitAlignTag})
-        {
-            round.enter(stage, now);
-            check(observe(0.2, 0) == 1 && observe(-0.1, -1) == 1, "TAG center flipped side");
-            app::check_timeout(round, actions, now, config);
-            check(round.stage == Stage::ExitSearchTag &&
-                  app::scan_omega(round, 0, -0.1, now, config) == 0.2 &&
-                  app::scan_omega(round, 0, -0.3, now + 1s, config) == -0.2 &&
-                  app::scan_omega(round, 0, 0, now + 2s, config) == 0.2,
-                  "TAG loss did not use half zone");
-        }
+        round.enter(Stage::ExitFollowTag, now);
+        check(observe(0.2, 0) == 1 && observe(-0.1, -1) == 1, "TAG center flipped side");
+        app::check_timeout(round, actions, now, config);
+        check(round.stage == Stage::ExitSearchTag &&
+              app::scan_omega(round, 0, -0.1, now, config) == 0.2 &&
+              app::scan_omega(round, 0, -0.3, now + 1s, config) == -0.2 &&
+              app::scan_omega(round, 0, 0, now + 2s, config) == 0.2,
+              "TAG loss did not use half zone");
         round = {};
         check(round.last_side == 0 && !round.sweep_start, "round retained search state");
     }
@@ -673,7 +673,7 @@ namespace
         {
             app::record_side(round, measured, current, config);
             const auto window = app::in_deliver_window(current, adapter, config);
-            app::confirm_stage(round, measured, false, edge_stop, window, current, now, config, adapter);
+            app::confirm_stage(round, measured, false, edge_stop, window, current, now, config);
         };
 
         // 普通重找不要求回到方位界内，同样的实测在卡边重找时不能计数。
@@ -724,7 +724,107 @@ namespace
         confirm(true, false);
         confirm(true, false);
         confirm(true, false);
-        check(round.stage == Stage::ExitAlignTag, "TAG did not reacquire and align");
+        check(round.stage == Stage::ExitFollowTag && round.rfid_leg == app::RfidLeg::Center,
+              "TAG did not reacquire and follow the RFID center");
+    }
+
+    void mark_search_timeout()
+    {
+        using namespace std::chrono_literals;
+        using app::Stage;
+        const AppConfig config;
+        const app::Clock::time_point now{};
+        app::Round round;
+        for (double side : {-1.0, 0.0, 1.0})
+        {
+            round.enter(Stage::SearchMark, now);
+            round.last_side = side;
+            app::scan_omega(round, 0.2, 0.0, now + 100ms, config);
+            check(!app::mark_search_expired(round, now + 8099ms, config),
+                  "MARK search ended early");
+            check(app::mark_search_expired(round, now + 8100ms, config),
+                  "MARK search did not end at its limit");
+        }
+        for (auto stage : {Stage::EnterSearchMark, Stage::ExitSearchTag})
+        {
+            round.enter(stage, now);
+            check(!app::mark_search_expired(round, now + 20s, config),
+                  "MARK limit leaked into opening or TAG search");
+        }
+        round.enter(Stage::ExitAlignMark, now);
+        for (int i = 0; i < config.settle_frames; ++i)
+            app::confirm_stage(round, false, true, false, {}, {}, now, config);
+        check(round.stage == Stage::ExitLateralTag, "aligned exit did not start TAG search");
+    }
+
+    void rfid_retry()
+    {
+        using namespace std::chrono_literals;
+        using app::RfidLeg;
+        using app::Stage;
+        const app::Clock::time_point now{};
+        AppConfig config;
+        config.rfid_retry_x_m = 0.13;
+        config.rfid_retry_y_m = 0.16;
+        config.rfid_wait_s = 0.7;
+        app::Round round;
+        round.enter(Stage::ExitFollowTag, now);
+        const Vec2 center{1.30, 0};
+        controller::CurrentState current{};
+        controller::DesiredState desired{};
+        desired.target_position = center;
+        desired.target_heading = 0.0;
+        current.target_position = Vec2{1.30, 0.019};
+        current.target_heading = 0.11;
+        check(app::rfid_aligned(current, desired, config), "aligned TAG was rejected");
+        current.target_heading = 0.13;
+        check(!app::rfid_aligned(current, desired, config), "RFID ignored heading error");
+        current.target_heading = 0.0;
+        current.target_position = Vec2{1.30, 0.021};
+        check(!app::rfid_aligned(current, desired, config), "RFID ignored lateral error");
+        current.target_position = center;
+
+        const auto confirm = [&](bool ready, auto elapsed)
+        {
+            app::confirm_stage(round, ready, false, false, {}, current, now + elapsed, config, ready);
+        };
+        confirm(true, 0s);
+        confirm(false, 0s);
+        confirm(true, 0s);
+        confirm(true, 0s);
+        check(round.rfid_leg == RfidLeg::Center, "missing TAG counted toward arrival");
+        confirm(true, 0s);
+        confirm(true, 699ms);
+        check(round.rfid_leg == RfidLeg::Wait, "RFID center did not wait for configured duration");
+        confirm(false, 699ms);
+        check(round.rfid_leg == RfidLeg::Center, "missing TAG kept stale wait window");
+        for (int i = 0; i < config.settle_frames; ++i)
+            confirm(true, 1s);
+        confirm(true, 1700ms);
+
+        const Vec2 points[] = {{1.43, 0}, {1.17, 0}, {1.30, 0}, {1.30, 0.16}, {1.30, -0.16}, {1.30, 0}};
+        for (auto expected : points)
+        {
+            const auto goal = app::rfid_goal(round.rfid_leg, center, config);
+            check(near(goal.x, expected.x) && near(goal.y, expected.y), "wrong RFID retry target");
+            for (int i = 0; i < config.settle_frames; ++i)
+                confirm(true, 2s);
+        }
+        check(round.rfid_leg == RfidLeg::Back, "RFID did not alternate and repeat");
+
+        // TAG Follow 使用本帧指定位置，保持原位置环符号，缺量测时没有平移。
+        app::StateMachine actions({}, {}, {});
+        app::Input input{};
+        input.tag = {cv::Vec3d{0, 0, 1.30}, {}, cv::Vec3d{}, 1};
+        input.now_us = 1;
+        actions.update(input);
+        const auto back = actions.tick(app::Action::Follow, Target::Tag, Vec2{1.43, 0.16});
+        check(back.velocity.x < 0 && back.velocity.y < 0, "TAG retry did not follow both axes");
+        input.tag = {};
+        ++input.now_us;
+        actions.update(input);
+        const auto missing = actions.tick(app::Action::Follow, Target::Tag, Vec2{1.43, 0.16});
+        check(missing.velocity.x == 0 && missing.velocity.y == 0, "TAG retry used stale translation");
     }
 
     void tag_recovery()
@@ -828,6 +928,8 @@ int main()
         {"timed search", timed_search},
         {"lost side", lost_side},
         {"confirmation", confirmation},
+        {"MARK search timeout", mark_search_timeout},
+        {"RFID retry", rfid_retry},
         {"freshness", freshness},
     };
 

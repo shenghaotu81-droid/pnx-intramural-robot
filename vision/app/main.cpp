@@ -1,4 +1,4 @@
-// 正式主程序：进场找 MARK、跟随投放、对正后找 TAG、后退扫 RFID。
+// 正式主程序：进场找 MARK、跟随投放、对正后找 TAG、闭环对刷 RFID。
 #include "actions_config_loader.hpp"
 #include "adapter/adapter.hpp"
 #include "adapter/config_loader.hpp"
@@ -60,8 +60,6 @@ namespace
             {Target::Tag, Action::SearchLateral, "EXIT_LATERAL_TAG"},
             {Target::Tag, Action::SearchRotate, "EXIT_SEARCH_TAG"},
             {Target::Tag, Action::Follow, "EXIT_FOLLOW_TAG"},
-            {Target::Tag, Action::Align, "EXIT_ALIGN_TAG"},
-            {Target::Tag, Action::Backup, "BACKUP"},
         };
         return steps[static_cast<std::size_t>(stage)];
     }
@@ -376,6 +374,8 @@ namespace
                     {
                         round.clear_counts();
                         round.follow_history = false;
+                        if (round.rfid_leg == app::RfidLeg::Wait)
+                            round.rfid_leg = app::RfidLeg::Center;
                         last_sent = {};
                     }
                     app::Input input{};
@@ -399,7 +399,12 @@ namespace
                     // 5. 保存当帧阶段，tick 后再看定位和位置。连续确认的转移从下一帧生效。
                     executed = round.stage;
                     const auto &step = step_for(executed);
-                    auto command = step.action ? actions.tick(*step.action, target)
+                    const bool rfid = executed == Stage::ExitFollowTag;
+                    const auto rfid_leg = round.rfid_leg;
+                    const auto rfid_position = rfid ? std::optional<controller::Vec2>(
+                        app::rfid_goal(rfid_leg, adapter_config.backup_target_position, config))
+                        : std::nullopt;
+                    auto command = step.action ? actions.tick(*step.action, target, rfid_position)
                                                : controller::Command{{config.enter_drive_speed_mps, 0}, 0};
                     const auto state = actions.state();
                     current.target_position = actions.target_position(target);
@@ -410,6 +415,9 @@ namespace
                     // Align 本身只转不移。用限幅前的角速度判断，未锚定的零速不算对正。
                     const bool aligned = state && command.angular_velocity == 0.0;
                     const bool measured = pose != nullptr;
+                    const bool rfid_ready = rfid && measured && actions.action_info().distance_valid &&
+                        app::rfid_aligned(current, actions.action_info().desired, config);
+                    const bool rfid_stop = rfid && (!measured || rfid_ready);
                     app::DeliverWindow conditions;
                     app::LogFrame record{};
                     record.before = round.delivery;
@@ -432,9 +440,27 @@ namespace
                     const double frame_period = dt > 0.0 && !expired ? dt : 1.0 / 23.0;
                     record.raw = command;
                     app::record_side(round, measured, current, config);
-                    if (step.action == Action::SearchRotate)
+                    const bool mark_cutoff = app::mark_search_expired(round, now, config);
+                    if (mark_cutoff)
+                    {
+                        // 时限帧先给连续重获一次确认机会，到期也不再输出扩区命令。
+                        app::confirm_stage(round, measured, aligned, false, conditions, current, now, config);
+                        if (round.stage == Stage::SearchMark)
+                        {
+                            link.cancel_pending_action();
+                            round.delivery = DeliverState::WaitWindow;
+                            round.deliverable = false;
+                            round.enter(Stage::ExitAlignMark, now);
+                        }
+                        command = {};
+                    }
+                    else if (step.action == Action::SearchRotate)
                         command.angular_velocity = app::scan_omega(
                             round, command.angular_velocity, current.target_heading, now, config);
+
+                    // 刷卡到位和缺 TAG 时直接置零，避免低通或退让带入平移。
+                    if (rfid_stop)
+                        command = {};
 
                     record.scan_omega = command.angular_velocity;
                     const bool smooth = follow && current.target_position && moving(command);
@@ -448,7 +474,7 @@ namespace
                                                      config.speed_filter_tau_s);
                     }
                     round.follow_history = smooth;
-                    const bool active_recovery = round.active_recovery();
+                    const bool active_recovery = round.active_recovery() && !rfid_stop && !mark_cutoff;
                     const auto projected = app::limit_approach(
                         command, state, current.car_velocity, active_recovery, config);
                     const auto limited = app::limit_velocity(projected, config);
@@ -471,9 +497,6 @@ namespace
                         record.expired = expired;
                         record.freshness = actions.freshness(target);
                         record.info = actions.action_info();
-                        // TAG 对正时仍按接近位置复核，动作本身只控航向。
-                        if (executed == Stage::ExitAlignTag)
-                            record.info.desired.target_position = adapter_config.approach_target_position;
                         record.state = state;
                         record.current = current;
                         record.gyro = gyro_omega;
@@ -497,8 +520,9 @@ namespace
                         if (round.zone != app::SearchZone::None)
                             record.sweep_s = Seconds(now - round.sweep_start.value_or(round.entered)).count();
                     }
-                    app::confirm_stage(round, measured, aligned, edge_stop, conditions,
-                                       current, now, config, adapter_config);
+                    if (!mark_cutoff)
+                        app::confirm_stage(round, measured, aligned, edge_stop, conditions,
+                                           current, now, config, rfid_ready);
                     command = limited.scaled(scale);
                     last_sent = {command.velocity.x, command.velocity.y, command.angular_velocity};
                     const auto sent_at = Clock::now();
@@ -523,11 +547,11 @@ namespace
                         record.sent = command;
                         log.frame(std::move(record), sent_at, out, pipeline.last_detection(),
                                   pipeline.last_tag_detection(), pose);
-                        const char *reason = round.edge_side != 0 ? "Edge"
-                                           : executed == Stage::ExitAlignTag &&
-                                             round.stage == Stage::ExitFollowTag ? "PositionLost"
-                                           : "Confirmed";
+                        const char *reason = mark_cutoff && round.stage == Stage::ExitAlignMark
+                                           ? "MarkSearchTimeout" : round.edge_side != 0 ? "Edge" : "Confirmed";
                         log_transition(log, executed, round.stage, reason);
+                        if (rfid && rfid_leg != round.rfid_leg)
+                            log.event("RfidStep", app::rfid_leg_name(rfid_leg), app::rfid_leg_name(round.rfid_leg));
                     }
                 }
 
@@ -549,6 +573,11 @@ namespace
                         view.mode = step_for(executed).name;
                         if (executed == Stage::FollowMark)
                             view.mode += window ? " WINDOW" : " -";
+                        else if (executed == Stage::ExitFollowTag)
+                        {
+                            view.mode += " ";
+                            view.mode += app::rfid_leg_name(round.rfid_leg);
+                        }
                     }
                     else
                     {

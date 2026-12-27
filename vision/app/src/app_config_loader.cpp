@@ -60,6 +60,14 @@ namespace app
             fs["exit_tolerance_x_m"] >> config.exit_tolerance_x_m;
         if (!fs["exit_tolerance_y_m"].empty())
             fs["exit_tolerance_y_m"] >> config.exit_tolerance_y_m;
+        if (!fs["exit_heading_tolerance_rad"].empty())
+            fs["exit_heading_tolerance_rad"] >> config.exit_heading_tolerance_rad;
+        if (!fs["rfid_wait_s"].empty())
+            fs["rfid_wait_s"] >> config.rfid_wait_s;
+        if (!fs["rfid_retry_x_m"].empty())
+            fs["rfid_retry_x_m"] >> config.rfid_retry_x_m;
+        if (!fs["rfid_retry_y_m"].empty())
+            fs["rfid_retry_y_m"] >> config.rfid_retry_y_m;
 
         if (!fs["speed_filter_tau_s"].empty())
             fs["speed_filter_tau_s"] >> config.speed_filter_tau_s;

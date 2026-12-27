@@ -27,7 +27,9 @@ namespace app
 
         // 每帧在 update 后调用一次。只用所选目标校正定位，执行动作并返回车体系速度指令。
         // 同一量测只滤一次。同帧位置和已采纳的 yaw 齐全时校正 θ 和 d，其余帧按车速积分。
-        controller::Command tick(Action action, adapter::Target target);
+        // 正式入口的 TAG Follow 可指定刷卡目标，沿用适配后的航向和控制律。
+        controller::Command tick(Action action, adapter::Target target,
+                                 std::optional<controller::Vec2> tag_follow_position = std::nullopt);
 
         // 重新进入兑换区时调用，换目标不调。清除定位锚定、航向滤波、保持角、
         // 上帧命令、两路观测、新鲜度及去重和计时用的时戳。保留当前平移搜索速度。

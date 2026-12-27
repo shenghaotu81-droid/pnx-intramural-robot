@@ -67,7 +67,7 @@ enum class Mode { Follow, Search, Align, Backup };
 enum class Target { Mark, Tag };
 ```
 
-- `Mode`：FOLLOW（边走边对）、SEARCH（原地转着找 TAG）、ALIGN（站住只转不移）、BACKUP（后退扫 RFID）。退出流程 = SEARCH → FOLLOW → ALIGN → BACKUP。
+- `Mode`：FOLLOW（边走边对）、SEARCH（原地转着找 TAG）、ALIGN（站住只转不移）、BACKUP（后退扫 RFID）。正式主程序找见 TAG 后用 Follow 对准 RFID。Backup 保留供动作库调用。 [主程序阶段](../app/docs/main-design.md#阶段转移)
 - `Target`：位姿属于 MARK 还是 TAG。
 
 ### Adapter 类

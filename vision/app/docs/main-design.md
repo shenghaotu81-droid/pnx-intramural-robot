@@ -1,15 +1,15 @@
 # 正式主程序设计
 
-本文约定主程序的行为和文件分工。跟随与搜索的首版调整见[设计](main-follow-revision.md)和[实施报告](main-follow-implementation-report.md)。1.0.6 的迁移和验证见[搜索重构与退让预测报告](main-search-recovery-report.md)。1.0.8 的直行和参数调整见[实施报告](main-enter-drive-report.md)。[联调条件](#联调条件)中列出的电控约定、场地尺寸和实车效果仍待核实。
+本文约定主程序的行为和文件分工。跟随与搜索的首版调整见[设计](main-follow-revision.md)和[实施报告](main-follow-implementation-report.md)。1.0.6 的迁移和验证见[搜索重构与退让预测报告](main-search-recovery-report.md)。1.0.8 的直行和参数调整见[实施报告](main-enter-drive-report.md)。1.0.11 的丢 MARK 超时和闭环刷卡见[实施报告](main-rfid-follow-report.md)。[联调条件](#联调条件)中列出的电控约定、场地尺寸和实车效果仍待核实。
 
 [逐帧顺序](#逐帧顺序) · [阶段转移](#阶段转移) · [投放](#投放) · [速度限制](#速度限制) · [逐轮日志](#逐轮日志) · [异常处理](#异常处理) · [文件与构建](#文件与构建) · [主程序配置](#主程序配置) · [实施报告](main-implementation-report.md) · [测试报告](main-test-report.md)
 
 ## 分工
 
-一轮 Auto 携带一颗矿石。按配置直行、找 MARK、跟随并投放，收到本轮 `Delivered` 后对正，向右找出口 TAG，跟随、对正、后退扫 RFID。自动期 1 分钟和结束 RFID 都由电控处理，视觉等电控切回 Manual，不自行恢复手动。下一轮从入口重新开始。[规则手册 V2.0.1](../../../docs/PnX校内赛规则手册_V2.0.1.pdf) §3.3.1、§3.3.4
+一轮 Auto 携带一颗矿石。按配置直行、找 MARK、跟随并投放，收到本轮 `Delivered` 或 MARK 重找超时后对正，向右找出口 TAG，闭环对准刷卡中心，未刷到则交替前后、左右重试。自动期 1 分钟和结束 RFID 都由电控处理，视觉等电控切回 Manual，不自行恢复手动。下一轮从入口重新开始。[规则手册 V2.0.1](../../../docs/PnX校内赛规则手册_V2.0.1.pdf) §3.3.1、§3.3.4
 
 - main 组装组件，处理模式、事件和动作确认，选择检测目标和动作，判断投放窗口，限制最终速度，按需显示。每帧最多开一路检测。进场到投放后对正只开 MARK，之后只开 TAG。现有板测 MARK 约 23–24 Hz，双开约 10 Hz。
-- [动作库](../README.md#动作库)维护两路新鲜度、共用航向滤波和定位 θ、d。每个有效的自动控制帧调用一次 `update(input)` 和一次 `tick(action, target)`。切换目标保留 θ，新目标首次定位校正前 Backup 不用旧 d 调距。主程序的近距保护仍沿用原参照线。
+- [动作库](../README.md#动作库)维护两路新鲜度、共用航向滤波和定位 θ、d。每个有效的自动控制帧调用一次 `update(input)` 和一次 `tick(action, target)`。切换目标保留 θ，主程序的近距保护在 TAG 首次校正前沿用 MARK 参照线。RFID 到位要有 TAG 校对后的 θ。
 - [串口库](../../serial/README.md#行为)收发消息、确认模式和事件、去重、重发动作。[速度发送线程](../README.md#速度发送线程)每 33 ms 取最新指令发一次。速度置零用 `set_velocity`，不用动作 `Stop`，不停止发送线程。
 - 机爪能否执行投放由电控门控，视觉根据事件和相对运动选时机。正式入口可按轮记录[逐帧调参数据](#逐轮日志)。原跟随工具继续用于[调参和导出曲线](follow-log-report.md)。
 
@@ -19,7 +19,7 @@
 2. **处理换轮。** Manual、Fault 均按当前阶段的目标继续单路检测，启动默认找 MARK。观测只供调试显示，不更新动作库、不推进阶段、不投放，持续发零速。只有非 Auto → Auto 的边沿触发[换轮复位](../README.md#换轮)。先把发送速度和回退命令清零，复位管线和动作库，清两路缓存、计数、计时、丢失侧、扫描方向和投放状态，恢复不可投，从进场直行或找 MARK 开始，重新取帧。连续 Auto 不重置。同批消息中的 Manual → Auto 也要按顺序处理，复位后收到的本轮事件要保留。
 3. **取本帧观测。** 应用已确定的阶段和检测开关，再读帧。进场直行期间跳过管线，其余阶段调用 `pipeline.process()`。开关在下次处理时生效，[管线复位](../../pipeline/README.md#换轮复位)保留开关。切轮或切目标不复用旧图和旧观测。处理后、第二次串口轮询前读取一次角速度。模式或事件变化在发投放或更新速度前处理，退出 Auto 立即置零，跨轮时图像和角速度一起丢弃。
 4. **计算本帧动作。** 进场直行直接用配置的 vx，令 vy 和 ω 为零，速度仍受轴限。该阶段不走动作库，命令有效期不晚于直行截止时刻。其余阶段组装 [Input](../include/actions_types.hpp)，未运行的目标留空。平移速度取两次轮询中的最后一条 `0x0014`，缺反馈用上一帧有效命令。角速度依次取本帧陀螺、本轮最后一条 `0x0014` 的 ω 和上一帧有效命令。命令回退过期取零。定位、前馈补偿和方位预测使用同一份输入角速度。时戳统一用单调微秒。先 `update`，按新鲜度、计时和投放状态选择本帧动作，再 `tick`。只有 `tick` 才会校正或推算本帧 θ、d。
-5. **用本帧结果做判断。** 读取更新后的定位、位置和速度，判断投放窗口及阶段到达条件。投放窗口满帧时当帧发一次投放。靠连续帧确认的阶段转移在下一帧执行，本帧不重复 `tick`。非 Auto 优先于所有自动动作，本轮 `Delivered` 优先于投放等待、重试和丢检搜索。
+5. **用本帧结果做判断。** 读取更新后的定位、位置和速度，判断投放窗口及阶段到达条件。投放窗口满帧时当帧发一次投放。靠连续帧确认的阶段转移在下一帧执行，本帧不重复 `tick`。非 Auto 优先于所有自动动作，本轮 `Delivered` 优先于投放等待、重试和丢检搜索。MARK 重找的时限帧先确认是否已连续重获，未重获才转退出对正。
 6. **下发与显示。** 记录实测侧别，根据搜索方式确定扫描角速度。先平滑 Follow，按阶段预测距离并分出法向退速，再按轴限和实测 Follow 方位限制缩放剩余运动。确认卡边时本帧仍可退让，下一帧执行对应搜索。更新发送线程，保存同一份最终命令。开启日志时再交付本帧快照。启用显示时最后调用 `show()`，显示该帧实际执行的阶段和命令。
 
 启动后发送线程先发零速，车体静止时校准陀螺一次。打开配置、初始化或校准失败时记录原因，当前进程使用电控反馈和命令回退。成功启动后 I2C 缺测只影响本帧。Auto 换轮保留本次启动的零偏。 [陀螺库接口与设置](../../gyro/README.md)
@@ -28,7 +28,7 @@
 
 - **MARK。** G4 用 MARK 来源和跟踪 profile。位置、可选表观速度取 G4，姿态取 G2。本帧只有一个可用 MARK 位姿估计、G4 为 `Measured`，且最近量测的帧号和时戳与该估计及当前图像一致，才认作本帧实测。多候选无法确认对应关系时不随便取第一条姿态配轨迹。
 - **预测。** [G4](../../pipeline/src/tracking/lifecycle/target_tracker.cpp) 在 `COAST` 时继续给出预测位置和可用的表观速度，供 Follow 使用。预测帧不填新姿态和新 `stamp_us`，不刷新新鲜度，不计入找到目标的确认帧，投放窗口连续计数清零。
-- **TAG。** 场上只有一个出口 TAG，`pose.yaml` 的 `tag.allowed_ids` 只配实测出口 ID。沿用管线过滤，使用本帧唯一的 AprilTag 米制位姿。只有角点、无有效 `estimate_` 或有多个有效候选时不算找到。不使用 MARK 轨迹，不缓存 TAG 位置，不给 TAG 填表观速度。跟随时丢检当帧停止位置跟随，有 θ 继续控航向。已锚定且过近时仍可按推算距离退让。
+- **TAG。** 场上只有一个出口 TAG，`pose.yaml` 的 `tag.allowed_ids` 只配实测出口 ID。沿用管线过滤，使用本帧唯一的 AprilTag 米制位姿。只有角点、无有效 `estimate_` 或有多个有效候选时不算找到。不使用 MARK 轨迹，不缓存 TAG 位置，不给 TAG 填表观速度。RFID 跟随时缺 TAG 当帧发零速，超过 TAG 新鲜度时限走原 TAG 搜索，重获后继续当前目标。
 - **计数。** 只对不同的有效帧计数。同一条件连续满足 `settle_frames` 帧才确认，投放单独用 `deliver_settle_frames`。条件不成立、断帧、换目标、换阶段或换轮时清相应计数。23 Hz 下 3 帧和 5 帧各占约 130 ms 和 220 ms 的处理周期，帧率变化时实际时长随之变化。超时另用单调时钟。
 
 ## 阶段转移
@@ -38,13 +38,11 @@
 | 进场直行 | 主程序给定 vx | 每轮 Auto 可先盲行一段。两项配置均为正才进入，从 Auto 边沿计时，到期切扫描。Manual 或 Fault 当即置零，重进 Auto 重新计时 |
 | 进场找 MARK | SearchRotate，MARK | 未锚定按时间往返，锚定后按记录侧别小范围摆扫。实测连续确认后进跟随 |
 | 跟随 MARK | Follow，MARK | 丢检后按预测继续跟随，新鲜度到期或确认卡边则转旋转找 MARK。收到本轮 Delivered 优先转退出对正 MARK |
-| 旋转找 MARK | SearchRotate，MARK | 先扫丢失侧，超时或无侧别扫全区。实测连续确认后回跟随，卡边还须回到方位界内。收到本轮 Delivered 优先转退出对正 MARK |
-| 退出对正 MARK | Align，MARK | 保持 MARK 检测。已有 θ 且动作连续返回零速后切 TAG，开始平移。无独立超时 |
+| 旋转找 MARK | SearchRotate，MARK | 按原侧别和角度界搜索。实测连续确认后回跟随，否则达到半区时限就转退出对正 MARK。收到本轮 Delivered 优先退出 |
+| 退出对正 MARK | Align，MARK | 从投放完成或重找超时进入，保持 MARK 检测。已有 θ 且动作连续返回零速后切 TAG，开始平移。无独立超时 |
 | 右移找 TAG | SearchLateral，TAG | 实测连续确认后跟随 TAG。平移超时转旋转找 TAG，本轮不再横移搜索 |
 | 旋转找 TAG | SearchRotate，TAG | 横移超时直接扫全区。跟随或对正丢检按侧别重找。实测连续确认后跟随 TAG，卡边还须回到方位界内 |
-| 跟随 TAG | Follow，TAG | 位置连续到位后进对正 TAG。丢失超时或确认卡边则转旋转找 TAG |
-| 对正 TAG | Align，TAG | 本帧位置到位、已有 θ 且动作返回零速，三项同时连续成立后进 Backup。位置超差回跟随，缺测清计数，丢失超时转旋转找 TAG |
-| 后退扫 RFID | Backup，TAG | 持续调距和保角，不判距离到达，不再切搜索。电控切出 Auto 时置零 |
+| 闭环对位刷 RFID | Follow，TAG | 跟随到 `backup_target_position`。实测位置和航向均在容差内，连续确认后在中心停 0.5 s。未刷卡则前后、左右各往返一轮交替重试。电控切出 Auto 时置零 |
 
 ### 搜索与丢检
 
@@ -52,15 +50,15 @@
 
 1. **开局。** 只有未锚定的 `EnterSearchMark` 使用 [adapter.yaml](../../adapter/config/adapter.yaml) 的 `scan_angular_velocity`，默认 +0.2 rad/s。先左转 T = 2.5 s，之后每 2T 换向，理想范围为起点左右各 0.5 rad。首次锚定即改用小范围摆扫，即使还未连续确认也不再回开局。
 2. **半区重找。** 进场开始摆扫前、跟随两种目标及对正 TAG 时，只用实测更新 `last_side`。φ 超过左界一半记左，低于负的右界幅度一半记右。中心区取 MARK 表观横速的正负，缺速度、零横速和 TAG 保持原侧。预测帧不改侧别。换轮或切到 TAG 时清空。开始摆扫后固定此次侧别，闪检不换区。左丢扫 [−0.3, 0] rad，右丢扫 [0, 0.5] rad。先向丢失侧转，到侧界或中心换向，已在界外先向内转。
-3. **全区重找。** 从小范围摆扫首帧起满 8 s，放开中心界，延续当前方向扫 [−0.3, 0.5] rad。无侧别或 TAG 横移超时直接扫全区，默认先右转，角度界优先。半区和全区共用 `search_angular_velocity_radps` 的绝对值，默认 0.2 rad/s，扩区不加速。
+3. **重找时限。** 跟随丢检或卡边后的 MARK 搜索满 `search_half_zone_timeout_s`（板端 8 s），仍未连续重获则进退出对正并取消待重发的投放。无侧别也受同一时限约束。开局与 TAG 仍按原策略扩全区，无侧别或 TAG 横移超时直接扫全区，默认先右转，角度界优先。板端左、右角度界为 −0.50 和 0.50 rad，扫速为 0.20 rad/s。
 
 未锚定重找以起点为相对零点，累计带方向的命令有效时间乘扫速，按同一组边界换向。默认左半区每段约 1.5 s，右半区约 2.5 s。过期后的停车不计转角。锚定后直接使用定位 θ。采样间隔、实际转速和惯性会影响折返位置。
 
-- **卡边重找。** Follow 连续 `settle_frames` 帧有实测、目标已贴边或越界、方位约束将退让以外的非零运动压到零且未到位，下一帧转原有旋转搜索。MARK 到位取投放的几何和速度条件，TAG 位置到位优先转 Align。卡边与普通丢检共用搜索动作。`edge_side` 只用于重获门槛，普通丢检连续实测即可，卡边须连续实测且严格回到方位界内（板端 −0.32 < φ < 0.25 rad）。MARK 重找保留投放等待。[限速与退让](#速度限制)
+- **卡边重找。** Follow 连续 `settle_frames` 帧有实测、目标已贴边或越界、方位约束将退让以外的非零运动压到零且未到位，下一帧转原有旋转搜索。MARK 到位取投放的几何和速度条件，TAG 到刷卡目标时确认位置和航向。卡边与普通丢检共用搜索动作。`edge_side` 只用于重获门槛，普通丢检连续实测即可，卡边须连续实测且严格回到方位界内（板端 −0.32 < φ < 0.25 rad）。MARK 重找保留投放等待。[限速与退让](#速度限制)
 - 跟随 MARK 使用 `follow_target_position`，边走边对。丢检后用 G4 预测位置继续 Follow，恢复实测后按本帧量测更新跟随。若 `freshness(Mark) >= mark_freshness_timeout_s`，当帧直接切 SearchRotate，等 ACK 或 Delivered 时也一样。时限默认 2 s，板端 1.5 s，按实车遮挡和换向表现调整。
-- TAG 丢失超过 0.5 s 才转搜索。跟随位置以 `approach_target_position` 为准，x、y 误差绝对值分别不超过退出容差。跟随阶段不判角度。对正时车体系位置会随旋转改变，进 Backup 前仍要确认位置。两次 Align 都检查动作原始输出，不能把未锚定时或外部保护产生的零速算成对正。
+- TAG 原地搜索或右移搜索连检后，直接以 `backup_target_position` 的 x/y 为 RFID 中心，航向仍取 Follow 的期望朝向。连续 `settle_frames` 帧同时满足位置容差和 TAG 航向容差才确认到位。RFID 跟随期间无实测就从零重新确认，失去 TAG 超过 0.5 s 切换到原 TAG 旋转搜索。
 - 退出只向右找一次，速度取 [动作配置](../config/actions.yaml) 的 `search_lateral_velocity`。默认 −0.1 m/s、6 s，理想平移 0.6 m。板端保留 −0.3 m/s、8 s。找不到时留在旋转搜索，接受等到自动期结束。
-- Backup 保留[双向纵向 P 环和保角](../README.md#做法)。期望 d 取 `backup_target_position.x`，应比后退经过结束 RFID 时的 d 更大，让车穿过触发区仍有后退速度。新目标首次校正前由动作库给零速，同目标已校正后缺测可继续推算。
+- 进入到位窗口即下发零速。中心连续到位后计 `rfid_wait_s`，超差则重新对准并计时。等待完仍为 Auto 时，用同一 Follow 追踪 TAG 相对车身的前后两个偏移再回中，接着追踪左右两个偏移再回中，交替直到电控结束 Auto。正 x 偏移对应后退，正 y 偏移对应右移。每段到位后再换目标。
 
 ## 投放
 
@@ -73,7 +71,7 @@
 3. `target_velocity(Mark)` 有值，车体系表观速度模长严格小于阈值。保留自车转动分量，不做前馈补偿，不限制 MARK 的绝对速度。
 4. 本轮当前事件为 `Deliverable`。初始不可投，收到 `CannotDeliver` 后须等新的 `Deliverable`。
 
-部署仓 1.0.8 实车基线以 `[0.27, 0.05]` m 为目标，x ±0.05 m、y ±0.06 m，航向 ±0.2 rad，表观速度模长严格小于 0.2 m/s，连续 3 帧。视觉仓通用模板见[配置清单](#主程序配置)。
+部署仓 1.0.11 实车基线以 `[0.27, 0.05]` m 为目标，x、y 各 ±0.05 m，航向 ±0.2 rad，表观速度模长严格小于 0.25 m/s，连续 3 帧。视觉仓通用模板见[配置清单](#主程序配置)。
 
 先用 `follow_target_position` 吸收静态落点偏差，动态偏差先调相对速度阈值和容差。实测指令到开爪、矿石落下的时间和偏差后再评估落点预测。
 
@@ -102,9 +100,9 @@
 3. **按轴限分配余量。** 先将预留退速按相同比例限制在两轴上限内，再按剩余运动的方向计算两轴可用余量，用同一系数缩放剩余的 vx、vy、ω。没有退让时仍按原来的三量统一限速。
 4. **预测方位。** 实测 Follow 用限速后的退速和剩余运动预测方位。MARK 的表观速度用实际车速补偿，TAG 视为静止。退速和目标运动固定，按左右方位界同比缩放剩余三量。若两界无法同时满足，取预测越界量最小的系数。MARK 缺速度、预测帧、无有效方位或任一方位界非正时跳过此步。
 
-`FollowMark`、`SearchMark`、`ExitFollowTag`、`ExitSearchTag` 的退让增益取 `approach_recovery_gain`，默认 1.5 /s。进场搜索、横移找 TAG、对正及 Backup 的增益为零，近距时只禁止继续靠近。投放窗口和阶段转移条件不变。退让沿用 [tick 后的定位](../src/state_machine.cpp)，缺测时用推算的 d。TAG 首次定位校正前按 MARK 参照线处理，校正后切到 TAG 参照线。横移和 Backup 的法向投影仍可能产生另一轴速度。
+`FollowMark`、`SearchMark`、`ExitFollowTag`、`ExitSearchTag` 的退让增益取 `approach_recovery_gain`，默认 1.5 /s。进场搜索、横移找 TAG 和对正 MARK 的增益为零，近距时只禁止继续靠近。RFID 缺测、到位停车以及 MARK 搜索时限帧也不给主动退速。退让沿用 [tick 后的定位](../src/state_machine.cpp)，缺测时用推算的 d。TAG 首次定位校正前按 MARK 参照线处理，校正后切到 TAG 参照线。横移的法向投影仍可能产生另一轴速度。
 
-`approach_lookahead_s` 默认 0.2 s，0 恢复 1.0.5 的当前距离判断。增益为 0 仍在预计越线时禁止靠近。板上 1.0.8 用 0.30 s 和近距线 0.22 m。d 为 0.27 m、接近速度为 0.3 m/s 时，预测到 0.18 m，预留 0.06 m/s 退速。阈值附近可能交替前进和制动。
+`approach_lookahead_s` 默认 0.2 s，0 恢复 1.0.5 的当前距离判断。增益为 0 仍在预计越线时禁止靠近。板上用 0.30 s 和近距线 0.22 m。d 为 0.27 m、接近速度为 0.3 m/s 时，预测到 0.18 m，预留 0.06 m/s 退速。阈值附近可能交替前进和制动。
 
 `bearing_lookahead_s` 只用于方位预测。初值 0.2 s，调大更早限制可能出画的运动，也可能拖慢回追。设为 0 时按相邻有效帧的视觉时戳取一帧，首帧、命令过期或没有正间隔时取 1/23 s。低通仍按帧周期计算。最终命令由预留退速加缩放后的剩余运动组成，发送、显示和下一帧的命令回退共用这一值。 [公式与验证](main-bearing-lookahead-report.md)
 
@@ -124,11 +122,11 @@
 | 检测与定位 | `detections`、`diagnostics`、`u0,v0` 到 `u3,v3`、`area_px2`、`pose_reason`、旋转向量和相机系平移、`rmse_px`。优先取所选位姿，否则仅在唯一检测时留原始值。MARK 对照 `track`、`nis` 和 `track_events`，多条诊断用竖线分隔。只有 `measured=1` 满足主程序实测资格，Coasting 是预测 |
 | 状态 | `x,y,rel_vx,rel_vy,phi` 为车体系观测，`yaw` 为滤波前量测。`yaw_result` 区分 Accepted、Rejected、Skipped 和缺测。定位 `theta,d` 可来自积分，`anchored` 表示已有定位，`d_valid` 表示距离已校正到当前目标 |
 | 车速 | `gyro_omega` 是扣零偏、乘 scale 后的库读数。`car_vx,car_vy,car_omega` 是本帧实际输入，`omega_source` 为 gyro、feedback 或 command。`feedback_*` 只取本轮两次轮询的最后一条反馈，年龄从主线程取出到控制判断，缺包不跨帧沿用 |
-| 控制链 | `goal_*` 和当前减期望的误差，航向包角。横移记保持角，对正 TAG 记复核位置，Backup 纵向用有效 d。依次看 `tick_*`、搜索覆盖后 `scan_omega`、`smooth_*`、投影剩余 `motion_*` 和预留 `recovery_*`、轴限后合量 `limited_*`、`bearing_scale` 及 `cmd_*`。最终命令只代表交给发送线程的值 |
+| 控制链 | `goal_*` 和当前减期望的误差，航向包角。横移记保持角，TAG Follow 记当帧 RFID 中心或重试目标。依次看 `tick_*`、搜索覆盖后 `scan_omega`、`smooth_*`、投影剩余 `motion_*` 和预留 `recovery_*`、轴限后合量 `limited_*`、`bearing_scale` 及 `cmd_*`。最终命令只代表交给发送线程的值 |
 | 投放 | `FOLLOW_MARK` 逐项独立判定。缺输入时该项为空，窗口不成立。`window` 还要求本帧实测、可投且 `delivery_before=WaitWindow`。`window_frames` 取本拍累计、首发清零前的值，`delivery_after` 是本次判定后的状态。其他阶段保留投放子状态，不计窗口 |
 | 搜索与退让 | `search_zone` 为 Opening、Half、Full、Lateral 或 None。`sweep_s` 在首次进入小范围时重新计时，半区扩全区不重置。结合 `last_side,edge_side,edge_stop,settled_before` 看扫向和确认前计数。`normal_cmd,normal_actual` 带符号，靠近为正。`d_pred` 是投影实际判断距离，非主动阶段用当前 d。`retreat` 是轴限前预留量，`active_recovery` 只表示阶段允许主动退让 |
 
-事件行共用前六列，其他列写 `nan`。`Mode`、`Stage` 的 `from,to` 给出前后状态，阶段原因记录丢检、横移超时、卡边、连续确认、位置超差或投放完成。事件 1、2、3 分别记 Deliverable、CannotDeliver、Delivered。另记 Deliver 首发成功、DeliverSendFailed 首发异常、ActionAcked、ActionFailed、DeliveredTimeout、FrameFailed 和 DisplayFailed。独立事件按主线程处理顺序写入，首发事件在本帧速度提交之前，连续确认切换记录在帧行之后。
+事件行共用前六列，其他列写 `nan`。`Mode`、`Stage` 的 `from,to` 给出前后状态，RFID 换目标记 `RfidStep`，MARK 搜索到期转对正记 `MarkSearchTimeout`。阶段原因记录丢检、横移超时、卡边、连续确认、位置超差或投放完成。事件 1、2、3 分别记 Deliverable、CannotDeliver、Delivered。另记 Deliver 首发成功、DeliverSendFailed 首发异常、ActionAcked、ActionFailed、DeliveredTimeout、FrameFailed 和 DisplayFailed。独立事件按主线程处理顺序写入，首发事件在本帧速度提交之前，连续确认切换记录在帧行之后。
 
 ## 异常处理
 
@@ -189,7 +187,7 @@ search_angular_velocity_radps: 0.2
 search_left_heading_rad: -0.3
 # 摆扫右界，rad。越大越靠右，0 到中心为止。
 search_right_heading_rad: 0.5
-# 半区摆扫时限，s。越大在丢失侧停留越久，0 直接扫全区。
+# 半区摆扫时限，s。MARK 跟随丢检到期则退出，其他扫描到期扩全区。
 search_half_zone_timeout_s: 8.0
 # 有效控制命令最长保留秒数。过短易因卡帧停车，过长会延长失去图像后的运动。
 camera_failure_timeout_s: 0.5
@@ -215,10 +213,17 @@ delivered_timeout_s: 3.0
 # 退出。平移时间越长，向右走得越远。到位容差越小，对位越慢。
 # 退出平移找 TAG 的时间上限，s
 exit_search_timeout_s: 6.0
-# TAG 纵向位置容差，m
-exit_tolerance_x_m: 0.04
-# TAG 横向位置容差，m
-exit_tolerance_y_m: 0.03
+# RFID 对位纵向位置容差，m
+exit_tolerance_x_m: 0.02
+# RFID 对位横向位置容差，m
+exit_tolerance_y_m: 0.02
+# RFID 对位航向容差，rad
+exit_heading_tolerance_rad: 0.12
+# 刷卡中心到位后保持零速的时间，s
+rfid_wait_s: 0.5
+# RFID 前后、左右重试单侧幅度，m。0 时该轴目标保持中心。
+rfid_retry_x_m: 0.15
+rfid_retry_y_m: 0.15
 
 # Follow 速度低通时间常数，s。越大越平滑，换向越慢，0 直通。
 speed_filter_tau_s: 0.1
@@ -246,5 +251,5 @@ max_vy_mps: 0.8
 1. **电控与协议。** 确认电控在非 Auto、投放执行中和已投完时能阻止重复动作，每轮先通知进入 Auto，再重新上报可投状态，旧轮事件不会串入下一轮。确认 `Delivered` 的上报时机已经允许车转动退出。核对正常有图搜索和无图超时归零与协议 §5 的“视觉丢失”口径。涉及协议变更时按[两端约定](../../../protocol/README.md)另行处理。
 2. **出口标记。** 规则手册图 3-8 按 TAG36H11 解码得到 ID 1，部署仓当前 `pose.yaml` 仅允许 ID 0、边长 0.15 m。以实物核对 ID、黑框外边长、安装方向及与 MARK 法线同向的前提，再确定白名单和米制尺寸。首版保留部署模板。
 3. **对位与视场。** [MARK 模型原点](../../pipeline/src/pose/estimation/pose_estimator.cpp)在左上角，80 mm 图案中心离左边 40 mm。[TAG 原点](../../pipeline/src/pose/tag/tag_detector.cpp)在中心。部署基线的相机平移为 `[0, -0.07, 0]` m，跟随目标为 `[0.27, 0]` m。先让车按机构实际投放位置对正，读显示的车体系 y，实测调整 `follow_target_position.y`。单纯把相机光轴对准图案中心只能测图案偏移。外参变化时重新核对两种目标的期望位置。
-4. **实车边界。** 部署标定宽 1440 px，fx 约 1143.45，cx 约 666.89，水平半视场约左 30.3°、右 34.1°。板端左 0.25、右 0.32 rad 约束的是位置点，近距离还要检查整幅图案和安装偏差。用轨道最近端、最远端分别验证右移时间、出口可见性和 RFID 触发距离。板端 `approach_target_position.x` 与 `backup_target_position.x` 分别为 0.70 m 和 1.40 m。Follow TAG 和 Align 复核的横向目标为 0.09 m。实测核对这条退路能经过结束 RFID。
-5. **回放与验收。** 核对重复 Auto、同轮重复事件、带待确认动作退出、迟到 ACK 或 Delivered、连续多轮、断帧与恢复、两种目标的搜索切换和 TAG 对正后位置超差。核对半区摆扫、超时扩区、靠墙折返余量及重获连续帧数。分别对照距离预测开关下的截断、顿挫和投放落点。MARK 丢检时核对预测帧不计投放、到期当帧转搜索、搜索中等待计时连续、收到 Delivered 优先退出。固定框、匀速往复和随机往复按[实车调参顺序](../../docs/mark-follow-tuning.md#实车调参顺序)验证。
+4. **实车边界。** 部署标定宽 1440 px，fx 约 1143.45，cx 约 666.89，水平半视场约左 30.3°、右 34.1°。板端左 0.25、右 0.32 rad 约束的是位置点，近距离还要检查整幅图案和安装偏差。用轨道最近端、最远端分别验证右移时间、出口可见性和 RFID 触发距离。板端 `backup_target_position` 为 `[1.30, 0.00]` m，实测核对刷卡中心、重试范围与出口余量。
+5. **回放与验收。** 核对重复 Auto、同轮重复事件、带待确认动作退出、迟到 ACK 或 Delivered、连续多轮、断帧与恢复、两种目标的搜索切换和 RFID 到位后超差。核对 MARK 搜到期退出、TAG 摆扫、折返余量及重获连续帧数。分别对照距离预测开关下的截断、顿挫和投放落点。MARK 丢检时核对预测帧不计投放、到期当帧转搜索、搜索中等待计时连续、收到 Delivered 优先退出。固定框、匀速往复和随机往复按[实车调参顺序](../../docs/mark-follow-tuning.md#实车调参顺序)验证。

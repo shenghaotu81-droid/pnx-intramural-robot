@@ -32,8 +32,12 @@ namespace app
         double delivered_timeout_s = 3.0;            // 收到 ACK 后等待 Delivered 的时限，s
 
         double exit_search_timeout_s = 6.0; // 退出平移找 TAG 的时限，s
-        double exit_tolerance_x_m = 0.04;   // TAG 纵向位置容差，m
-        double exit_tolerance_y_m = 0.03;   // TAG 横向位置容差，m
+        double exit_tolerance_x_m = 0.02;   // RFID 对位纵向容差，m
+        double exit_tolerance_y_m = 0.02;   // RFID 对位横向容差，m
+        double exit_heading_tolerance_rad = 0.12; // RFID 对位航向容差，rad
+        double rfid_wait_s = 0.5;                 // RFID 中心到位后的停车时间，s
+        double rfid_retry_x_m = 0.15;      // RFID 前后重试单侧幅度，m
+        double rfid_retry_y_m = 0.15;      // RFID 左右重试单侧幅度，m
 
         double speed_filter_tau_s = 0.1;        // Follow 速度低通时间常数，s，0 直通
         double min_distance_m = 0.2;           // 近距法向投影阈值，m，0 关闭

@@ -15,6 +15,7 @@
 
 ### 历次配置迁移
 
+- **升级到正式版 1.0.11 时**，以最新实车配置为基线，合入部署仓 app.yaml 的 RFID 两轴容差、航向容差、等待时长和前后、左右重试幅度。核对 adapter.yaml 里的刷卡中心 `backup_target_position: [1.3, 0.0]`，保留现有标定和控制器参数。重启后检查 MARK 到期转对正、TAG 对位和重试。 [参数表与报告](../app/docs/main-rfid-follow-report.md)
 - **升级正式版 1.0.8 时**，备份板上的 `/root/config`，将 `enter_drive_speed_mps: 0.3`、`enter_drive_time_s: 0.7`、`approach_lookahead_s: 0.3`、`deliver_tolerance_x_m: 0.05` 合入 `app.yaml`。将 `follow_target_position: [0.27, 0.05]`、`approach_target_position: [0.70, 0.09]` 合入 `adapter.yaml`。前两项任一为 0 就直接扫描。重启后从正常起点核对直行距离和切换，再检查投放与近距退让。 [实施报告](../app/docs/main-enter-drive-report.md)
 - **升级正式版 1.0.7 时**，在板上 `/root/config/app.yaml` 增加 `log_enabled: 1`，同步实车基线 `deliver_relative_speed_max_mps: 0.2`，重启生效。未配开关时不写日志。检查每轮 Auto 的 CSV 文件头和投放窗口，比赛前设 `log_enabled: 0` 并重启。 [导出与排查](../app/README.md#auto-逐轮日志) · [实施报告](../app/docs/main-auto-log-report.md)
 - **升级正式版 1.0.6 时**，先备份板上的 `/root/config`。按[三份配置迁移清单](../app/docs/main-search-recovery-report.md#板端配置迁移)更新 `adapter.yaml`、`actions.yaml` 和 `app.yaml`，重启生效。开局转速从调试用的 0 恢复为 0.2 rad/s。丢检转速独立配置，原来的大角度摆扫和动作库左右界已删除。近距预测设为 0 可单独对照原来的距离判断。
@@ -52,17 +53,17 @@ export PNX_VISION_DIR="$HOME/projects/pnx-intramural-robot/vision"
 maixcdk release -p maixcam --toolchain-id default
 ```
 
-在 `dist/` 取本次版本的 ZIP。先结束板上正在运行的旧版，再在应用商店扫新包的二维码。以下以 App ID `pnx_vision`、版本 `1.0.8` 为例，执行时使用 `app.yaml` 中的实际值。
+在 `dist/` 取本次版本的 ZIP。先结束板上正在运行的旧版，再在应用商店扫新包的二维码。以下以 App ID `pnx_vision`、版本 `1.0.11` 为例，执行时使用 `app.yaml` 中的实际值。
 
 ```bash
-maixtool deploy --pkg dist/pnx_vision_v1.0.8.zip
+maixtool deploy --pkg dist/pnx_vision_v1.0.11.zip
 ```
 
 也可以用 SSH 安装，把下面的地址换成板子 IP。
 
 ```bash
-scp dist/pnx_vision_v1.0.8.zip root@192.168.1.50:/root/
-ssh root@192.168.1.50 'app_store_cli install /root/pnx_vision_v1.0.8.zip'
+scp dist/pnx_vision_v1.0.11.zip root@192.168.1.50:/root/
+ssh root@192.168.1.50 'app_store_cli install /root/pnx_vision_v1.0.11.zip'
 ```
 
 ## 3. 同步改过的配置并启动
@@ -78,6 +79,8 @@ cp /maixapp/apps/pnx_vision/config/detector.yaml /root/config/
 按 `app.yaml` 中的显示名称从板上启动器打开视觉 App，复测这次改动。核对 Auto 进入、投放事件、动作 ACK、超时重发、Manual/Fault 退出和再次进入。启动报错时查看 `/root/app.log`，复现后先保存再重启。 [配置与日志](../app/README.md#板端部署配置) · [串口协议 v0.5](../../protocol/Serial-Communication-Protocol-v0.5.md)
 
 ## 4. 回退
+
+**从正式版 1.0.11 回退。** 重装 1.0.8 ZIP 并恢复升级前备份的 app.yaml、adapter.yaml。1.0.8 的 Backup 使用 `backup_target_position.x` 作纵向距离目标。
 
 **从正式版 1.0.8 回退。** 重装保留的 1.0.7 ZIP，恢复 `app.yaml` 和 `adapter.yaml` 的板端备份，复现原跟随目标及近距预测。
 

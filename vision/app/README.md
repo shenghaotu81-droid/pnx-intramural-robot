@@ -19,10 +19,10 @@ MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计
 | 要看什么 | 代码位置 | 行为 |
 | --- | --- | --- |
 | 串口和换轮 | `poll`、`handle_delivery` | 取图前和处理后各轮询至空。先处理取消再驱动重发。处理图像期间跨轮就丢掉该帧 |
-| 进场直行 | `start_round`、`finish_enter_drive` | 按实车配置走 0.30 m/s × 0.70 s，任一项为 0 就跳过。直行期间跳过管线，命令到期由发送线程归零 |
+| 进场直行 | `start_round`、`finish_enter_drive` | 按实车配置走 0.30 m/s × 1.20 s，任一项为 0 就跳过。直行期间跳过管线，命令到期由发送线程归零 |
 | 选目标和取数 | `step_for`、`measured_pose`、`observation` | 进场至投放后对正只开 MARK，之后只开 TAG。MARK 实测须 G2 唯一位姿和 G4 量测均与图像同帧。TAG 白名单只配出口 ID，缺测不沿用旧位置 |
-| 搜索和丢检 | [round.cpp](src/round.cpp) 的 `check_timeout`、`scan_omega` | MARK 预测可跟随，新鲜度到期当帧转搜索。TAG 只横移找一次。卡边复用旋转搜索。开局按时间换向。重找先扫丢失侧，超时、无侧别或横移超时扫全区 |
-| 投放和退出 | `count_window`、`send_deliver`、`confirm_stage` | 每个有效自动帧调用一次 `update` 和 `tick`。用更新后的定位判断，当帧满足投放帧数就发指令。连续确认的阶段转移下一帧生效。TAG 对正还须位置到位，后退等电控切出 Auto |
+| 搜索和丢检 | [round.cpp](src/round.cpp) 的 `check_timeout`、`scan_omega` | MARK 预测可跟随，新鲜度到期当帧转搜索。TAG 只横移找一次。卡边复用旋转搜索。开局按时间换向。MARK 重找到时限就转退出对正，TAG 和开局沿用原摆扫 |
+| 投放和退出 | `count_window`、`send_deliver`、`confirm_stage` | 每个有效自动帧调用一次 `update` 和 `tick`。用更新后的定位判断，当帧满足投放帧数就发指令。连续确认的阶段转移下一帧生效。退出用 TAG Follow 对位、等待、交替重试，电控切出 Auto 时停止 |
 | 下发和显示 | `sender.set_velocity`、`show_target` | 平移取本轮反馈或上帧有效命令，角速度优先取板载陀螺。显示本帧实际执行的阶段和电控回传速度 |
 
 ### 角速度输入
@@ -33,9 +33,9 @@ MaixCAM 上的应用层。正式主程序按比赛流程选动作，动作库计
 
 - [主程序配置](include/app_config.hpp)由 [`app::load_app_config(path)`](include/app_config_loader.hpp) 从 [app.yaml](config/app.yaml) 读取。省略的字段沿用默认值，文件打不开时抛 `std::runtime_error` 并带路径。显示开关用 1/0。[配置说明](docs/main-design.md#主程序配置)
 - [投放窗口](src/deliver_window.cpp)的 `in_deliver_window` 返回本帧位置、航向和表观速度的误差与分项结果。`Round::count_window` 合入实测、等窗口状态和电控可投标志，累计连续帧。位置和包角后的航向误差含容差边界，速度模长须严格低于上限。缺速度、预测或断帧均中断计数。[投放条件](docs/main-design.md#投放)
-- Follow 先按实际帧周期平滑。所有动作随后做近距投影和两轴限速。实测 Follow 再预测方位。`bearing_lookahead_s` 默认 0.2 s，设为 0 时用一帧，任一方位界设为 0 时关闭方位限制。搜索、Align 和 Backup 跳过平滑与方位预测。[速度计算](src/limits.cpp) · [计算说明](docs/main-design.md#速度限制)
-- 开局未锚定时按 adapter 的 +0.2 rad/s 先转 2.5 s，之后每 5 s 换向。重找由主程序按实测侧别摆扫，左侧 [−0.3, 0] rad，右侧 [0, 0.5] rad，8 s 后扩到全区，速率均为 0.2 rad/s。无侧别先向右，边界优先。卡边须实测回到方位界内再确认。[搜索与丢检](docs/main-design.md#搜索与丢检)
-- MARK 和 TAG 跟随、旋转重找时，已锚定就取命令和车速中较快的法向接近分量预测距离，预计越过近距线才预留退速。`approach_lookahead_s` 默认 0.2 s，0 只看当前 d。切到 TAG 后首次校正前沿用 MARK 参照线，缺测时按推算距离处理。退速本身受轴限约束，剩余三量同比缩放。卡边压停时仍可退。进场搜索、横移、对正和 Backup 只限制继续靠近。投放条件不变。[方位前瞻与退让报告](docs/main-bearing-lookahead-report.md)
+- Follow 先按实际帧周期平滑。所有动作随后做近距投影和两轴限速。实测 Follow 再预测方位。`bearing_lookahead_s` 默认 0.2 s，设为 0 时用一帧，任一方位界设为 0 时关闭方位限制。搜索和 Align 跳过平滑与方位预测。RFID 到位或缺 TAG 时直接发零速。[速度计算](src/limits.cpp) · [计算说明](docs/main-design.md#速度限制)
+- 开局未锚定时按 adapter 的 +0.2 rad/s 先转 2.5 s，之后每 5 s 换向。重找由主程序按实测侧别摆扫，部署左右角度界各为 0.50 rad，速率为 0.20 rad/s。跟随丢 MARK 满 8 s 仍未重获则进退出对正，TAG 搜索到期仍扩全区。无侧别先向右，边界优先。卡边须实测回到方位界内再确认。[搜索与丢检](docs/main-design.md#搜索与丢检)
+- MARK 和 TAG 跟随、旋转重找时，已锚定就取命令和车速中较快的法向接近分量预测距离，预计越过近距线才预留退速。`approach_lookahead_s` 默认 0.2 s，0 只看当前 d。切到 TAG 后首次校正前沿用 MARK 参照线，缺测时按推算距离处理。退速本身受轴限约束，剩余三量同比缩放。卡边压停时仍可退。进场搜索、横移和对正只限制继续靠近。投放条件不变。[方位前瞻与退让报告](docs/main-bearing-lookahead-report.md)
 
 投放等待独立于 MARK 跟随和搜索。ACK 后等 `Delivered`，失败或超时从零重数窗口。`CannotDeliver` 清除可投状态。本轮 `Delivered` 优先退出，早于 ACK 时也生效。切出 Auto 或收到这两种事件时[取消本地重发](../serial/README.md#行为)，已发指令无法撤回。**上板前须确认电控能防止新序号重复触发投放。** [联调条件](docs/main-design.md#联调条件)
 
@@ -119,7 +119,8 @@ namespace app
         void set_search_lateral_velocity(double velocity);
 
         // 选动作和对象执行，返回命令速度。
-        controller::Command tick(Action action, adapter::Target target);
+        controller::Command tick(Action action, adapter::Target target,
+                                 std::optional<controller::Vec2> tag_follow_position = std::nullopt);
 
         // 读取上次 tick 的航向处理结果、距离有效性和动作期望值。
         const ActionInfo &action_info() const;
@@ -142,7 +143,7 @@ namespace app
 }  // namespace app
 ```
 
-- 每帧先 `update(input)` 分别缓存 MARK 和 TAG 的观测，更新车速和时间戳。再 `tick(action, target)`，只用所选目标校正定位，执行动作并返回速度指令。backup 支持 MARK 和 TAG，当前退出流程只对 TAG 使用。
+- 每帧先 `update(input)` 分别缓存 MARK 和 TAG 的观测，更新车速和时间戳。再 `tick(action, target)`，只用所选目标校正定位，执行动作并返回速度指令。调用者可为 TAG Follow 传入当帧位置目标，正式入口用它跟随刷卡中心及重试点。Backup 动作接口仍保留。
 - `stamp_us` 对应本次检出。调用方保证用于校正的位置和姿态来自同一帧。用预测或缓存位置跟随时，不给旧位置配上新姿态和新时戳。只运行一种检测时，另一路观测留空。
 - 平移搜索速度初值取 `ActionsConfig::search_lateral_velocity`。主程序需要调速或换向时，在 `tick()` 前调 `set_search_lateral_velocity(velocity)`。新值从下一次执行 search_lateral 起生效，沿用到再次设置，不改写 YAML。
 - `car_velocity` / `car_angular_velocity` 由主程序传入。本帧有速度反馈用最新反馈，否则用上一帧交给发送线程的最终命令，命令过期后用零速。
@@ -199,7 +200,7 @@ cmake --build build/app --target app
 
 ## 状态
 
-[正式主程序](main.cpp)已接入部署工程，应用 ID 为 `pnx_vision`，显示名为 **PNX 视觉**。主机测试、主循环回放和 MaixCAM 打包通过，实车联调待完成。[测试与打包报告](docs/main-test-report.md) · [跟随与摆扫改动](docs/main-follow-implementation-report.md) · [1.0.6 搜索与退让](docs/main-search-recovery-report.md) · [1.0.7 逐轮日志](docs/main-auto-log-report.md) · [1.0.8 进场直行](docs/main-enter-drive-report.md) · [实车联调](../docs/maixcam-app-next-steps.md)
+[正式主程序](main.cpp)已接入部署工程，应用 ID 为 `pnx_vision`，显示名为 **PNX 视觉**。主机测试、主循环回放和 MaixCAM 打包通过，实车联调待完成。[测试与打包报告](docs/main-test-report.md) · [跟随与摆扫改动](docs/main-follow-implementation-report.md) · [1.0.6 搜索与退让](docs/main-search-recovery-report.md) · [1.0.7 逐轮日志](docs/main-auto-log-report.md) · [1.0.8 进场直行](docs/main-enter-drive-report.md) · [1.0.11 RFID 闭环与超时退出](docs/main-rfid-follow-report.md) · [实车联调](../docs/maixcam-app-next-steps.md)
 
 [状态机](src/state_machine.cpp)、[动作计算](src/actions.cpp)和[配置加载器](src/actions_config_loader.cpp)已接入正式主程序。主机和 MaixCAM 交叉构建通过。[动作库专项测试](tests/actions_test.cpp) 10 组通过。[实施报告](docs/actions-implementation-report.md) · [测试报告](docs/actions-test-report.md)
 
@@ -207,6 +208,6 @@ cmake --build build/app --target app
 
 ## 板端部署配置
 
-部署工程根目录的 `app.yaml` 是打包清单。`config/` 随包安装，程序实际读取 **`/root/config`**。首次使用正式程序时补齐[主程序配置](config/app.yaml)和[动作配置](config/actions.yaml)，保留板上已有标定、检测阈值和控制器参数。上板前按[联调条件](docs/main-design.md#联调条件)核对电控防重、出口 TAG 和后退距离。[首装](../docs/maixcam-app-first-build.md) · [升级与回退](../docs/maixcam-app-update.md)
+部署工程根目录的 `app.yaml` 是打包清单。`config/` 随包安装，程序实际读取 **`/root/config`**。首次使用正式程序时补齐[主程序配置](config/app.yaml)和[动作配置](config/actions.yaml)，保留板上已有标定、检测阈值和控制器参数。上板前按[联调条件](docs/main-design.md#联调条件)核对电控防重、出口 TAG 和刷卡中心。[首装](../docs/maixcam-app-first-build.md) · [升级与回退](../docs/maixcam-app-update.md)
 
 正式程序按阶段选检测目标，启动失败和[逐轮日志](#auto-逐轮日志)写入错误追加到 `/root/app.log`。跟随工具另读自己的检测开关，保留逐帧调参日志。两个应用可共存，共用各库配置，切换前先退出正在运行的应用。[工具配置与历史包](tools/app-test/README.md#构建) · [导出调试数据](tools/app-test/README.md#导出调试数据) · [跟随日志报告](docs/follow-log-report.md)

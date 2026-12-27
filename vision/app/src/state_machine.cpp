@@ -89,12 +89,14 @@ namespace app
                           current.car_angular_velocity, dt);
     }
 
-    controller::Command StateMachine::tick(Action action, adapter::Target target)
+    controller::Command StateMachine::tick(Action action, adapter::Target target,
+                                           std::optional<controller::Vec2> tag_follow_position)
     {
         const auto &obs = target == adapter::Target::Mark ? input_.mark : input_.tag;
-        const auto adapted =
-            adapter_.adapt({target, obs.position_camera, obs.velocity_camera, obs.rvec,
-                            input_.car_velocity, input_.car_angular_velocity, mode_for(action)});
+        auto adapted = adapter_.adapt({target, obs.position_camera, obs.velocity_camera, obs.rvec,
+                                      input_.car_velocity, input_.car_angular_velocity, mode_for(action)});
+        if (action == Action::Follow && target == adapter::Target::Tag && tag_follow_position)
+            adapted.desired.target_position = tag_follow_position;
         update_localization(target, adapted.current, obs.stamp_us);
 
         const auto pose = localizer_.state();

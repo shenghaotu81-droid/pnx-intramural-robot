@@ -17,12 +17,10 @@ namespace app
         EnterSearchMark, // 进场旋转找 MARK
         FollowMark,      // 跟随 MARK，判断投放窗口
         SearchMark,      // MARK 丢检超时或卡边，旋转重找
-        ExitAlignMark,   // 投放完成，原地对正 MARK
+        ExitAlignMark,   // 投放完成或重找超时，原地对正 MARK
         ExitLateralTag,  // 向右平移找 TAG
         ExitSearchTag,   // 旋转找 TAG
-        ExitFollowTag,   // 跟随 TAG 到退出位置
-        ExitAlignTag,    // 对正 TAG 并确认位置
-        Backup           // 后退扫 RFID，等电控切出 Auto
+        ExitFollowTag    // TAG 闭环对刷卡中心及重试目标
     };
 
     // 投放等待独立于 MARK 的跟随和搜索，切换动作时保留。
@@ -35,6 +33,11 @@ namespace app
 
     // 当帧实际采用的搜索范围。
     enum class SearchZone { None, Opening, Half, Full, Lateral };
+
+    // 重试各段依次执行，前后回中再左右回中。
+    enum class RfidLeg { Center, Wait, Back, Forward, LongCenter, Right, Left, LateralCenter };
+
+    const char *rfid_leg_name(RfidLeg leg);
 
     using Clock = std::chrono::steady_clock;
     using Seconds = std::chrono::duration<double>;
@@ -53,6 +56,8 @@ namespace app
         double edge_side = 0.0;                       // 卡边侧，非零时须实测回到方位界内
         bool counting_edge = false;                   // 区分 TAG 到位计数与压停计数
         bool follow_history = false;                  // 上一拍最终命令可作为 Follow 滤波起点
+        RfidLeg rfid_leg = RfidLeg::Center;            // TAG 丢检搜索时保留本段目标
+        Clock::time_point rfid_wait{};                 // 中心到位后开始等待刷卡
         int settled = 0;                              // 当前条件连续满足的帧数
 
         bool deliverable = false;
@@ -108,6 +113,13 @@ namespace app
     void check_timeout(Round &round, const StateMachine &actions, Clock::time_point now,
                        const AppConfig &config);
 
+    // 跟随丢 MARK 的搜索只运行一个配置时限。
+    bool mark_search_expired(const Round &round, Clock::time_point now, const AppConfig &config);
+
+    controller::Vec2 rfid_goal(RfidLeg leg, controller::Vec2 center, const AppConfig &config);
+    bool rfid_aligned(const controller::CurrentState &current,
+                      const controller::DesiredState &desired, const AppConfig &config);
+
     // 只记录本帧实测。进入摆扫后固定本次丢失侧。
     void record_side(Round &round, bool measured, const controller::CurrentState &current,
                      const AppConfig &config);
@@ -120,5 +132,5 @@ namespace app
     void confirm_stage(Round &round, bool measured, bool aligned, bool edge_stop,
                        const DeliverWindow &window, const controller::CurrentState &current,
                        Clock::time_point now, const AppConfig &config,
-                       const adapter::AdapterConfig &adapter);
+                       bool rfid_ready = false);
 } // namespace app

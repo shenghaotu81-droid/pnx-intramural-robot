@@ -24,7 +24,7 @@ search_angular_velocity_radps: 0.2
 search_left_heading_rad: -0.3
 # 摆扫右界，rad。越大越靠右，0 到中心为止。
 search_right_heading_rad: 0.5
-# 半区摆扫时限，s。越大在丢失侧停留越久，0 直接扫全区。
+# 半区摆扫时限，s。MARK 跟随丢检到期则退出，其他扫描到期扩全区。
 search_half_zone_timeout_s: 8.0
 # 有效控制命令最长保留秒数。过短易因卡帧停车，过长会延长失去图像后的运动。
 camera_failure_timeout_s: 0.5
@@ -50,10 +50,17 @@ delivered_timeout_s: 3.0
 # 退出。平移时间越长，向右走得越远。到位容差越小，对位越慢。
 # 退出平移找 TAG 的时间上限，s
 exit_search_timeout_s: 6.0
-# TAG 纵向位置容差，m
-exit_tolerance_x_m: 0.04
-# TAG 横向位置容差，m
-exit_tolerance_y_m: 0.03
+# RFID 对位纵向位置容差，m
+exit_tolerance_x_m: 0.02
+# RFID 对位横向位置容差，m
+exit_tolerance_y_m: 0.02
+# RFID 对位航向容差，rad
+exit_heading_tolerance_rad: 0.12
+# 刷卡中心到位后保持零速的时间，s
+rfid_wait_s: 0.5
+# RFID 前后、左右重试单侧幅度，m。0 时该轴目标保持中心。
+rfid_retry_x_m: 0.15
+rfid_retry_y_m: 0.15
 
 # Follow 速度低通时间常数，s。越大越平滑，换向越慢，0 直通。
 speed_filter_tau_s: 0.1

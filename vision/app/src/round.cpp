@@ -1,6 +1,8 @@
 // 正式主程序的阶段转移和扫描方向。
 #include "round.hpp"
 
+#include "controller/yaw_filter.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -35,7 +37,7 @@ namespace app
         else if (round.stage == Stage::ExitLateralTag &&
                  now - round.entered >= Seconds(config.exit_search_timeout_s))
             round.enter(Stage::ExitSearchTag, now);
-        else if ((round.stage == Stage::ExitFollowTag || round.stage == Stage::ExitAlignTag) &&
+        else if (round.stage == Stage::ExitFollowTag &&
                  actions.freshness(adapter::Target::Tag) > config.tag_freshness_timeout_s)
             round.enter(Stage::ExitSearchTag, now);
     }
@@ -45,7 +47,7 @@ namespace app
     {
         const bool mark = round.stage == Stage::FollowMark ||
                           (round.stage == Stage::EnterSearchMark && !round.sweep_start);
-        const bool tag = round.stage == Stage::ExitFollowTag || round.stage == Stage::ExitAlignTag;
+        const bool tag = round.stage == Stage::ExitFollowTag;
         if (!measured || (!mark && !tag) || !current.target_position)
             return;
 
@@ -108,10 +110,49 @@ namespace app
         return round.scan_direction * speed;
     }
 
+    bool mark_search_expired(const Round &round, Clock::time_point now, const AppConfig &config)
+    {
+        return round.stage == Stage::SearchMark &&
+               now - round.sweep_start.value_or(round.entered) >= Seconds(config.search_half_zone_timeout_s);
+    }
+
+    const char *rfid_leg_name(RfidLeg leg)
+    {
+        static constexpr const char *names[]{
+            "Center", "Wait", "Back", "Forward", "LongCenter", "Right", "Left", "LateralCenter"};
+        return names[static_cast<int>(leg)];
+    }
+
+    controller::Vec2 rfid_goal(RfidLeg leg, controller::Vec2 center, const AppConfig &config)
+    {
+        // TAG 车体系 x 随后退增大，y 随右移增大。
+        switch (leg)
+        {
+        case RfidLeg::Back:    center.x += config.rfid_retry_x_m; break;
+        case RfidLeg::Forward: center.x -= config.rfid_retry_x_m; break;
+        case RfidLeg::Right:   center.y += config.rfid_retry_y_m; break;
+        case RfidLeg::Left:    center.y -= config.rfid_retry_y_m; break;
+        default: break;
+        }
+        return center;
+    }
+
+    bool rfid_aligned(const controller::CurrentState &current,
+                      const controller::DesiredState &desired, const AppConfig &config)
+    {
+        const auto &p = current.target_position;
+        const auto &g = desired.target_position;
+        return p && g && current.target_heading && desired.target_heading &&
+               std::abs(p->x - g->x) <= config.exit_tolerance_x_m &&
+               std::abs(p->y - g->y) <= config.exit_tolerance_y_m &&
+               std::abs(controller::wrap_angle(*current.target_heading - *desired.target_heading)) <=
+                   config.exit_heading_tolerance_rad;
+    }
+
     void confirm_stage(Round &round, bool measured, bool aligned, bool edge_stop,
                        const DeliverWindow &window, const controller::CurrentState &current,
                        Clock::time_point now, const AppConfig &config,
-                       const adapter::AdapterConfig &adapter)
+                       bool rfid_ready)
     {
         const auto confirm = [&](bool reached, Stage next, double edge = 0.0)
         {
@@ -161,25 +202,33 @@ namespace app
             confirm(reacquired(), Stage::ExitFollowTag);
             break;
         case Stage::ExitFollowTag:
-        case Stage::ExitAlignTag:
-        {
-            // 对正时车体系位置可能变化，进 Backup 前复核。
-            const auto &goal = adapter.approach_target_position;
-            const bool in_place = p && std::abs(p->x - goal.x) <= config.exit_tolerance_x_m &&
-                                  std::abs(p->y - goal.y) <= config.exit_tolerance_y_m;
-            if (round.stage == Stage::ExitFollowTag)
+            if (confirm_edge(Stage::ExitSearchTag, rfid_ready))
+                break;
+            if (!rfid_ready)
             {
-                if (!confirm_edge(Stage::ExitSearchTag, in_place))
-                    confirm(in_place, Stage::ExitAlignTag);
+                round.settled = 0;
+                if (round.rfid_leg == RfidLeg::Wait)
+                    round.rfid_leg = RfidLeg::Center;
             }
-            else if (measured && !in_place)
-                round.enter(Stage::ExitFollowTag, now);
-            else
-                confirm(in_place && aligned, Stage::Backup);
+            else if (round.rfid_leg == RfidLeg::Wait)
+            {
+                if (now - round.rfid_wait >= Seconds(config.rfid_wait_s))
+                    round.rfid_leg = RfidLeg::Back;
+            }
+            else if (++round.settled >= config.settle_frames)
+            {
+                round.settled = 0;
+                if (round.rfid_leg == RfidLeg::Center)
+                {
+                    round.rfid_leg = RfidLeg::Wait;
+                    round.rfid_wait = now;
+                }
+                else
+                    round.rfid_leg = round.rfid_leg == RfidLeg::LateralCenter ? RfidLeg::Back :
+                        static_cast<RfidLeg>(static_cast<int>(round.rfid_leg) + 1);
+            }
             break;
-        }
         case Stage::EnterDriveMark:
-        case Stage::Backup:
             break;
         }
     }
